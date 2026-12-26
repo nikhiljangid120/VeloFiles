@@ -562,6 +562,32 @@ test("parses Explorer /select CLI arguments and selects target file on cold star
   expect(shellRevealApp.accessibility("label:nsh.json")?.selected).toBe(true);
 });
 
+test("opens the folder even when Windows refuses the selection proxy", async () => {
+  const repoDir = FileSystem.currentDir();
+  const captures: string[] = [];
+  const messages: string[] = [];
+  const app = await open("./App.tsx", {
+    ...DESKTOP,
+    modules: {
+      "os-shell": {
+        "OsShell.launchArgs": [repoDir],
+        "OsShell.captureShellSelection": (path: string) => {
+          captures.push(path);
+          throw new Error("IShellWindows registration failed (0x80070005)");
+        },
+        "OsShell.writeLog": (_level: string, scope: string, message: string) => {
+          if (scope === "shell") messages.push(message);
+        },
+      },
+    },
+  });
+  await app.waitFor("nsh.json");
+  await app.waitUntil(() => messages.some((line) => line.includes("0x80070005")));
+  expect(captures).toEqual([repoDir]);
+  expect(messages.some((line) => line.includes("launch=cold argc=1 target=path"))).toBe(true);
+  expect(messages.some((line) => line.includes(repoDir))).toBe(false);
+});
+
 test("forwards Windows virtual Shell namespaces (e.g. Control Panel) to Explorer without opening VeloFiles", async () => {
   const controlPanelClsid = "::{26EE0668-A00A-44D7-9371-BEB064C98683}";
   const programsApplet =

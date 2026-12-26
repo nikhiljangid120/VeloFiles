@@ -207,48 +207,6 @@ mod imp {
         Some(String::from_utf16_lossy(&buf))
     }
 
-    fn write_command_key(subkey: &str, command: &str) -> Result<(), String> {
-        let wide_key = to_wide(subkey);
-        let mut hkey = HKEY::default();
-        let rc = unsafe { RegCreateKeyW(HKEY_CURRENT_USER, PCWSTR(wide_key.as_ptr()), &mut hkey) };
-        if rc != ERROR_SUCCESS {
-            return Err(format!("Failed to create registry key {subkey}: {rc:?}"));
-        }
-
-        let wide_cmd = to_wide(command);
-        let cmd_bytes = unsafe {
-            std::slice::from_raw_parts(wide_cmd.as_ptr() as *const u8, wide_cmd.len() * 2)
-        };
-        let rc_cmd = unsafe { RegSetValueExW(hkey, PCWSTR::null(), 0, REG_SZ, Some(cmd_bytes)) };
-
-        // Set empty DelegateExecute so Windows Shell executes our command instead of delegating to Explorer.
-        let wide_delegate = to_wide("DelegateExecute");
-        let empty_wide: [u16; 1] = [0];
-        let empty_bytes =
-            unsafe { std::slice::from_raw_parts(empty_wide.as_ptr() as *const u8, 2) };
-        let rc_del = unsafe {
-            RegSetValueExW(
-                hkey,
-                PCWSTR(wide_delegate.as_ptr()),
-                0,
-                REG_SZ,
-                Some(empty_bytes),
-            )
-        };
-
-        unsafe {
-            let _ = RegCloseKey(hkey);
-        }
-
-        if rc_cmd != ERROR_SUCCESS {
-            return Err(format!("Failed to set command value for {subkey}: {rc_cmd:?}"));
-        }
-        if rc_del != ERROR_SUCCESS {
-            return Err(format!("Failed to set DelegateExecute for {subkey}: {rc_del:?}"));
-        }
-        Ok(())
-    }
-
     fn delete_key_if_exists(subkey: &str) {
         let wide_key = to_wide(subkey);
         unsafe {
@@ -262,18 +220,26 @@ mod imp {
         }
     }
 
-    fn command_matches_exe(cmd: Option<String>, exe_path: &str) -> bool {
-        if exe_path.is_empty() {
-            return false;
+    const FOLDER_KEYS: [&str; 3] = [FOLDER_CMD_KEY, FOLDER_EXPLORE_CMD_KEY, DIRECTORY_CMD_KEY];
+
+    // Old versions suppressed DelegateExecute on Directory as well as Folder. Directory
+    // normally has no system delegate. Do not touch custom commands or nonempty delegates.
+    fn migrate_directory_delegate(key: &str, command: &str) -> Result<bool, String> {
+        if !read_reg_sz(key, "").is_some_and(|cmd| cmd.eq_ignore_ascii_case(command))
+            || read_reg_sz(key, "DelegateExecute").as_deref() != Some("")
+        {
+            return Ok(false);
         }
-        cmd.map(|v| v.to_ascii_lowercase().contains(&exe_path.to_ascii_lowercase()))
-            .unwrap_or(false)
+        delete_named_reg_value(key, "DelegateExecute");
+        if !value_missing(key, "DelegateExecute") {
+            return Err("Could not remove the old Directory delegate override".to_owned());
+        }
+        Ok(true)
     }
 
     pub fn status() -> ShellIntegrationStatus {
         let (available, exe_path) = current_exe_info();
-        let default_folder_handler =
-            command_matches_exe(read_reg_sz(FOLDER_CMD_KEY, ""), &exe_path);
+        let default_folder_handler = FOLDER_KEYS.iter().any(|key| owns_verb(key, &exe_path));
         // Leave the switch available for removal even if another app changed one verb.
         let win_e_handler =
             owns_verb(WIN_E_CMD_KEY, &exe_path) || owns_verb(EXPLORER_OPEN_CMD_KEY, &exe_path);
@@ -288,41 +254,61 @@ mod imp {
     /// Returns command-line arguments passed to the packaged VeloFiles executable on cold start
     /// (excluding argv[0]), or an empty list when running inside the `nsh` dev/test runner.
     pub fn launch_args() -> Vec<String> {
-        let (available, _) = current_exe_info();
+        let (available, exe_path) = current_exe_info();
         if !available {
             return Vec::new();
         }
-        std::env::args().skip(1).collect()
+        // Run once on packaged cold start, never on a settings/status query.
+        let command = format!("\"{exe_path}\" \"%1\"");
+        match migrate_directory_delegate(DIRECTORY_CMD_KEY, &command) {
+            Ok(true) => notify_shell_assoc_changed(),
+            Ok(false) => {}
+            Err(err) => crate::logging::write_log("warn", "shell", &err),
+        }
+        std::env::args_os()
+            .skip(1)
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    fn update_folder_verbs(keys: [&str; 3], exe_path: &str, enabled: bool) -> Result<(), String> {
+        if !enabled {
+            // Leave other handlers and custom values in place, including in partially
+            // replaced installations. Try all three even if a removal fails.
+            let mut result = Ok(());
+            for key in keys {
+                result = result.and(remove_verb(key, exe_path));
+            }
+            return result;
+        }
+
+        let command = format!("\"{exe_path}\" \"%1\"");
+        let directory = keys[2];
+        migrate_directory_delegate(directory, &command)?;
+        let mut added = Vec::new();
+        for key in keys {
+            match install_command(key, exe_path, &command, key != directory) {
+                Ok(true) => added.push(key),
+                Ok(false) => {}
+                Err(err) => {
+                    for previous in added {
+                        remove_verb(previous, exe_path)?;
+                    }
+                    return Err(err);
+                }
+            }
+        }
+        Ok(())
     }
 
     pub fn set_default_folder_handler(enabled: bool) -> Result<bool, String> {
         let (available, exe_path) = current_exe_info();
-        if enabled {
-            if !available {
-                return Err("UNAVAILABLE: packaged release build required".to_owned());
-            }
-            let cmd = format!("\"{exe_path}\" \"%1\"");
-            write_command_key(FOLDER_CMD_KEY, &cmd)?;
-            write_command_key(FOLDER_EXPLORE_CMD_KEY, &cmd)?;
-            write_command_key(DIRECTORY_CMD_KEY, &cmd)?;
-            notify_shell_assoc_changed();
-            Ok(true)
-        } else {
-            delete_key_if_exists(FOLDER_CMD_KEY);
-            delete_key_if_exists(r"Software\Classes\Folder\shell\open");
-            delete_key_if_exists(FOLDER_EXPLORE_CMD_KEY);
-            delete_key_if_exists(r"Software\Classes\Folder\shell\explore");
-            delete_key_if_exists(r"Software\Classes\Folder\shell");
-            delete_key_if_exists(r"Software\Classes\Folder");
-
-            delete_key_if_exists(DIRECTORY_CMD_KEY);
-            delete_key_if_exists(r"Software\Classes\Directory\shell\open");
-            delete_key_if_exists(r"Software\Classes\Directory\shell");
-            delete_key_if_exists(r"Software\Classes\Directory");
-
-            notify_shell_assoc_changed();
-            Ok(false)
+        if !available {
+            return Err("UNAVAILABLE: packaged release build required".to_owned());
         }
+        let result = update_folder_verbs(FOLDER_KEYS, &exe_path, enabled);
+        notify_shell_assoc_changed();
+        result.map(|()| enabled)
     }
 
     fn enum_run_values() -> Vec<(String, String)> {
@@ -629,7 +615,21 @@ mod imp {
     /// Returns true only for a newly installed verb, so an earlier registration
     /// survives rollback if the second write fails.
     fn install_verb(key: &str, exe_path: &str) -> Result<bool, String> {
-        if owns_verb(key, exe_path) && read_reg_sz(key, "DelegateExecute").as_deref() == Some("") {
+        install_command(key, exe_path, &format!("\"{exe_path}\""), true)
+    }
+
+    fn install_command(
+        key: &str,
+        exe_path: &str,
+        command: &str,
+        override_delegate: bool,
+    ) -> Result<bool, String> {
+        let delegate_matches = if override_delegate {
+            read_reg_sz(key, "DelegateExecute").as_deref() == Some("")
+        } else {
+            value_missing(key, "DelegateExecute")
+        };
+        if delegate_matches && owns_verb(key, exe_path) {
             return Ok(false);
         }
         if !value_missing(key, "") || !value_missing(key, "DelegateExecute") {
@@ -637,8 +637,8 @@ mod imp {
                 "Cannot replace an existing File Explorer handler at {key}"
             ));
         }
-        write_named_reg_sz(key, "", &format!("\"{exe_path}\""))?;
-        if let Err(err) = write_named_reg_sz(key, "DelegateExecute", "") {
+        write_named_reg_sz(key, "", command)?;
+        if override_delegate && let Err(err) = write_named_reg_sz(key, "DelegateExecute", "") {
             remove_verb(key, exe_path)?;
             return Err(err);
         }
@@ -661,13 +661,13 @@ mod imp {
                 "Could not remove the File Explorer command at {key}"
             ));
         }
-        prune_win_e_keys(key);
+        prune_command_keys(key);
         Ok(())
     }
 
     // Match the uninstaller: remove the empty override and its empty parents
-    // only as far as this CLSID. RegDeleteKeyW alone also deletes named values.
-    fn prune_win_e_keys(mut key: &str) {
+    // only as far as the class. RegDeleteKeyW alone also deletes named values.
+    fn prune_command_keys(mut key: &str) {
         for _ in 0..4 {
             let wide = to_wide(key);
             let mut handle = HKEY::default();
@@ -761,6 +761,66 @@ mod imp {
 
         const EXE: &str = r"C:\Test Install\VeloFiles.exe";
 
+        fn write_command_key(key: &str, command: &str) -> Result<(), String> {
+            write_named_reg_sz(key, "", command)?;
+            write_named_reg_sz(key, "DelegateExecute", "")
+        }
+
+        impl TestKeys {
+            fn new() -> Self {
+                let id = windows::core::GUID::new().unwrap();
+                Self(format!(r"Software\VeloFilesTest-{id:?}"))
+            }
+        }
+
+        #[test]
+        fn directory_open_keeps_native_delegate_behavior_on_enable_and_upgrade() {
+            let root = TestKeys::new();
+            let paths = FOLDER_KEYS.map(|key| format!(r"{}\{key}", root.0));
+            let keys = paths.each_ref().map(String::as_str);
+            let [open, explore, directory] = keys;
+            let command = format!("\"{EXE}\" \"%1\"");
+            update_folder_verbs(keys, EXE, true).unwrap();
+            for key in keys {
+                assert_eq!(read_reg_sz(key, "").unwrap(), command);
+            }
+            for key in [open, explore] {
+                assert_eq!(read_reg_sz(key, "DelegateExecute").unwrap(), "");
+            }
+            assert!(value_missing(directory, "DelegateExecute"));
+            write_named_reg_sz(directory, "DelegateExecute", "").unwrap();
+            assert!(!migrate_directory_delegate(directory, "other.exe").unwrap());
+            assert!(migrate_directory_delegate(directory, &command).unwrap());
+            assert!(!migrate_directory_delegate(directory, &command).unwrap());
+            assert_eq!(read_reg_sz(directory, "").unwrap(), command);
+            write_named_reg_sz(directory, "DelegateExecute", "another-handler").unwrap();
+            assert!(!migrate_directory_delegate(directory, &command).unwrap());
+            update_folder_verbs(keys, EXE, false).unwrap();
+            assert_eq!(
+                read_reg_sz(directory, "DelegateExecute").unwrap(),
+                "another-handler"
+            );
+            for key in keys {
+                assert!(value_missing(key, ""));
+            }
+        }
+
+        #[test]
+        fn folder_conflict_rolls_back_without_removing_another_handler() {
+            let root = TestKeys::new();
+            let paths = FOLDER_KEYS.map(|key| format!(r"{}\{key}", root.0));
+            let keys = paths.each_ref().map(String::as_str);
+            let [open, explore, directory] = keys;
+            let other = format!("\"other.exe\" \"{EXE}\"");
+            write_command_key(directory, &other).unwrap();
+            assert!(update_folder_verbs(keys, EXE, true).is_err());
+            assert!(value_missing(open, ""));
+            assert!(value_missing(explore, ""));
+            update_folder_verbs(keys, EXE, false).unwrap();
+            assert_eq!(read_reg_sz(directory, "").unwrap(), other);
+            assert_eq!(read_reg_sz(directory, "DelegateExecute").unwrap(), "");
+        }
+
         struct TestKeys(String);
 
         impl Drop for TestKeys {
@@ -774,8 +834,7 @@ mod imp {
 
         fn with_keys(test: impl FnOnce(&str, &str)) {
             // Exercise real HKCU value types and pruning, never the active Shell classes.
-            let id = windows::core::GUID::new().unwrap();
-            let root = TestKeys(format!(r"Software\VeloFilesTest-{id:?}"));
+            let root = TestKeys::new();
             let win_e = format!(r"{}\{}", root.0, WIN_E_CMD_KEY);
             let icon = format!(r"{}\{}", root.0, EXPLORER_OPEN_CMD_KEY);
             test(&win_e, &icon);

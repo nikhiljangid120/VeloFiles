@@ -577,18 +577,9 @@ impl OsShell {
 
     /// Briefly registers an invisible Windows `IShellWindows` stand-in for `folder` so an external
     /// `SHOpenFolderAndSelectItems` ("Show in folder") caller delivers the target file paths.
-    pub async fn capture_shell_selection(folder: String) -> Vec<String> {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            blocking(move || open_in_folder::capture_shell_selection(folder))
-                .await
-                .unwrap_or_default()
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            let _ = folder;
-            Vec::new()
-        }
+    /// An ordinary folder open returns no items. Proxy setup failures reject the promise.
+    pub async fn capture_shell_selection(folder: String) -> Result<Vec<String>, String> {
+        open_in_folder::capture_shell_selection(folder).await
     }
 
     /// Registers or unregisters VeloFiles in HKCU as the per-user default folder handler (zero UAC).

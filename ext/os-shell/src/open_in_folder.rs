@@ -595,79 +595,136 @@ mod imp {
         Ok(guard)
     }
 
-    fn run_capture(folder: &str, max_wait_ms: u32, ready_signal: Option<std::sync::mpsc::Sender<bool>>) -> Vec<String> {
+    fn run_capture(
+        folder: &str,
+        max_wait_ms: u32,
+        ready_signal: Option<std::sync::mpsc::Sender<bool>>,
+    ) -> std::result::Result<Vec<String>, String> {
+        let started = Instant::now();
         let norm = folder.trim().replace('/', "\\");
-        if norm.is_empty() || !Path::new(&norm).is_dir() {
+        let metadata = Path::new(&norm)
+            .metadata()
+            .map_err(|err| format!("folder metadata failed: {err}"))?;
+        if !metadata.is_dir() {
             if let Some(tx) = ready_signal {
                 let _ = tx.send(false);
             }
-            return Vec::new();
+            return Ok(Vec::new());
         }
 
-        let com_hr =
-            unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
+        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) }
+            .ok()
+            .map_err(|err| format!("CoInitializeEx failed ({:?})", err.code()))?;
+        let mut stage = "resolve folder PIDL";
         let items = (|| -> Result<Vec<String>> {
             let pidls = resolve_folder_pidls(&norm)?;
+            stage = "CoCreateInstance(ShellWindows)";
             let shell_windows: IShellWindows =
                 unsafe { CoCreateInstance(&ShellWindows, None, CLSCTX_LOCAL_SERVER) }?;
             let state = Arc::new(CaptureState::default());
             let mut guards = Vec::new();
+            stage = "IShellWindows registration";
+            let mut last_error = None;
             for pidl in &pidls {
                 match register_single_pidl(&shell_windows, pidl, &state) {
                     Ok(g) => guards.push(g),
-                    Err(_) if !guards.is_empty() => {}
-                    Err(err) => return Err(err),
+                    // A caller may use either PIDL representation. Try both before giving up.
+                    Err(err) => last_error = Some(err),
                 }
             }
+            if let Some(err) = last_error {
+                if guards.is_empty() {
+                    return Err(err);
+                }
+                crate::logging::write_log(
+                    "warn",
+                    "shell",
+                    &format!("Partial IShellWindows registration ({:?})", err.code()),
+                );
+            }
+
+            stage = "selection timer";
+            let timer = unsafe { SetTimer(None, 0, POLL_TICK_MS, None) };
+            if timer == 0 {
+                return Err(windows::core::Error::from_win32());
+            }
+            let ready = Instant::now();
+            crate::logging::write_log(
+                "debug",
+                "shell",
+                &format!(
+                    "IShellWindows ready pidls={} setup_ms={}",
+                    guards.len(),
+                    started.elapsed().as_millis()
+                ),
+            );
             if let Some(tx) = ready_signal {
                 let _ = tx.send(true);
             }
 
-            let lifetime_timer = unsafe { SetTimer(None, 0, max_wait_ms.max(200), None) };
-            let tick_timer = unsafe { SetTimer(None, 0, POLL_TICK_MS, None) };
+            stage = "selection message loop";
+            let timeout = Duration::from_millis(max_wait_ms.max(200) as u64);
             let mut msg = MSG::default();
-            loop {
+            let outcome = loop {
                 let res = unsafe { GetMessageW(&mut msg, None, 0, 0) };
-                if res.0 <= 0 {
-                    break;
+                if res.0 < 0 {
+                    let err = windows::core::Error::from_win32();
+                    let _ = unsafe { KillTimer(None, timer) };
+                    return Err(err);
                 }
-                if msg.message == WM_TIMER && msg.hwnd.0.is_null() {
+                if res.0 == 0 {
+                    break "stopped";
+                }
+                if msg.message == WM_TIMER && msg.hwnd.0.is_null() && msg.wParam.0 == timer {
                     let settled = state
                         .last_received_at
                         .lock()
                         .unwrap_or_else(|e| e.into_inner())
                         .is_some_and(|at| at.elapsed() >= SETTLE_AFTER_SELECT);
-                    if msg.wParam.0 == lifetime_timer || (msg.wParam.0 == tick_timer && settled) {
-                        break;
+                    if settled {
+                        break "received";
                     }
+                    if ready.elapsed() >= timeout {
+                        break "timeout";
+                    }
+                    continue;
                 }
                 let _ = unsafe { TranslateMessage(&msg) };
                 unsafe { DispatchMessageW(&msg) };
-            }
-            let _ = unsafe { KillTimer(None, lifetime_timer) };
-            let _ = unsafe { KillTimer(None, tick_timer) };
+            };
+            let _ = unsafe { KillTimer(None, timer) };
             drop(guards);
             let out = std::mem::take(&mut *state.items.lock().unwrap_or_else(|e| e.into_inner()));
+            // An ordinary folder open has no selection and normally reaches the timeout.
+            crate::logging::write_log(
+                "debug",
+                "shell",
+                &format!(
+                    "selection={outcome} items={} wait_ms={}",
+                    out.len(),
+                    ready.elapsed().as_millis()
+                ),
+            );
             Ok(out)
-        })()
-        .unwrap_or_default();
-
-        if com_hr.is_ok() {
-            unsafe { CoUninitialize() };
-        }
-        items
+        })();
+        unsafe { CoUninitialize() };
+        items.map_err(|err| format!("{stage} failed ({:?})", err.code()))
     }
 
-    /// Spawns a dedicated STA thread with a temporary `IShellWindows` stand-in window for
-    /// `folder` and returns any item paths selected by an external `SHOpenFolderAndSelectItems`
-    /// caller within ~3 seconds.
-    pub fn capture_shell_selection(folder: String) -> Vec<String> {
+    // Start the STA directly. Queuing behind blocking file operations can miss the
+    // caller's selection, and joining on a worker would occupy it for up to 3s.
+    pub async fn capture_shell_selection(
+        folder: String,
+    ) -> std::result::Result<Vec<String>, String> {
+        let (tx, rx) = tokio::sync::oneshot::channel();
         std::thread::Builder::new()
             .name("velofiles-open-in-folder".into())
-            .spawn(move || run_capture(&folder, MAX_WAIT_MS, None))
-            .ok()
-            .and_then(|h| h.join().ok())
-            .unwrap_or_default()
+            .spawn(move || {
+                let _ = tx.send(run_capture(&folder, MAX_WAIT_MS, None));
+            })
+            .map_err(|err| format!("Could not start selection thread: {err}"))?;
+        rx.await
+            .map_err(|_| "Selection thread exited unexpectedly".to_owned())?
     }
 
     #[cfg(test)]
@@ -675,6 +732,20 @@ mod imp {
         use super::*;
         use windows::Win32::UI::Shell::{ILFindLastID, SHOpenFolderAndSelectItems};
         use windows::Win32::UI::WindowsAndMessaging::GetShellWindow;
+
+        #[test]
+        fn missing_target_is_distinct_from_a_normal_open_without_selection() {
+            let missing = std::env::temp_dir().join(format!("vf-{:?}", GUID::new().unwrap()));
+            let error = run_capture(&missing.to_string_lossy(), 200, None).unwrap_err();
+            assert!(error.contains("metadata"));
+            assert!(!error.contains(&*missing.to_string_lossy()));
+            let file = std::env::current_exe().unwrap();
+            assert!(
+                run_capture(&file.to_string_lossy(), 200, None)
+                    .unwrap()
+                    .is_empty()
+            );
+        }
 
         #[test]
         fn resolves_folder_pidls_and_records_single_and_multi_item_selections() {
@@ -754,6 +825,11 @@ mod imp {
             // When running on an interactive desktop (not under JOB_OBJECT_UILIMIT_HANDLES),
             // also verify live end-to-end interception of Windows SHOpenFolderAndSelectItems.
             if !unsafe { GetShellWindow() }.0.is_null() {
+                // With no external caller the proxy expires normally and releases the
+                // same PIDLs for the next request.
+                let idle_dir = dir_str.clone();
+                let idle = std::thread::spawn(move || run_capture(&idle_dir, 200, None));
+                assert!(idle.join().unwrap().unwrap().is_empty());
                 let (tx, rx) = std::sync::mpsc::channel();
                 let dir_for_proxy = dir_str.clone();
                 let handle =
@@ -802,7 +878,7 @@ mod imp {
                 .join()
                 .unwrap();
 
-                let captured = handle.join().unwrap();
+                let captured = handle.join().unwrap().unwrap();
                 assert!(call_res.is_ok(), "SHOpenFolderAndSelectItems failed: {call_res:?}");
                 assert!(
                     captured.iter().any(|p| p.eq_ignore_ascii_case(&file_a_str)),
@@ -820,8 +896,8 @@ mod imp {
 
 #[cfg(not(windows))]
 mod imp {
-    pub fn capture_shell_selection(_folder: String) -> Vec<String> {
-        Vec::new()
+    pub async fn capture_shell_selection(_folder: String) -> Result<Vec<String>, String> {
+        Ok(Vec::new())
     }
 }
 

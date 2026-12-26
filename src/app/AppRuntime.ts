@@ -44,6 +44,7 @@ import {
   openNewTab,
   openSettings,
   openWindowCount,
+  openWindows,
   parseLaunchTarget,
   parseVirtualShellNamespaceArg,
   pendingPluginMigrations,
@@ -80,11 +81,39 @@ import {
   type LaunchTarget,
 } from "../store";
 
+type PreparedLaunchTarget = LaunchTarget & { capture: Promise<string[]> | null };
+
+async function captureSelection(path: string): Promise<string[]> {
+  try {
+    return await OsShell.captureShellSelection(path);
+  } catch (err) {
+    // A failed selection must still allow the parent folder to open.
+    logWarn("shell", "Selection capture failed", err);
+    return [];
+  }
+}
+
+export function prepareLaunchTarget(
+  source: "cold" | "secondInstance",
+  args: readonly string[],
+  cwd: string,
+): PreparedLaunchTarget | null {
+  const target = parseLaunchTarget(args, cwd);
+  const capture =
+    target && !target.select && typeof OsShell.captureShellSelection === "function"
+      ? captureSelection(target.path)
+      : null;
+  // Arguments can contain sensitive document names. Log only the parsed shape.
+  const kind = !target ? "none" : target.select ? "select" : "path";
+  logInfo("shell", `launch=${source} argc=${args.length} target=${kind}`);
+  return target ? { ...target, capture } : null;
+}
+
 export function setupAppRuntime(options: {
   showActiveWindow: () => void;
   requestAppQuit: () => void;
   updateBadgeIcon: NonNullable<Parameters<typeof Tray.set>[0]>["icon"];
-  initialLaunchArgs?: readonly string[];
+  initialLaunchTarget: PreparedLaunchTarget | null;
   silentStartupCandidate?: boolean;
 }) {
   const { showActiveWindow, requestAppQuit, updateBadgeIcon, silentStartupCandidate } = options;
@@ -289,33 +318,26 @@ export function setupAppRuntime(options: {
     });
   });
 
-  const startShellSelectionCapture = (target: LaunchTarget): Promise<string[]> | null => {
-    if (target.select || typeof OsShell.captureShellSelection !== "function") {
-      return null;
-    }
-    return Promise.resolve(OsShell.captureShellSelection(target.path)).catch(() => []);
-  };
-
   const finishShellSelection = (
     capture: Promise<string[]> | null,
     winId: string,
     folder: string,
   ) => {
     void capture?.then((items) => {
-      if (!items.length) return;
-      const target = Window.get(winId);
-      if (!target || !selectItemsInWindowFolder(winId, folder, items)) return;
+      // The store may still be mounting, but never redirect a stale selection to another window.
+      if (!items.length || !openWindows().some((win) => win.id === winId)) return;
+      if (!selectItemsInWindowFolder(winId, folder, items)) return;
       // Windows can activate the cloaked IShellWindows proxy. Once it has
       // closed, return focus to the window that received the selection.
-      if (focusedWindowId() === winId) target.focus();
+      if (focusedWindowId() === winId) Window.get(winId)?.focus();
     });
   };
 
   const applyLaunchTargetInActiveWindow = (
-    target: LaunchTarget,
+    target: PreparedLaunchTarget,
     reuseCurrentTab = false,
   ) => {
-    const capturePromise = startShellSelectionCapture(target);
+    const capturePromise = target.capture;
     void FileSystem.inspectProperties(target.path)
       .then((info) => {
         if (openWindowCount() === 0) {
@@ -323,13 +345,7 @@ export function setupAppRuntime(options: {
             openExplorerWindow({ initialPath: info.parentPath, selectPath: info.path });
           } else {
             const winId = openExplorerWindow({ initialPath: info.path });
-            if (capturePromise) {
-              void capturePromise.then((items) => {
-                if (items.length > 0) {
-                  selectItemsInWindowFolder(winId, info.path, items);
-                }
-              });
-            }
+            finishShellSelection(capturePromise, winId, info.path);
           }
           return;
         }
@@ -356,7 +372,7 @@ export function setupAppRuntime(options: {
       });
   };
 
-  const relaunch = createRelaunchCoordinator<LaunchTarget>({
+  const relaunch = createRelaunchCoordinator<PreparedLaunchTarget>({
     hasVisibleWindow: hasVisibleExplorerWindow,
     isSingleWindowMode: singleWindowMode,
     showActiveWindow,
@@ -366,14 +382,13 @@ export function setupAppRuntime(options: {
       applyLaunchTargetInActiveWindow(target, false);
     },
     openTargetInNewWindow: (target) => {
-      const capturePromise = startShellSelectionCapture(target);
       void FileSystem.inspectProperties(target.path)
         .then((info) => {
           if ((target.select || !info.isDir) && info.parentPath) {
             openExplorerWindow({ initialPath: info.parentPath, selectPath: info.path });
           } else {
             const winId = openExplorerWindow({ initialPath: info.path });
-            finishShellSelection(capturePromise, winId, info.path);
+            finishShellSelection(target.capture, winId, info.path);
           }
         })
         .catch((err) => {
@@ -406,32 +421,16 @@ export function setupAppRuntime(options: {
     }
   };
 
-  // Handle cold-start CLI arguments (e.g. `VeloFiles.exe /select,"C:\dir\file.txt"` or folder path).
-  const initialLaunchArgs =
-    options.initialLaunchArgs ??
-    (() => {
-      try {
-        return OsShell.launchArgs?.() ?? [];
-      } catch {
-        return [];
+  if (options.initialLaunchTarget) {
+    markPrimaryWindowSkipSessionRestore();
+    applyLaunchTargetInActiveWindow(options.initialLaunchTarget, true);
+  } else if (silentStartupCandidate) {
+    // Wait for saved preferences: stay silently in tray by default, or open main window if enabled.
+    void prefsHydrated.then(() => {
+      if (!disposed && silentTrayActive() && autostartOpenWindow() && openWindowCount() === 0) {
+        showActiveWindow();
       }
-    })();
-  const initialVirtualShellTarget = parseVirtualShellNamespaceArg(initialLaunchArgs);
-  if (initialVirtualShellTarget) {
-    forwardVirtualShellNamespace(initialVirtualShellTarget);
-  } else {
-    const initialLaunchTarget = parseLaunchTarget(initialLaunchArgs, FileSystem.currentDir());
-    if (initialLaunchTarget) {
-      markPrimaryWindowSkipSessionRestore();
-      applyLaunchTargetInActiveWindow(initialLaunchTarget, true);
-    } else if (silentStartupCandidate) {
-      // Wait for saved preferences: stay silently in tray by default, or open main window if enabled.
-      void prefsHydrated.then(() => {
-        if (!disposed && silentTrayActive() && autostartOpenWindow() && openWindowCount() === 0) {
-          showActiveWindow();
-        }
-      });
-    }
+    });
   }
 
   const stopReopen = Application.on("reopen", () => {
@@ -445,7 +444,7 @@ export function setupAppRuntime(options: {
       forwardVirtualShellNamespace(virtualTarget);
       return;
     }
-    const launchTarget = parseLaunchTarget(args, cwd);
+    const launchTarget = prepareLaunchTarget("secondInstance", args, cwd);
     if (!launchTarget && isAutostartLaunchArgs(args) && !autostartOpenWindow()) {
       relaunch.suppressNextReopen();
       return;

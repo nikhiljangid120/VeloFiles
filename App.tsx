@@ -16,7 +16,7 @@ import {
   FileListKeymap,
   QuickLookSpaceKey,
 } from "./src/app/ExplorerKeymaps";
-import { setupAppRuntime } from "./src/app/AppRuntime";
+import { prepareLaunchTarget, setupAppRuntime } from "./src/app/AppRuntime";
 import { AddressBar } from "./src/components/AddressBar";
 import { AppErrorBoundary } from "./src/components/AppErrorBoundary";
 import { BatchRenameDialog } from "./src/components/BatchRenameDialog";
@@ -103,7 +103,6 @@ import {
   onboardingModalOpen,
   openWindowCount,
   openWindows,
-  parseLaunchTarget,
   parseVirtualShellNamespaceArg,
   propertiesEntry,
   quickLookEntry,
@@ -582,7 +581,8 @@ function Root() {
   const coldLaunchArgs = (() => {
     try {
       return OsShell.launchArgs?.() ?? [];
-    } catch {
+    } catch (err) {
+      logWarn("shell", "Could not read cold launch arguments", err);
       return [];
     }
   })();
@@ -598,7 +598,8 @@ function Root() {
     return null;
   }
 
-  const coldLaunchTarget = parseLaunchTarget(coldLaunchArgs, FileSystem.currentDir());
+  // Start listening before icon warmup, onboarding and tray setup. The Shell caller is waiting.
+  const coldLaunchTarget = prepareLaunchTarget("cold", coldLaunchArgs, FileSystem.currentDir());
   const silentStartupCandidate =
     desktopAvailable && isAutostartLaunchArgs(coldLaunchArgs) && !coldLaunchTarget;
   if (silentStartupCandidate) {
@@ -646,7 +647,7 @@ function Root() {
     showActiveWindow,
     requestAppQuit,
     updateBadgeIcon: appUpdateIcon,
-    initialLaunchArgs: coldLaunchArgs,
+    initialLaunchTarget: coldLaunchTarget,
     silentStartupCandidate,
   });
 
