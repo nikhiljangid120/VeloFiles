@@ -15,6 +15,59 @@ async function enableDiskTreeInSettings(app: Awaited<ReturnType<typeof open>>) {
   await app.waitFor("label:Analyze folder space");
 }
 
+test("DiskTree keeps depth and scan options reachable as the window shrinks and grows", async () => {
+  const root = FileSystem.createDir(FileSystem.currentDir() + "\\.nsh", "disktree-toolbar-" + Date.now());
+  try {
+    FileSystem.writeTextFile(FileSystem.createFile(root, "sample.txt"), "sample");
+    const app = await open(APP_ENTRY, DESKTOP);
+    await app.waitFor("App.tsx");
+    await enableDiskTreeInSettings(app);
+    await enterFolder(app, root);
+    await app.press("label:Analyze folder space");
+    await app.waitFor("id:disk-tree-treemap");
+
+    const increase = "label:Increase Treemap depth";
+    const workers = "label:DiskTree scan workers";
+    const more = "label:More DiskTree options";
+    const expectVisible = (selector: string) => {
+      const bounds = app.layout(selector);
+      const pane = app.layout("id:disk-tree-view");
+      if (!bounds || !pane) throw new Error(`Missing DiskTree control or pane: ${selector}`);
+      expect(bounds.clipped).toBe(false);
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(pane.x + pane.width);
+    };
+    expectVisible(increase);
+    expectVisible(workers);
+    await app.setViewport(820, 600);
+    expectVisible(increase);
+    expectVisible(more);
+    await app.press(increase);
+    await app.waitFor("Depth 3");
+    await app.press(more);
+    await app.waitFor("Scan workers");
+    await app.press("label:Apparent size");
+    await app.waitFor("Scan workers", { state: "gone" });
+    await app.press(more);
+    await app.waitFor("label:Hidden files");
+    expect(app.accessibility("label:Apparent size")?.checked).toBe("true");
+    await app.press("label:Balanced");
+    await app.waitFor("Scan workers", { state: "gone" });
+
+    await app.setViewport(1600, 800);
+    await app.waitFor("Hidden files");
+    await app.waitFor("Depth 3");
+    expect(app.shows(more)).toBe(false);
+    expectVisible(workers);
+    await app.press(workers);
+    await app.waitFor("Scan workers");
+    expect(app.accessibility("label:Balanced")?.checked).toBe("true");
+    await app.keyboard.press("escape");
+  } finally {
+    DiskTree.cancelAll();
+    FileSystem.deleteEntries([root]);
+  }
+});
+
 test("detects duplicate files via funnel scan and safely merges them with NTFS hardlinks", async () => {
   const curDir = FileSystem.currentDir();
   const root = FileSystem.createDir(curDir + "\\.nsh", "dedupe-e2e-" + Date.now());

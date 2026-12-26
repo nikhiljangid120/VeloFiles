@@ -829,6 +829,7 @@
     "decreaseDepthA11y": "Decrease Treemap depth",
     "increaseDepth": "Increase depth",
     "increaseDepthA11y": "Increase Treemap depth",
+    "moreOptions": "More DiskTree options",
     "workersA11y": "DiskTree scan workers",
     "scanWorkers": "Scan workers",
     "cpusBadge": "%{count} CPUs",

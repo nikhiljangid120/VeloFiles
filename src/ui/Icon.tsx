@@ -30,6 +30,7 @@ import {
   Command,
   Contrast,
   Copy,
+  Cpu,
   CornerDownLeft,
   Database,
   Download,
@@ -138,6 +139,7 @@ export type IconName =
   | "file-plus"
   | "scissors"
   | "copy"
+  | "cpu"
   | "clipboard-paste"
   | "pencil"
   | "trash-2"
@@ -274,6 +276,7 @@ const ICONS: Record<IconName, string> = {
   "file-plus": FilePlus,
   scissors: Scissors,
   copy: Copy,
+  cpu: Cpu,
   "clipboard-paste": ClipboardPaste,
   pencil: Pencil,
   "trash-2": Trash2,

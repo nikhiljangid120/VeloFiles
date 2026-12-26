@@ -70,6 +70,7 @@ All presentation colors resolve from semantic tokens in light and dark appearanc
 | Toolbar / command button hover | Library button hover or list wash | Instant feedback |
 | File drag over a breadcrumb | Highlight the valid destination with the theme drop feedback and a primary outline. The drag badge shows the action and folder. Both update immediately with the pointer. | Instant |
 | Toolbar / command button press | Theme button press or compact press feedback | No transform |
+| DiskTree toolbar resize | Keep depth controls visible. Collapse labels to tooltips, then group scan options in the shared overflow menu as the pane narrows. | Instant layout changes and shared menu feedback |
 | Shift over the toolbar or menu delete action | Swap the label and shortcut immediately, keeping the icon and press feedback in place | Same instant label change |
 | Sidebar item & file row hover / press | Current list hover, press and selected fills, without scaling | Instant |
 | Active tab switch & overflow scroll | Theme indicator, smooth scroll into view | Instant scroll |

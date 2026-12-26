@@ -829,6 +829,7 @@
     "decreaseDepthA11y": "减少树图层级深度",
     "increaseDepth": "增加层级深度",
     "increaseDepthA11y": "增加树图层级深度",
+    "moreOptions": "更多磁盘分析选项",
     "workersA11y": "磁盘扫描线程数",
     "scanWorkers": "扫描线程",
     "cpusBadge": "%{count} 核 CPU",
