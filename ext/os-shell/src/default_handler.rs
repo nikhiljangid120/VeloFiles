@@ -11,7 +11,7 @@ pub struct ShellIntegrationStatus {
     pub exe_path: String,
     /// True when HKCU registers this executable as the default folder handler.
     pub default_folder_handler: bool,
-    /// True when HKCU routes Win+E / File Explorer taskbar icon to this executable.
+    /// True when this executable owns a File Explorer launch verb (including legacy installs).
     pub win_e_handler: bool,
 }
 
@@ -102,12 +102,14 @@ mod imp {
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
     use std::path::Path;
-    use windows::Win32::Foundation::{ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS};
+    use windows::Win32::Foundation::{
+        ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS,
+    };
     use windows::Win32::System::Registry::{
         HKEY, HKEY_CURRENT_USER, KEY_QUERY_VALUE, KEY_READ, KEY_SET_VALUE, REG_BINARY,
-        REG_EXPAND_SZ, REG_SZ, REG_VALUE_TYPE, RegCloseKey, RegCreateKeyW, RegDeleteKeyW,
-        RegDeleteValueW, RegEnumValueW, RegOpenKeyExW, RegQueryInfoKeyW, RegQueryValueExW,
-        RegSetValueExW,
+        REG_EXPAND_SZ, REG_SZ, REG_VALUE_TYPE, RRF_RT_ANY, RegCloseKey, RegCreateKeyW,
+        RegDeleteKeyW, RegDeleteValueW, RegEnumValueW, RegGetValueW, RegOpenKeyExW,
+        RegQueryInfoKeyW, RegQueryValueExW, RegSetValueExW,
     };
     use windows::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify};
     use windows::core::{PCWSTR, PWSTR};
@@ -117,6 +119,9 @@ mod imp {
     const DIRECTORY_CMD_KEY: &str = r"Software\Classes\Directory\shell\open\command";
     const WIN_E_CMD_KEY: &str =
         r"Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow\command";
+    // The pinned File Explorer shortcut's default verb is "open", distinct from Win+E.
+    const EXPLORER_OPEN_CMD_KEY: &str =
+        r"Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\open\command";
     const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
     const STARTUP_APPROVED_RUN_KEY: &str =
         r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
@@ -269,7 +274,9 @@ mod imp {
         let (available, exe_path) = current_exe_info();
         let default_folder_handler =
             command_matches_exe(read_reg_sz(FOLDER_CMD_KEY, ""), &exe_path);
-        let win_e_handler = owns_win_e(&exe_path);
+        // Leave the switch available for removal even if another app changed one verb.
+        let win_e_handler =
+            owns_verb(WIN_E_CMD_KEY, &exe_path) || owns_verb(EXPLORER_OPEN_CMD_KEY, &exe_path);
         ShellIntegrationStatus {
             available,
             exe_path,
@@ -597,14 +604,70 @@ mod imp {
         }
     }
 
-    fn owns_win_e(exe_path: &str) -> bool {
-        read_reg_sz(WIN_E_CMD_KEY, "").is_some_and(|cmd| command_targets_exe(&cmd, exe_path))
+    fn owns_verb(key: &str, exe_path: &str) -> bool {
+        read_reg_sz(key, "").is_some_and(|cmd| command_targets_exe(&cmd, exe_path))
+    }
+
+    // A failed REG_SZ read can also mean access denied or a different value type.
+    // Only a definite absence allows us to install a new override.
+    fn value_missing(key: &str, name: &str) -> bool {
+        let key = to_wide(key);
+        let name = to_wide(name);
+        unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                PCWSTR(key.as_ptr()),
+                PCWSTR(name.as_ptr()),
+                RRF_RT_ANY,
+                None,
+                None,
+                None,
+            ) == ERROR_FILE_NOT_FOUND
+        }
+    }
+
+    /// Returns true only for a newly installed verb, so an earlier registration
+    /// survives rollback if the second write fails.
+    fn install_verb(key: &str, exe_path: &str) -> Result<bool, String> {
+        if owns_verb(key, exe_path) && read_reg_sz(key, "DelegateExecute").as_deref() == Some("") {
+            return Ok(false);
+        }
+        if !value_missing(key, "") || !value_missing(key, "DelegateExecute") {
+            return Err(format!(
+                "Cannot replace an existing File Explorer handler at {key}"
+            ));
+        }
+        write_named_reg_sz(key, "", &format!("\"{exe_path}\""))?;
+        if let Err(err) = write_named_reg_sz(key, "DelegateExecute", "") {
+            remove_verb(key, exe_path)?;
+            return Err(err);
+        }
+        Ok(true)
+    }
+
+    fn remove_verb(key: &str, exe_path: &str) -> Result<(), String> {
+        if !owns_verb(key, exe_path) {
+            return Ok(());
+        }
+        if read_reg_sz(key, "DelegateExecute").as_deref() == Some("") {
+            delete_named_reg_value(key, "DelegateExecute");
+            if !value_missing(key, "DelegateExecute") {
+                return Err(format!("Could not clear DelegateExecute at {key}"));
+            }
+        }
+        delete_named_reg_value(key, "");
+        if !value_missing(key, "") {
+            return Err(format!(
+                "Could not remove the File Explorer command at {key}"
+            ));
+        }
+        prune_win_e_keys(key);
+        Ok(())
     }
 
     // Match the uninstaller: remove the empty override and its empty parents
     // only as far as this CLSID. RegDeleteKeyW alone also deletes named values.
-    fn prune_win_e_keys() {
-        let mut key = WIN_E_CMD_KEY;
+    fn prune_win_e_keys(mut key: &str) {
         for _ in 0..4 {
             let wide = to_wide(key);
             let mut handle = HKEY::default();
@@ -630,31 +693,190 @@ mod imp {
         }
     }
 
+    fn update_explorer_verbs(
+        win_e: &str,
+        icon: &str,
+        exe_path: &str,
+        enabled: bool,
+    ) -> Result<(), String> {
+        if enabled {
+            let added_icon = install_verb(icon, exe_path)?;
+            if let Err(err) = install_verb(win_e, exe_path) {
+                if added_icon {
+                    remove_verb(icon, exe_path)?;
+                }
+                return Err(err);
+            }
+        } else {
+            // Attempt both even if Windows refuses one of the removals.
+            let icon_result = remove_verb(icon, exe_path);
+            let win_e_result = remove_verb(win_e, exe_path);
+            icon_result.and(win_e_result)?;
+        }
+        Ok(())
+    }
+
+    // Older releases wrote only opennewwindow. Migrate when binding the existing
+    // shortcut, never from a status query or an unrelated folder association.
+    fn migrate_icon(win_e: &str, icon: &str, exe_path: &str) -> Result<bool, String> {
+        if !owns_verb(win_e, exe_path)
+            || read_reg_sz(win_e, "DelegateExecute").as_deref() != Some("")
+        {
+            return Ok(false);
+        }
+        install_verb(icon, exe_path)
+    }
+
+    pub(crate) fn prepare_win_e_listener(exe_path: &str) -> bool {
+        match migrate_icon(WIN_E_CMD_KEY, EXPLORER_OPEN_CMD_KEY, exe_path) {
+            Ok(true) => notify_shell_assoc_changed(),
+            Ok(false) => {}
+            // A conflicting icon association must not break an existing shortcut.
+            Err(err) => crate::logging::write_log("warn", "explorer_icon", &err),
+        }
+        owns_verb(WIN_E_CMD_KEY, exe_path)
+    }
+
     pub fn set_win_e_handler(enabled: bool) -> Result<bool, String> {
         let (available, exe_path) = current_exe_info();
         if !available {
             return Err("UNAVAILABLE: packaged release build required".to_owned());
         }
-        if enabled {
-            let cmd = format!("\"{exe_path}\"");
-            write_command_key(WIN_E_CMD_KEY, &cmd)?;
-        } else if owns_win_e(&exe_path) {
-            // Keep any other verbs, values and subkeys on this CLSID.
-            if read_reg_sz(WIN_E_CMD_KEY, "DelegateExecute").as_deref() == Some("") {
-                delete_named_reg_value(WIN_E_CMD_KEY, "DelegateExecute");
-                if read_reg_sz(WIN_E_CMD_KEY, "DelegateExecute").as_deref() == Some("") {
-                    return Err("Could not remove the Win+E delegate override".to_owned());
-                }
-            }
-            delete_named_reg_value(WIN_E_CMD_KEY, "");
-            prune_win_e_keys();
-        }
+        let result =
+            update_explorer_verbs(WIN_E_CMD_KEY, EXPLORER_OPEN_CMD_KEY, &exe_path, enabled);
         notify_shell_assoc_changed();
-        let applied = owns_win_e(&exe_path);
-        if applied != enabled {
+        result?;
+        if owns_verb(WIN_E_CMD_KEY, &exe_path) != enabled
+            || owns_verb(EXPLORER_OPEN_CMD_KEY, &exe_path) != enabled
+        {
             return Err("Could not update the Win+E registration".to_owned());
         }
-        Ok(applied)
+        Ok(enabled)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use windows::Win32::System::Registry::RegDeleteTreeW;
+
+        const EXE: &str = r"C:\Test Install\VeloFiles.exe";
+
+        struct TestKeys(String);
+
+        impl Drop for TestKeys {
+            fn drop(&mut self) {
+                let root = to_wide(&self.0);
+                unsafe {
+                    let _ = RegDeleteTreeW(HKEY_CURRENT_USER, PCWSTR(root.as_ptr()));
+                }
+            }
+        }
+
+        fn with_keys(test: impl FnOnce(&str, &str)) {
+            // Exercise real HKCU value types and pruning, never the active Shell classes.
+            let id = windows::core::GUID::new().unwrap();
+            let root = TestKeys(format!(r"Software\VeloFilesTest-{id:?}"));
+            let win_e = format!(r"{}\{}", root.0, WIN_E_CMD_KEY);
+            let icon = format!(r"{}\{}", root.0, EXPLORER_OPEN_CMD_KEY);
+            test(&win_e, &icon);
+        }
+
+        #[test]
+        fn shell_resolves_default_icon_action_without_a_folder_argument() {
+            use windows::Win32::UI::Shell::{
+                ASSOCF_NONE, ASSOCSTR_COMMAND, AssocQueryStringByKeyW,
+            };
+
+            with_keys(|win_e, icon| {
+                update_explorer_verbs(win_e, icon, EXE, true).unwrap();
+                let class = to_wide(icon.strip_suffix(r"\shell\open\command").unwrap());
+                let mut handle = HKEY::default();
+                let mut buf = [0u16; 512];
+                let mut len = buf.len() as u32;
+                unsafe {
+                    RegOpenKeyExW(
+                        HKEY_CURRENT_USER,
+                        PCWSTR(class.as_ptr()),
+                        0,
+                        KEY_READ,
+                        &mut handle,
+                    )
+                    .ok()
+                    .unwrap();
+                    // Null verb asks Windows for the default action, not OpenNewWindow.
+                    let result = AssocQueryStringByKeyW(
+                        ASSOCF_NONE,
+                        ASSOCSTR_COMMAND,
+                        handle,
+                        PCWSTR::null(),
+                        PWSTR(buf.as_mut_ptr()),
+                        &mut len,
+                    );
+                    let _ = RegCloseKey(handle);
+                    result.ok().unwrap();
+                }
+                assert_eq!(
+                    String::from_utf16_lossy(&buf[..len as usize - 1]),
+                    format!("\"{EXE}\"")
+                );
+            });
+        }
+
+        #[test]
+        fn explorer_verbs_enable_and_disable_together() {
+            with_keys(|win_e, icon| {
+                update_explorer_verbs(win_e, icon, EXE, true).unwrap();
+                update_explorer_verbs(win_e, icon, EXE, true).unwrap();
+                for key in [win_e, icon] {
+                    assert_eq!(read_reg_sz(key, "").unwrap(), format!("\"{EXE}\""));
+                    assert_eq!(read_reg_sz(key, "DelegateExecute").unwrap(), "");
+                }
+                write_named_reg_sz(icon, "Keep", "custom").unwrap();
+                update_explorer_verbs(win_e, icon, EXE, false).unwrap();
+                for key in [win_e, icon] {
+                    assert!(value_missing(key, ""));
+                    assert!(value_missing(key, "DelegateExecute"));
+                }
+                assert_eq!(read_reg_sz(icon, "Keep").unwrap(), "custom");
+                assert!(!migrate_icon(win_e, icon, EXE).unwrap());
+            });
+        }
+
+        #[test]
+        fn explorer_icon_migrates_only_this_install_once() {
+            with_keys(|win_e, icon| {
+                assert!(!migrate_icon(win_e, icon, EXE).unwrap());
+                write_command_key(win_e, &format!("\"{EXE}\"")).unwrap();
+                assert!(!migrate_icon(win_e, icon, r"C:\Other\VeloFiles.exe").unwrap());
+                assert!(migrate_icon(win_e, icon, EXE).unwrap());
+                assert!(owns_verb(icon, EXE));
+                assert!(!migrate_icon(win_e, icon, EXE).unwrap());
+                write_named_reg_sz(icon, "DelegateExecute", "other").unwrap();
+                update_explorer_verbs(win_e, icon, EXE, false).unwrap();
+                assert!(value_missing(icon, ""));
+                assert_eq!(read_reg_sz(icon, "DelegateExecute").unwrap(), "other");
+            });
+        }
+
+        #[test]
+        fn explorer_verbs_keep_foreign_handlers_and_roll_back_partial_enable() {
+            with_keys(|win_e, icon| {
+                let other = format!("\"C:\\Other\\VeloFiles.exe\" \"{EXE}\"");
+                write_command_key(win_e, &other).unwrap();
+                assert!(update_explorer_verbs(win_e, icon, EXE, true).is_err());
+                assert!(value_missing(icon, ""));
+                assert!(value_missing(icon, "DelegateExecute"));
+                assert_eq!(read_reg_sz(win_e, "").unwrap(), other);
+
+                write_command_key(win_e, &format!("\"{EXE}\"")).unwrap();
+                write_command_key(icon, &other).unwrap();
+                assert!(migrate_icon(win_e, icon, EXE).is_err());
+                update_explorer_verbs(win_e, icon, EXE, false).unwrap();
+                assert!(value_missing(win_e, ""));
+                assert_eq!(read_reg_sz(icon, "").unwrap(), other);
+                assert_eq!(read_reg_sz(icon, "DelegateExecute").unwrap(), "");
+            });
+        }
     }
 }
 
@@ -691,6 +913,9 @@ mod imp {
         Err("UNAVAILABLE: Windows only".to_owned())
     }
 }
+
+#[cfg(windows)]
+pub(crate) use imp::prepare_win_e_listener;
 
 pub use imp::{
     launch_args, set_default_folder_handler, set_win_e_handler, set_windows_launch_at_login,

@@ -19,20 +19,21 @@ $keys = @(
   'Folder\shell\explore\command'
   'Directory\shell\open\command'
   'CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow\command'
+  'CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\open\command'
 )
 
 function Initialize-TestHandlers([bool]$Mixed) {
   foreach ($relative in $keys) {
     $key = $user.CreateSubKey("$classes\$relative")
     try {
-      $command = if ($relative -eq $keys[3]) { '"{0}"' -f $exe } else { '"{0}" "%1"' -f $exe }
+      $command = if ($relative.StartsWith('CLSID\')) { '"{0}"' -f $exe } else { '"{0}" "%1"' -f $exe }
       $key.SetValue('', $command)
       $key.SetValue('DelegateExecute', '')
       if ($Mixed) {
         if ($relative -eq $keys[0]) {
           $key.SetValue('Keep', 'custom')
           $key.CreateSubKey('Child').Dispose()
-        } elseif ($relative -eq $keys[1]) {
+        } elseif ($relative -eq $keys[1] -or $relative -eq $keys[4]) {
           $key.SetValue('', '"C:\Other\VeloFiles.exe" "{0}"' -f $exe)
         } elseif ($relative -eq $keys[2]) {
           $key.SetValue('DelegateExecute', 'other-handler')
@@ -49,7 +50,7 @@ function Assert-LegacyHandlers {
     $key = $user.OpenSubKey("$classes\$relative")
     if (!$key) { throw "Missing legacy handler: $relative" }
     try {
-      $expected = if ($relative -eq $keys[3]) { '"{0}"' -f $exe } else { '"{0}" "%1"' -f $exe }
+      $expected = if ($relative.StartsWith('CLSID\')) { '"{0}"' -f $exe } else { '"{0}" "%1"' -f $exe }
       if ($key.GetValue('') -ne $expected -or $key.GetValue('DelegateExecute') -ne '') {
         throw "Legacy association changed before the new uninstall: $relative"
       }
@@ -67,7 +68,7 @@ function Assert-TestHandlers([bool]$Mixed) {
         if ($key.ValueCount -ne 1 -or $key.GetValue('Keep') -ne 'custom' -or $key.SubKeyCount -ne 1) {
           throw 'Unrelated registry data changed'
         }
-      } elseif ($relative -eq $keys[1]) {
+      } elseif ($relative -eq $keys[1] -or $relative -eq $keys[4]) {
         if ($key.GetValue('') -ne ('"C:\Other\VeloFiles.exe" "{0}"' -f $exe) -or $key.ValueCount -ne 2) {
           throw 'Unrelated handler changed'
         }
@@ -176,7 +177,7 @@ Source: "legacy.txt"; DestDir: "{app}\nsh"; DestName: "app.json"
     Assert-TestHandlers $false
     if ((Test-Path -LiteralPath $exe) -or (Test-Path -LiteralPath $bundle) -or
         (Test-Path -LiteralPath $uninstaller)) { throw 'Reinstalled files survived uninstall' }
-    Write-Host "PASS: legacy uninstall (orphan exe = $leaveExe), same-path reinstall, uninstall and all four associations restored"
+    Write-Host "PASS: legacy uninstall (orphan exe = $leaveExe), same-path reinstall, uninstall and all five associations restored"
   }
 
   # Exercise a fresh install with third-party values and a late Win+E rewrite.

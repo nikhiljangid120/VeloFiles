@@ -607,7 +607,7 @@ impl OsShell {
         #[cfg(windows)]
         {
             let status = default_handler::status();
-            if status.available && status.win_e_handler {
+            if status.available && default_handler::prepare_win_e_listener(&status.exe_path) {
                 return win_e::listen(listener, cx);
             }
         }
