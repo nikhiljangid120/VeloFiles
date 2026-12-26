@@ -1,4 +1,4 @@
-import { cleanup, View } from "nsh";
+import { cleanup, effect, keymap, signal, View } from "nsh";
 import { t } from "../../i18n";
 import { finishPluginReview, pluginReview, localizedPluginText } from "../../store";
 import type { PluginManifest, PluginPermission, PluginSandbox } from "../../store/plugins";
@@ -53,21 +53,37 @@ export function permissionLabel(perm: PluginPermission): string {
 }
 
 export function PluginAccessDialog(props: { windowId: string }) {
-  const current = () => pluginReview()?.windowId === props.windowId ? pluginReview()?.manifest : null;
+  const current = () => {
+    const review = pluginReview();
+    return review?.windowId === props.windowId ? review.manifest : null;
+  };
+  // The dialog stays mounted during exit. Retain only its content, never a pending decision.
+  const closing = signal<PluginManifest | null>(null);
+  const finish = (approved: boolean) => {
+    const manifest = current();
+    if (!manifest) return;
+    closing.set(manifest);
+    finishPluginReview(approved);
+  };
+  effect(() => {
+    if (!current()) return;
+    return keymap.bind("escape", () => finish(false), { when: "always", overFocused: true });
+  });
   cleanup(() => { if (current()) finishPluginReview(false); });
   return (
     <Dialog testID="plugin-access-dialog" title={t("settings.plugins.reviewTitle")}
-      open={!!current()} onOpenChange={(open) => { if (!open && current()) finishPluginReview(false); }}
+      open={!!current()} onOpenChange={(open) => { if (!open) finish(false); }}
+      onClose={() => closing.set(null)}
       width={460}
       footer={
         <View class="flex-row items-center gap-2">
           <Button testID="plugin-review-cancel" label={t("settings.plugins.cancelPlugin")} variant="outline"
-            onPress={() => finishPluginReview(false)} />
+            onPress={() => finish(false)} />
           <Button testID="plugin-review-approve" label={t("settings.plugins.approvePlugin")} variant="primary"
-            onPress={() => finishPluginReview(true)} />
+            onPress={() => finish(true)} />
         </View>
       }>
-      <If when={current()}>
+      <If when={current() ?? closing()}>
         {(m) => (
           <View class="gap-3">
             <PluginNameWithVersion plugin={m()} />

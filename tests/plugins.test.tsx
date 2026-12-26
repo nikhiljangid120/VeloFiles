@@ -330,6 +330,72 @@ test("filters Beta plugins and displays the status of each offered and installed
   expect(badges()).toBe(1);
 });
 
+test("keeps the plugin review intact during cancellation and resets before reopening", async () => {
+  const [item] = JSON.parse(PluginHost.bundledCatalog()) as OfficialPluginCatalogItem[];
+  const app = await open(APP_ENTRY, {
+    ...DESKTOP, clock: {}, reducedMotion: false,
+    storage: { "explorer.prefs.v1": JSON.stringify({ designTheme: "heroui" }) },
+    modules: { "plugin-host": {
+      "PluginHost.scanPluginInventory": { installed: [], legacyOfficialIds: [] },
+      "PluginHost.findLocalPluginAsset": "test.vfplugin",
+      "PluginHost.installPluginArchive": {
+        id: item.id, verifiedOfficial: true, publisher: item.author,
+        manifestJson: JSON.stringify({ ...item, entry: "test.exe" }),
+      },
+    } },
+  });
+  await app.waitFor("App.tsx");
+  await app.press("label:Settings");
+  await app.press("id:settings-nav-plugins");
+  const install = "id:official-plugin-install-btn-" + item.id;
+  const clock = app.clock!;
+  await app.waitFor(install);
+  for (const method of ["cancel", "escape"]) {
+    await app.press(install);
+    await app.waitFor("id:plugin-review-name");
+    await app.wait(400);
+    const height = app.layout("id:plugin-access-dialog")!.height;
+    clock.pause();
+    if (method === "cancel") await app.press("id:plugin-review-cancel");
+    else await app.keyboard.press("escape");
+    await clock.runFor(32);
+    expect(app.shows("id:plugin-review-name")).toBe(true);
+    expect(app.layout("id:plugin-access-dialog")!.height).toBe(height);
+    await clock.runFor(500);
+    clock.resume();
+    await app.waitFor("id:plugin-access-dialog", { state: "gone" });
+    expect(app.shows("id:plugin-review-name")).toBe(false);
+    expect(app.accessibility(install)?.disabled).toBe(false);
+  }
+});
+
+test("keeps the plugin install label readable while blocking repeat presses", async () => {
+  const app = await open(APP_ENTRY, {
+    ...DESKTOP,
+    storage: { "explorer.prefs.v1": JSON.stringify({ designTheme: "heroui" }) },
+    modules: { "plugin-host": {
+      "PluginHost.scanPluginInventory": { installed: [], legacyOfficialIds: [] },
+      "PluginHost.findLocalPluginAsset": null,
+    } },
+    network: { "GET *": { open: true } },
+  });
+  await app.waitFor("App.tsx");
+  await app.press("label:Settings");
+  await app.press("id:settings-nav-plugins");
+  const install = "id:official-plugin-install-btn-official.ambient-wallpaper";
+  const details = "id:official-plugin-details-btn-official.ambient-wallpaper";
+  await app.waitFor(install);
+  await app.press(install);
+  await app.waitFor("Installing…");
+  expect(app.accessibility(install)?.disabled).toBe(true);
+  expect(app.accessibility(install)?.busy).toBe(true);
+  for (const scheme of ["light", "dark"] as const) {
+    await app.setColorScheme(scheme);
+    expect(app.viewStyle(install)?.opacity).toBe(1);
+    expect(app.spanStyle(install + " >> text:Installing…").color).toBe(app.spanStyle(details + " >> text:Details").color);
+  }
+});
+
 test("shows Browse Plugins in Chinese and keeps runtime details off the cards", async () => {
   const app = await open(APP_ENTRY, { ...DESKTOP, locale: "zh-CN" });
   await app.waitFor("App.tsx");

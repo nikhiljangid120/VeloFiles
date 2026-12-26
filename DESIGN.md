@@ -132,6 +132,8 @@ and use focusable, labelled tabs and buttons for pointer, keyboard and touch inp
 | Switch to runtime | Existing Tabs indicator and hover wash |
 | Inspect live metrics | Replace numbers in place without animation or focus changes |
 | Stop a worker or review access | Existing button press and dialog transitions |
+| Install or update a plugin | Keep the progress label and icon legible on the disabled button surface. Block repeat presses until the operation ends. |
+| Close the plugin access dialog | Resolve the decision immediately. Keep the reviewed plugin, publisher and permissions in place until the whole dialog fades out. |
 | Read publisher status | Show the static blue Official badge only after signature verification. Hover or focus reveals the shared tooltip. Keep the verified publisher and requested permissions visible during review. |
 | Review unsigned legacy plugins | One startup notice, a static count in Plugins, and keyed rows in Installed. Reuse button press and access dialog transitions. Replace a row only after verification, with no looping motion. |
 | Missing data or error | Static localized feedback with no flashing or looping |

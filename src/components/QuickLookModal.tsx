@@ -648,7 +648,7 @@ export function QuickLookModal() {
                                                                     icon="download"
                                                                     variant="primary"
                                                                     size="sm"
-                                                                    disabled={isRecommendedPluginBusy(rec())}
+                                                                    busy={isRecommendedPluginBusy(rec())}
                                                                     onPress={() => {
                                                                       const r = rec();
                                                                       if (r.kind === "official") {

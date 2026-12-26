@@ -402,7 +402,7 @@ function CatalogPluginCard(props: {
             icon={isLocalPkg() && !hasUpdate() ? "package" : "download"}
             variant="primary"
             size="xs"
-            disabled={busy()}
+            busy={busy()}
             onPress={() => props.onInstall(props.item)}
           />
         </If>
@@ -750,7 +750,7 @@ export function SettingsPluginsSection(props: {
                       <Button testID={`plugin-migrate-${item().id}`} icon="download" size="xs" variant="outline"
                         label={busy() ? t("settings.plugins.installing") : t("settings.plugins.migrationUpdate")}
                         accessibilityLabel={t("settings.plugins.migrationUpdateA11y", { name: name() })}
-                        disabled={busy()} onPress={() => void handleInstallOfficial(item())} />
+                        busy={busy()} onPress={() => void handleInstallOfficial(item())} />
                     </View>
                   );
                 }}
@@ -1008,7 +1008,7 @@ export function SettingsPluginsSection(props: {
                                   icon="download"
                                   variant="primary"
                                   size="xs"
-                                  disabled={updating()}
+                                  busy={updating()}
                                   onPress={() => void handleInstallOfficial(upd())}
                                 />
                               )}
@@ -1299,7 +1299,7 @@ export function SettingsPluginsSection(props: {
                       }
                       variant="primary"
                       size="sm"
-                      disabled={(!installed() || hasUpdate()) && busy()}
+                      busy={(!installed() || hasUpdate()) && busy()}
                       onPress={() => {
                         if (!installed() || hasUpdate()) {
                           void handleInstallOfficial(item());

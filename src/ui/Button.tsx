@@ -96,6 +96,8 @@ export function Button(props: {
   variant?: ButtonVariant;
   size?: ButtonSize;
   disabled?: boolean;
+  /** Block repeat presses without fading the progress label. */
+  busy?: boolean;
   selected?: boolean;
   tooltip?: string;
   shortcut?: string;
@@ -107,10 +109,14 @@ export function Button(props: {
 }) {
   const variant = () => props.variant ?? "ghost";
   const size = () => props.size ?? "sm";
+  const disabled = () => !!props.busy || !!props.disabled;
+  // The theme replaces a disabled primary fill with a neutral surface.
+  const neutral = () => disabled() && variant() === "primary";
+  const labelClass = () => neutral() ? "text-foreground" : VARIANT_TEXT[variant()];
   const iconTone = (): IconTone =>
-    props.iconTone ?? (variant() === "danger" ? "destructive" : variant() === "primary" ? "primary-foreground" : "default");
+    props.iconTone ?? (variant() === "danger" ? "destructive" : variant() === "primary" && !neutral() ? "primary-foreground" : "default");
 
-  const look = compactLook(variant, () => props.disabled);
+  const look = compactLook(variant, disabled);
   // Keep selected semantics and the 24pt hit targets used in dense file chrome.
   return (
     <If when={props.selected !== undefined || size() === "xs"} else={
@@ -118,7 +124,8 @@ export function Button(props: {
         variant={VARIANTS[variant()]}
         size={size() === "md" ? "md" : "sm"}
         class={props.class}
-        disabled={props.disabled}
+        disabled={disabled()}
+        disabledStyle={props.busy ? { opacity: 1 } : undefined}
         testID={props.testID}
         accessibilityLabel={props.accessibilityLabel ?? props.label}
         onPress={props.onPress}
@@ -128,7 +135,7 @@ export function Button(props: {
           {(name) => <Icon name={name()} size={SIZE_ICON[size()]} tone={iconTone()} />}
         </If>
         <If when={props.label}>
-          {(label) => <Text variant="control" class={`min-w-0 truncate ${VARIANT_TEXT[variant()]}`}>{label()}</Text>}
+          {(label) => <Text variant="control" class={`min-w-0 truncate ${labelClass()}`}>{label()}</Text>}
         </If>
         {props.children}
         <If when={props.trailingIcon}>
@@ -142,7 +149,9 @@ export function Button(props: {
         activeStyle={look.activeStyle}
         focusVisibleStyle={look.focusVisibleStyle}
         selectedStyle={look.selectedStyle}
-        disabled={props.disabled}
+        disabled={disabled()}
+        busy={props.busy}
+        disabledStyle={props.busy ? { opacity: 1 } : undefined}
         selected={props.selected}
         accessibilityLabel={props.accessibilityLabel ?? props.label}
         testID={props.testID}
@@ -154,7 +163,7 @@ export function Button(props: {
           {(name) => <Icon name={name()} size={SIZE_ICON[size()]} tone={iconTone()} />}
         </If>
         <If when={props.label}>
-          {(text) => <Text variant="control" class={`min-w-0 truncate ${VARIANT_TEXT[variant()]}`}>{text()}</Text>}
+          {(text) => <Text variant="control" class={`min-w-0 truncate ${labelClass()}`}>{text()}</Text>}
         </If>
         {props.children}
         <If when={props.trailingIcon}>

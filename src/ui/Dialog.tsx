@@ -7,6 +7,7 @@ import { textMetrics } from "./typography";
 export function Dialog(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onClose?: () => void;
   title: string;
   heading?: JSX.Element;
   description?: string;
@@ -16,7 +17,7 @@ export function Dialog(props: {
   footer?: JSX.Element;
 }) {
   return (
-    <ThemedDialog open={props.open} onOpenChange={(open) => props.onOpenChange(open)}>
+    <ThemedDialog open={props.open} onOpenChange={(open) => props.onOpenChange(open)} onClose={props.onClose}>
       <DialogContent
         testID={props.testID}
         accessibilityLabel={props.title}
