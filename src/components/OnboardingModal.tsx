@@ -19,7 +19,7 @@ import { OsShell } from "os-shell";
 import appIcon from "../../assets/icon.png";
 import nshManifest from "../../nsh.json";
 import { localizedAccentLabel, t, type LanguagePreference } from "../i18n";
-import { setWinEHandler, winEHandler, winENote } from "../store/winE";
+import { explorerIntegrationCopy, setWinEHandler, winEHandler, winENote } from "../store/winE";
 import {
   accentColor,
   autostartOpenWindow,
@@ -70,7 +70,7 @@ import {
   Text,
   type IconName,
 } from "../ui";
-import { formatIndexSummary, OptionChip } from "./settings/settingsShared";
+import { formatIndexSummary, OptionChip, SettingInfo } from "./settings/settingsShared";
 
 type OnboardingStepId = "welcome" | "appearance" | "browsing" | "tools" | "shortcuts";
 
@@ -366,6 +366,7 @@ function OnboardingGroupRow(props: {
   title: string;
   description?: string;
   note?: string | null;
+  info?: string | null;
   last?: boolean;
   right?: JSX.Element;
 }) {
@@ -387,6 +388,9 @@ function OnboardingGroupRow(props: {
       </View>
       <If when={props.note}>
         {(note) => <Text variant="caption" class="pl-8 text-muted-foreground">{note()}</Text>}
+      </If>
+      <If when={props.note ? null : props.info}>
+        {(info) => <SettingInfo text={info()} />}
       </If>
     </View>
   );
@@ -413,6 +417,7 @@ function ShortcutTipCard(props: { item: ShortcutCardDef }) {
 
 function OnboardingBrowsingStep() {
   const initialStatus = OsShell.shellIntegrationStatus();
+  const integration = explorerIntegrationCopy(initialStatus.directLaunchActive);
   const defaultFolderHandler = signal(initialStatus.defaultFolderHandler);
   const defaultFolderNote = signal<string | null>(null);
   const loginNote = signal<string | null>(null);
@@ -524,6 +529,7 @@ function OnboardingBrowsingStep() {
                 title={t("settings.launcher.defaultFolderTitle")}
                 description={t("settings.launcher.defaultFolderDesc")}
                 note={defaultFolderNote()}
+                info={integration.taskbarNote(defaultFolderHandler())}
                 right={
                   <Switch
                     testID="onboarding-default-folder-switch"
@@ -535,8 +541,8 @@ function OnboardingBrowsingStep() {
               />
               <OnboardingGroupRow
                 icon="monitor"
-                title={t("settings.launcher.winETitle")}
-                description={t("settings.launcher.winEDesc")}
+                title={integration.title()}
+                description={integration.description()}
                 note={winENote()}
                 last={!desktopAvailable}
                 right={
@@ -544,7 +550,7 @@ function OnboardingBrowsingStep() {
                     testID="onboarding-win-e-switch"
                     checked={winEHandler()}
                     onCheckedChange={(checked) => setWinEHandler(checked)}
-                    accessibilityLabel={t("settings.launcher.winEA11y")}
+                    accessibilityLabel={integration.label()}
                   />
                 }
               />

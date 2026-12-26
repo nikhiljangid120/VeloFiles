@@ -8,6 +8,23 @@ import { logWarn } from "../logger";
 export const winEHandler = signal(false);
 export const winENote = signal<string | null>(null);
 
+// Settings and onboarding read the current session when they open. Keep the
+// text reactive to both independent switches and to changes of language.
+export function explorerIntegrationCopy(directLaunch: boolean) {
+  return {
+    taskbarNote: (foldersEnabled: boolean) =>
+      directLaunch && (foldersEnabled || winEHandler())
+        ? t("settings.launcher.directLaunchTaskbar")
+        : null,
+    title: () =>
+      directLaunch ? t("settings.launcher.winEDirectTitle") : t("settings.launcher.winETitle"),
+    description: () =>
+      directLaunch ? t("settings.launcher.winEDirectDesc") : t("settings.launcher.winEDesc"),
+    label: () =>
+      directLaunch ? t("settings.launcher.winEDirectTitle") : t("settings.launcher.winEA11y"),
+  };
+}
+
 export function setWinEHandler(enabled: boolean) {
   winENote.set(null);
   try {

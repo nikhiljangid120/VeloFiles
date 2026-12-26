@@ -6,7 +6,7 @@ import { Button as BaseButton } from "nsh/base";
 import { isAvailable as desktopAvailable } from "nsh/desktop";
 import { OsShell } from "os-shell";
 import { t } from "../../i18n";
-import { setWinEHandler, winEHandler, winENote } from "../../store/winE";
+import { explorerIntegrationCopy, setWinEHandler, winEHandler, winENote } from "../../store/winE";
 import {
   autostartOpenWindow,
   defaultOpenLocation,
@@ -67,6 +67,7 @@ const DEFAULT_OPEN_LOCATION_OPTIONS: {
 export function SettingsGeneralSection(props: { showCard: ShowCardFn }) {
   const launchAtLoginNote = signal<string | null>(null);
   const initialShellStatus = OsShell.shellIntegrationStatus();
+  const integration = explorerIntegrationCopy(initialShellStatus.directLaunchActive);
   const defaultFolderHandler = signal(initialShellStatus.defaultFolderHandler);
   const defaultFolderNote = signal<string | null>(null);
   const terminalMenuOpen = signal(false);
@@ -240,6 +241,7 @@ export function SettingsGeneralSection(props: { showCard: ShowCardFn }) {
               title={t("settings.launcher.defaultFolderTitle")}
               description={t("settings.launcher.defaultFolderDesc")}
               note={defaultFolderNote()}
+              info={integration.taskbarNote(defaultFolderHandler())}
               right={
                 <Switch
                   checked={defaultFolderHandler()}
@@ -251,14 +253,14 @@ export function SettingsGeneralSection(props: { showCard: ShowCardFn }) {
 
             <SettingGroupRow
               icon="monitor"
-              title={t("settings.launcher.winETitle")}
-              description={t("settings.launcher.winEDesc")}
+              title={integration.title()}
+              description={integration.description()}
               note={winENote()}
               right={
                 <Switch
                   checked={winEHandler()}
                   onCheckedChange={(checked) => setWinEHandler(checked)}
-                  accessibilityLabel={t("settings.launcher.winEA11y")}
+                  accessibilityLabel={integration.label()}
                 />
               }
             />

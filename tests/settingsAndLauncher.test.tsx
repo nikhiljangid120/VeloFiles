@@ -1006,6 +1006,65 @@ test("detects login auto-start CLI flags and shows autostartOpenWindow switch on
   await app.waitFor("id:autostart-open-window-switch", { state: "gone" });
 });
 
+const taskbarHint = "On this PC, the File Explorer taskbar icon still opens File Explorer. You can unpin it and pin VeloFiles instead.";
+
+test("Direct Launch explains the taskbar icon only while folder integration is active", async () => {
+  const app = await open(APP_ENTRY, {
+    ...DESKTOP,
+    colorScheme: "dark",
+    modules: {
+      "os-shell": {
+        "OsShell.shellIntegrationStatus": {
+          available: true,
+          exePath: "C:\\Program Files\\VeloFiles\\VeloFiles.exe",
+          defaultFolderHandler: true,
+          winEHandler: false,
+          directLaunchActive: true,
+        },
+        "OsShell.setDefaultFolderHandler": false,
+        "OsShell.syncWindowsLaunchAtLogin": "absent",
+      },
+    },
+  });
+  await app.waitFor("id:onboarding-modal");
+  await app.press("id:onboarding-step-tab-browsing");
+  await app.waitFor(taskbarHint);
+  expect(app.accessibility("id:onboarding-win-e-switch")?.checked).toBe("false");
+  await app.press("id:onboarding-default-folder-switch");
+  await app.waitFor(taskbarHint, { state: "gone" });
+  await app.waitFor("Open VeloFiles with Win+E");
+});
+
+test("Direct Launch explains Win+E in Settings without hiding shortcut errors", async () => {
+  const app = await open(APP_ENTRY, {
+    ...DESKTOP,
+    modules: {
+      "os-shell": {
+        "OsShell.shellIntegrationStatus": {
+          available: true,
+          exePath: "C:\\Program Files\\VeloFiles\\VeloFiles.exe",
+          defaultFolderHandler: false,
+          winEHandler: true,
+          directLaunchActive: true,
+        },
+        "OsShell.setWinEHandler": false,
+        "OsShell.syncWindowsLaunchAtLogin": "absent",
+      },
+    },
+  });
+  await app.waitFor("id:onboarding-modal");
+  await app.press("id:onboarding-skip-btn");
+  await app.press("label:Settings");
+  await app.waitFor("id:startup-settings-group");
+  await app.waitFor(taskbarHint);
+  await app.waitFor("Setting saved, but Win+E is unavailable. Turn this option off and back on to retry.");
+  const shortcut = "label:Open VeloFiles with Win+E";
+  expect(app.accessibility(shortcut)?.checked).toBe("true");
+  await app.press(shortcut);
+  await app.waitFor(taskbarHint, { state: "gone" });
+  expect(app.accessibility(shortcut)?.checked).toBe("false");
+});
+
 test("Win+E restores the saved preference, reports a refused listener and lets the user switch it off", async () => {
   const app = await open(APP_ENTRY, {
     ...DESKTOP,
@@ -1016,6 +1075,7 @@ test("Win+E restores the saved preference, reports a refused listener and lets t
           exePath: "C:\\Program Files\\VeloFiles\\VeloFiles.exe",
           defaultFolderHandler: false,
           winEHandler: true,
+          directLaunchActive: false,
         },
         // The actual native listener refuses to install in a test host.
         // Stub the registration change so no real Shell settings are touched.
@@ -1028,6 +1088,7 @@ test("Win+E restores the saved preference, reports a refused listener and lets t
   await app.press("id:onboarding-step-tab-browsing");
   const warning = "Setting saved, but Win+E is unavailable. Turn this option off and back on to retry.";
   await app.waitFor(warning);
+  expect(app.texts()).not.toContain(taskbarHint);
   expect(app.accessibility("id:onboarding-win-e-switch")?.checked).toBe("true");
   await app.press("id:onboarding-win-e-switch");
   await app.waitFor(warning, { state: "gone" });

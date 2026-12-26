@@ -314,11 +314,21 @@ export function SettingCard(props: {
   );
 }
 
+export function SettingInfo(props: { text: string }) {
+  return (
+    <View class="ml-8 mt-1 flex-row items-start gap-2 rounded-(--radius) border border-primary/25 bg-primary/10 px-3 py-2">
+      <Icon name="info" size={15} tone="primary" class="mt-0.5 shrink-0" />
+      <Text variant="detail" class="min-w-0 flex-1 text-foreground">{props.text}</Text>
+    </View>
+  );
+}
+
 export function SettingGroupRow(props: {
   icon: IconName;
   title: string;
   description?: string;
   note?: string | null;
+  info?: string | null;
   last?: boolean;
   right?: JSX.Element;
 }) {
@@ -340,6 +350,9 @@ export function SettingGroupRow(props: {
       </View>
       <If when={props.note}>
         {(note) => <Text variant="detail" class="pl-8 text-muted-foreground">{note()}</Text>}
+      </If>
+      <If when={props.note ? null : props.info}>
+        {(info) => <SettingInfo text={info()} />}
       </If>
     </View>
   );

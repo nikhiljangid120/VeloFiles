@@ -13,6 +13,8 @@ pub struct ShellIntegrationStatus {
     pub default_folder_handler: bool,
     /// True when this executable owns a File Explorer launch verb (including legacy installs).
     pub win_e_handler: bool,
+    /// Windows has a direct File Explorer launch handler in this process's session.
+    pub direct_launch_active: bool,
 }
 
 /// Canonical `HKCU\...\Run` value name written by VeloFiles on Windows.
@@ -103,7 +105,7 @@ mod imp {
     use std::os::windows::ffi::OsStrExt;
     use std::path::Path;
     use windows::Win32::Foundation::{
-        ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS,
+        ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, WIN32_ERROR,
     };
     use windows::Win32::System::Registry::{
         HKEY, HKEY_CURRENT_USER, KEY_QUERY_VALUE, KEY_READ, KEY_SET_VALUE, REG_BINARY,
@@ -111,6 +113,8 @@ mod imp {
         RegDeleteKeyW, RegDeleteValueW, RegEnumValueW, RegGetValueW, RegOpenKeyExW,
         RegQueryInfoKeyW, RegQueryValueExW, RegSetValueExW,
     };
+    use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+    use windows::Win32::System::Threading::GetCurrentProcessId;
     use windows::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify};
     use windows::core::{PCWSTR, PWSTR};
 
@@ -237,6 +241,21 @@ mod imp {
         Ok(true)
     }
 
+    const SESSION_INFO: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\SessionInfo";
+
+    fn session_has_direct_launch(root: &str, session: u32) -> bool {
+        // The marker's data is opaque. Only a successful lookup means it exists.
+        let key = format!(r"{root}\{session}\DirectLaunchHandlers");
+        value_status(&key, "microsoft.windows.explorer") == ERROR_SUCCESS
+    }
+
+    fn direct_launch_active() -> bool {
+        // Use the process session, including RDP, rather than assuming the console session.
+        let mut session = 0;
+        unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &mut session) }.is_ok()
+            && session_has_direct_launch(SESSION_INFO, session)
+    }
+
     pub fn status() -> ShellIntegrationStatus {
         let (available, exe_path) = current_exe_info();
         let default_folder_handler = FOLDER_KEYS.iter().any(|key| owns_verb(key, &exe_path));
@@ -248,6 +267,7 @@ mod imp {
             exe_path,
             default_folder_handler,
             win_e_handler,
+            direct_launch_active: direct_launch_active(),
         }
     }
 
@@ -597,6 +617,10 @@ mod imp {
     // A failed REG_SZ read can also mean access denied or a different value type.
     // Only a definite absence allows us to install a new override.
     fn value_missing(key: &str, name: &str) -> bool {
+        value_status(key, name) == ERROR_FILE_NOT_FOUND
+    }
+
+    fn value_status(key: &str, name: &str) -> WIN32_ERROR {
         let key = to_wide(key);
         let name = to_wide(name);
         unsafe {
@@ -608,7 +632,7 @@ mod imp {
                 None,
                 None,
                 None,
-            ) == ERROR_FILE_NOT_FOUND
+            )
         }
     }
 
@@ -771,6 +795,20 @@ mod imp {
                 let id = windows::core::GUID::new().unwrap();
                 Self(format!(r"Software\VeloFilesTest-{id:?}"))
             }
+        }
+
+        #[test]
+        fn direct_launch_requires_explorer_in_the_requested_session() {
+            let root = TestKeys::new();
+            let key = format!(r"{}\7\DirectLaunchHandlers", root.0);
+            assert!(!session_has_direct_launch(&root.0, 7));
+            write_named_reg_sz(&key, "another.app", "1").unwrap();
+            assert!(!session_has_direct_launch(&root.0, 7));
+            write_named_reg_sz(&key, "Microsoft.Windows.Explorer", "").unwrap();
+            assert!(session_has_direct_launch(&root.0, 7));
+            assert!(!session_has_direct_launch(&root.0, 1));
+            delete_named_reg_value(&key, "Microsoft.Windows.Explorer");
+            assert!(!session_has_direct_launch(&root.0, 7));
         }
 
         #[test]
@@ -949,6 +987,7 @@ mod imp {
             exe_path: String::new(),
             default_folder_handler: false,
             win_e_handler: false,
+            direct_launch_active: false,
         }
     }
 

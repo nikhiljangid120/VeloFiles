@@ -65,6 +65,7 @@ All presentation colors resolve from semantic tokens in light and dark appearanc
 
 | State Change | Tool & Tokens | Reduced Motion |
 | --- | --- | --- |
+| Windows integration in Settings and onboarding | Keep the existing Switch feedback and focus. Show taskbar guidance with an info icon, foreground text and a theme-tinted background. Update it immediately when either setting changes. | Instant text update and the shared Switch reduced-motion preset |
 | Toolbar / command button hover | Library button hover or list wash | Instant feedback |
 | File drag over a breadcrumb | Highlight the valid destination with the theme drop feedback and a primary outline. The drag badge shows the action and folder. Both update immediately with the pointer. | Instant |
 | Toolbar / command button press | Theme button press or compact press feedback | No transform |
