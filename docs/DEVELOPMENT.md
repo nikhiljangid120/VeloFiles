@@ -7,7 +7,7 @@ Run the commands below from the repository root.
 ## Prerequisites
 - **Windows 10 / 11 (x64 or ARM64)**
 - **Rust 1.100+ toolchain** (`rustup` / `cargo`, MSVC target)
-- **NSH CLI** (`nsh 0.11.0+`):
+- **NSH CLI** (`nsh 0.11.1+`):
   ```powershell
   irm https://nsh.dev/install.ps1 | iex
   ```
@@ -38,10 +38,10 @@ Setup backs up the old image, keeps the Windows service registration and checks 
 
 ### Upgrading an existing checkout from NSH 0.10.1
 
-If the generated host reports incompatible Rust types from two copies of `nsh-core`, check `.nsh/rust/Cargo.lock`. Run the following only if it contains both 0.10.1 and 0.11.0. This updates the local host lockfile without removing the build cache.
+If the generated host reports incompatible Rust types from two copies of `nsh-core`, check `.nsh/rust/Cargo.lock`. Run the following only if it contains both 0.10.1 and 0.11.1. This updates the local host lockfile without removing the build cache.
 
 ```powershell
-cargo update --manifest-path .nsh/rust/Cargo.toml -p nsh-core@0.10.1 --precise 0.11.0
+cargo update --manifest-path .nsh/rust/Cargo.toml -p nsh-core@0.10.1 --precise 0.11.1
 nsh check
 ```
 

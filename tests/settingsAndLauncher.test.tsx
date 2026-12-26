@@ -505,7 +505,7 @@ test("automatically opens What's New release notes modal once after upgrading fr
     ...DESKTOP,
     modules: {
       "nsh/updater": {
-        shellInfo: { version: "0.6.1", build: 10, nshVersion: "0.11.0", packages: false },
+        shellInfo: { version: "0.6.1", build: 10, nshVersion: "0.11.1", packages: false },
         checkForUpdate: null,
         downloadUpdate: null,
         installOnQuit: null,
@@ -1357,7 +1357,7 @@ test("exposes grouped update preferences in About, records last checked time, an
     ...DESKTOP,
     modules: {
       "nsh/updater": {
-        shellInfo: { version: "0.6.1", build: 10, nshVersion: "0.11.0", packages: false },
+        shellInfo: { version: "0.6.1", build: 10, nshVersion: "0.11.1", packages: false },
         checkForUpdate: null,
         downloadUpdate: null,
         installOnQuit: null,
