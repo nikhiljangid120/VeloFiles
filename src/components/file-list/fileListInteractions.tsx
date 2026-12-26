@@ -1,7 +1,7 @@
 import { panelStyle } from "../../ui/chrome";
 // Shared row interaction helpers, tag dot badges, hover infotips, and thumbnail failure cache.
 import type { AuxClickEvent, PressEvent } from "nsh";
-import { signal, View } from "nsh";
+import { View } from "nsh";
 import { Tooltip } from "nsh/base";
 import type { FileEntry } from "explorer-fs";
 import { formatBytes, formatDate, kindLabel } from "../../format";
@@ -14,7 +14,6 @@ import {
   conflictPrompt,
   currentWindowId,
   fileTagsEnabled,
-  importDroppedFiles,
   inlineRename,
   isArchiveView,
   isBrowsableArchivePath,
@@ -47,28 +46,7 @@ import {
   requestFileInfoTip,
 } from "./shellThumbnailCache";
 
-// NSH dispatches an OS file drop to the nearest listening view. Resolve the
-// destination again on release, since virtualized rows can be reused.
-export function createExternalDrop(currentPath: () => string) {
-  const target = signal("");
-  const destination = (entry?: FileEntry) => {
-    const path = entry?.isDir ? entry.path : currentPath();
-    return isNonDirectoryPath(path) ? "" : path;
-  };
-  return {
-    target,
-    enter: (entry?: FileEntry) => target.set(destination(entry)),
-    leave: () => target.set(""),
-    hovered: (entry: FileEntry) => entry.isDir && target() === entry.path,
-    drop(uris: string[], entry?: FileEntry) {
-      target.set("");
-      const dest = destination(entry);
-      if (dest) importDroppedFiles(uris, dest);
-    },
-  };
-}
-
-export type ExternalDrop = ReturnType<typeof createExternalDrop>;
+export { createExternalDrop, type ExternalDrop } from "../externalDrop";
 
 /**
  * Explorer-style hover tooltip showing Windows Shell's localized multi-line InfoTip

@@ -62,10 +62,82 @@ export type ResolvedDropTarget = FileDropAction & { id: string };
 const _activeFileDrag = signal<ActiveFileDrag | null>(null);
 const _hoveredDropTarget = signal<ResolvedDropTarget | null>(null);
 let fileDragWindowBounds: { width: number; height: number } | null = null;
-const externalDragInFlight = signal(false);
+const externalDragInFlight = signal<ActiveFileDrag | null>(null);
+export const isExternalDragInFlight = () => !!externalDragInFlight();
+export const nativeDragHasFolders = () => !!externalDragInFlight()?.dirPaths.length;
 export const fileDragEnabled = () => !externalDragInFlight();
 let activeExternalDragDone: Promise<void> | null = null;
 let recentExternalDrag: { paths: Set<string>; finishedAt: number | null } | null = null;
+
+// Keep the native preview separate from activeFileDrag. Re-enabling NSH's
+// drag source while OLE owns capture would allow two drops for one gesture.
+const externalHover = signal<{
+  owner: object;
+  windowId: string;
+  target: (ResolvedDropTarget & { kind: "folder" }) | null;
+} | null>(null);
+
+export function externalFolderDestination(owner: object) {
+  const hover = externalHover();
+  return hover?.owner === owner ? hover.target?.destPath ?? "" : "";
+}
+
+export function hoverExternalFolder(owner: object, windowId: string, destPath: string, label: string) {
+  if (!externalDragInFlight()) return;
+  externalHover.set({
+    owner,
+    windowId,
+    target: destPath ? { id: destPath, kind: "folder", destPath, label } : null,
+  });
+}
+
+export function leaveExternalFolder(owner: object) {
+  if (externalHover()?.owner === owner) externalHover.set(null);
+}
+
+export function externalFilePreview() {
+  const drag = externalDragInFlight();
+  const hover = externalHover();
+  return drag && hover?.windowId === currentWindowId() ? { drag, target: hover.target } : null;
+}
+
+function pathVolumeRoot(path: string): string {
+  const norm = path.trim().replace(/\//g, "\\");
+  if (/^[a-zA-Z]:/.test(norm)) return norm.slice(0, 2).toLowerCase();
+  if (norm.startsWith("\\\\")) {
+    const parts = norm.slice(2).split("\\").filter(Boolean);
+    if (parts.length >= 2) return `\\\\${parts[0].toLowerCase()}\\${parts[1].toLowerCase()}`;
+  }
+  return "";
+}
+
+/** Shared by the native drag badge and the final transfer. */
+export function nativeDragMode(paths: readonly string[], destDir: string, control: boolean): TransferKind {
+  const volume = pathVolumeRoot(destDir);
+  return !control && volume && paths.every((p) => pathVolumeRoot(p) === volume) ? "move" : "copy";
+}
+
+/**
+ * Returns `false` when an outbound VeloFiles OLE drag is hovering its own source directory,
+ * a dragged folder itself, or a descendant of a dragged folder so UI drop overlays stay clean.
+ */
+export function canReceiveActiveExternalDrag(destDir: string): boolean {
+  if (!destDir || isNonDirectoryPath(destDir)) return false;
+  if (!externalDragInFlight() || !recentExternalDrag) return true;
+  const dstKey = normalizePathKey(destDir);
+  if (!dstKey) return false;
+  let allSameParent = true;
+  for (const srcKey of recentExternalDrag.paths) {
+    if (dstKey === srcKey) return false;
+    const prefix = srcKey.endsWith("\\") ? srcKey : `${srcKey}\\`;
+    if (dstKey.startsWith(prefix)) return false;
+    const parent = FileSystem.parentDir(srcKey);
+    if (!parent || normalizePathKey(parent) !== dstKey) {
+      allSameParent = false;
+    }
+  }
+  return !allSameParent;
+}
 
 /** True when `path` was just handed off to an outbound OS drag (used to ignore accidental self-drops). */
 export function isRecentExternalDragPath(path: string): boolean {
@@ -99,7 +171,12 @@ export const activeFileDrag = () => {
   const drag = _activeFileDrag();
   return drag && drag.windowId === currentWindowId() ? drag : null;
 };
-export const isDraggingFolders = () => !!activeFileDrag()?.dirPaths.length;
+// Show both folder destinations as soon as a drag starts. OLE takes over
+// before the pointer reaches either target and clears the internal drag.
+export const isDraggingFolders = () => {
+  const drag = externalDragInFlight() ?? _activeFileDrag();
+  return !!drag?.dirPaths.length && drag.windowId === currentWindowId();
+};
 export const draggingShortcut = () => {
   const source = activeFileDrag()?.source;
   return source?.kind === "sidebar-shortcut" ? source : null;
@@ -113,6 +190,8 @@ function canStage(drag: ActiveFileDrag) {
     drag.paths.some((p) => !isArchiveView(p) && !isVirtualView(p));
 }
 export const isDraggingForShelf = () => {
+  const native = externalDragInFlight();
+  if (native) return canStage(native);
   const drag = activeFileDrag();
   return !!drag && canStage(drag);
 };
@@ -200,36 +279,69 @@ export function startFileDrag(
         ? { width: fallbackSize.width, height: fallbackSize.height }
         : null;
   _hoveredDropTarget.set(null);
-  _activeFileDrag.set({
+  const nextDrag: ActiveFileDrag = {
     windowId: winId,
     source,
     paths,
     dirPaths: dirPaths.filter((p) => !isArchiveView(p) && !isVirtualView(p)),
     mode: copy ? "copy" : "move",
-  });
+  };
+  // On a real Windows desktop drag of local files/folders, start native OLE SHDoDragDrop
+  // immediately (like Windows Explorer) so Alt+Tab switching and drops onto overlapping
+  // windows work without racing the OS task switcher or needing to leave the window edge.
+  if (
+    source.kind !== "sidebar-shortcut" &&
+    typeof OsShell.canContinueExternalDrag === "function" &&
+    OsShell.canContinueExternalDrag() === true &&
+    typeof OsShell.startExternalFileDrag === "function"
+  ) {
+    const localPaths = extractExternalDragPaths(nextDrag);
+    if (localPaths.length > 0 && localPaths.length === paths.length) {
+      if (handoffToExternalFileDrag(nextDrag)) {
+        return;
+      }
+    }
+  }
+  _activeFileDrag.set(nextDrag);
 }
 
-function handoffToExternalFileDrag(paths: string[]) {
-  if (externalDragInFlight() || paths.length === 0) return;
-  if (typeof OsShell.startExternalFileDrag !== "function") return;
+function extractExternalDragPaths(drag: ActiveFileDrag): string[] {
+  if (drag.source.kind === "sidebar-shortcut") return [];
+  return drag.paths.filter((p) => !!p && !isNonDirectoryPath(p));
+}
+
+function handoffToExternalFileDrag(drag: ActiveFileDrag) {
+  const { paths } = drag;
+  if (externalDragInFlight() || paths.length === 0) return false;
+  if (typeof OsShell.startExternalFileDrag !== "function") return false;
 
   // The receiving application can choose MOVE until the drag loop ends.
   const release = reservePaths({ write: paths });
   if (typeof release === "string") {
     cancelFileDrag();
     showNotice(release, true);
-    return;
+    return false;
   }
   // Removing dragValue ends NSH's drag before OLE takes mouse capture.
-  externalDragInFlight.set(true);
+  externalDragInFlight.set(drag);
   recentExternalDrag = {
     paths: new Set(paths.map(normalizePathKey)),
     finishedAt: null,
   };
   cancelFileDrag();
 
-  const done = Promise.resolve()
-    .then(() => OsShell.startExternalFileDrag(paths))
+  let dragPromise: Promise<{ effect: string; cancelled: boolean }>;
+  try {
+    dragPromise = Promise.resolve(OsShell.startExternalFileDrag(paths));
+  } catch {
+    release();
+    externalHover.set(null);
+    externalDragInFlight.set(null);
+    if (recentExternalDrag) recentExternalDrag.finishedAt = Date.now();
+    return false;
+  }
+
+  const done = dragPromise
     .then((result) => {
       if (result && !result.cancelled) {
         invalidateFolderSizesForPaths(paths);
@@ -239,24 +351,66 @@ function handoffToExternalFileDrag(paths: string[]) {
     .catch(() => {})
     .finally(() => {
       release();
-      externalDragInFlight.set(false);
+      externalHover.set(null);
+      externalDragInFlight.set(null);
       if (activeExternalDragDone === done) activeExternalDragDone = null;
       if (recentExternalDrag) {
         recentExternalDrag.finishedAt = Date.now();
       }
     });
   activeExternalDragDone = done;
+  return true;
+}
+
+function handoffDragToExternal(drag: ActiveFileDrag): boolean {
+  const paths = extractExternalDragPaths(drag);
+  if (paths.length === 0) return false;
+  return handoffToExternalFileDrag({ ...drag, paths });
+}
+
+/**
+ * Hands off an active in-window file drag to Windows OLE (e.g. when pressing Alt+Tab,
+ * Win+Tab, or Win+D while dragging inside VeloFiles so the user can drop onto a window
+ * that overlaps the same screen area).
+ */
+export function handoffActiveFileDrag(windowId?: string): boolean {
+  const drag = windowId ? _activeFileDrag() : activeFileDrag();
+  if (!drag) return false;
+  if (windowId && drag.windowId !== windowId) return false;
+  return handoffDragToExternal(drag);
+}
+
+/**
+ * Clears any stale in-window file drag when a VeloFiles window loses focus without having
+ * handed off to OLE (a background process cannot safely start Windows `SHDoDragDrop`).
+ */
+export function handleFileDragWindowBlur(windowId: string): void {
+  const drag = _activeFileDrag();
+  if (!drag || drag.windowId !== windowId) return;
+  cancelFileDrag();
 }
 
 // NSH owns all in-window hit testing. Only Windows OLE needs window coordinates.
-export function updateFileDrag(pageX: number, pageY: number, copy: boolean) {
+export function updateFileDrag(
+  pageX: number,
+  pageY: number,
+  copy: boolean,
+  switchingApp = false,
+) {
   const drag = activeFileDrag();
   if (!drag) return;
   setFileDragCopyMode(copy);
+  if (drag.source.kind === "sidebar-shortcut") return;
   const bounds = fileDragWindowBounds;
-  if (!bounds || drag.source.kind === "sidebar-shortcut") return;
-  if (pageX < 0 || pageY < 0 || pageX > bounds.width || pageY > bounds.height) {
-    handoffToExternalFileDrag(drag.paths.filter((p) => !!p && !isNonDirectoryPath(p)));
+  const outsideBounds =
+    !!bounds && (pageX < 0 || pageY < 0 || pageX > bounds.width || pageY > bounds.height);
+  const overOtherWindow =
+    !switchingApp &&
+    !outsideBounds &&
+    typeof OsShell.isCursorOverOtherWindow === "function" &&
+    OsShell.isCursorOverOtherWindow() === true;
+  if (switchingApp || outsideBounds || overOtherWindow) {
+    handoffDragToExternal(drag);
   }
 }
 
@@ -571,6 +725,7 @@ export function finishPaneDrag(source: PaneDragSource, over: PaneDropZone) {
 }
 
 export function cleanupWindowDrags(winId: string) {
+  if (externalHover()?.windowId === winId) externalHover.set(null);
   if (_activeFileDrag()?.windowId === winId) cancelFileDrag();
   if (_activeTabDrag()?.windowId === winId) cancelTabDrag();
   if (_activePaneDrag()?.windowId === winId) cancelPaneDrag();

@@ -143,7 +143,7 @@ export const fileDragWindow = {
   },
   move(e: GestureResponderEvent) {
     control = e.modifiers.control;
-    updateFileDrag(e.pageX, e.pageY, control);
+    updateFileDrag(e.pageX, e.pageY, control, e.modifiers.alt || e.modifiers.platform);
   },
   mouseUp(e: MouseEvent) {
     // On Windows touch end can report the previous move's Ctrl state.

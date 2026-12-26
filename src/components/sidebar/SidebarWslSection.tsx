@@ -8,7 +8,6 @@ import { compareNatural } from "../../format";
 import { t } from "../../i18n";
 import {
   currentPath,
-  importDroppedFiles,
   isFavorite,
   isLinuxView,
   LINUX_VIEW_PATH,
@@ -30,6 +29,7 @@ import {
   TruncatedText,
 } from "../../ui";
 import { createFolderDropTarget } from "../fileDrag";
+import { createExternalFolderTarget } from "../externalDrop";
 import { LOADING_SUFFIX, normalizeSidebarPath } from "./sidebarShared";
 import { isMiddleAuxClick } from "../explorerMouseInteractions";
 
@@ -47,7 +47,6 @@ export function SidebarWslSection() {
   const linuxOpen = signal(false);
   const expandedIds = signal<string[]>([]);
   const subdirsByPath = signal<Record<string, { name: string; path: string }[]>>({});
-  const extDropFolder = signal<string | null>(null);
   const loadingPaths = new Set<string>();
 
   const loadChildren = async (dirPath: string) => {
@@ -207,6 +206,7 @@ export function SidebarWslSection() {
                 const drop = createFolderDropTarget(
                   dropId, () => row().id, () => row().label, "sidebar",
                 );
+                const external = createExternalFolderTarget(() => row().id, () => row().label);
                 const distroTooltip = () => {
                   const d = row().distro;
                   if (!d) return undefined;
@@ -234,16 +234,11 @@ export function SidebarWslSection() {
                           onDragEnter={drop.enter}
                           onDragLeave={drop.leave}
                           onDrop={drop.drop}
-                          onFileDragEnter={() => extDropFolder.set(row().id)}
-                          onFileDragLeave={() => {
-                            if (extDropFolder() === row().id) extDropFolder.set(null);
-                          }}
-                          onFileDrop={(e) => {
-                            extDropFolder.set(null);
-                            importDroppedFiles(e.uris, row().id);
-                          }}
+                          onFileDragEnter={external.enter}
+                          onFileDragLeave={external.leave}
+                          onFileDrop={external.drop}
                           style={navigationStyle()}
-                          class={`min-h-7 flex-row items-stretch border ${rowState(active(), false, extDropFolder() === row().id || drop.hovered())}`}
+                          class={`min-h-7 flex-row items-stretch border ${rowState(active(), false, external.hovered() || drop.hovered())}`}
                         >
                           <View
                             onPress={() => navigate(row().id)}

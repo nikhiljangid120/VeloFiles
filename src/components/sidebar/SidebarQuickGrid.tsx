@@ -1,6 +1,6 @@
 import { containerShape, dropFeedback, focusRing, navigationStyle, rowState } from "../../ui/chrome";
 // Draggable 3-column Quick Access icon grid in the Sidebar.
-import { batch, computed, signal, View } from "nsh";
+import { batch, computed, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { quickAccessIcon } from "../../format";
 import { localizedQuickAccessLabel, t } from "../../i18n";
@@ -9,7 +9,6 @@ import {
   draggingShortcut,
   shortcutDropSlot,
   customFavorites,
-  importDroppedFiles,
   moveSidebarShortcut,
   navigate,
   openNewTab,
@@ -28,12 +27,12 @@ import {
 } from "./sidebarShared";
 import { createShortcutDrag } from "./sidebarShortcutDrag";
 import { createFileDropTarget } from "../fileDrag";
+import { createExternalFolderTarget } from "../externalDrop";
 
 export function SidebarQuickGrid(props: {
   isShortcutCursor: (zone: "sidebar-favorites" | "sidebar-grid", path: string) => boolean;
   onFocusShortcut: (path: string) => void;
 }) {
-  const extDropFolder = signal<string | null>(null);
 
   // Chunk quickGridItems into rows of 3 so any count (0..N) lays out cleanly
   const gridRows = computed(() => {
@@ -88,7 +87,8 @@ export function SidebarQuickGrid(props: {
                     const { drop, dragging, value } = createShortcutDrag(
                       "grid", () => cell().item, () => cell().index,
                     );
-                    const targeted = () => drop.hovered() || extDropFolder() === cell().item.path;
+                    const external = createExternalFolderTarget(() => cell().item.path);
+                    const targeted = () => drop.hovered() || external.hovered();
                     return (
                       <View
                         dragValue={value()}
@@ -96,14 +96,9 @@ export function SidebarQuickGrid(props: {
                         onDragEnter={drop.enter}
                         onDragLeave={drop.leave}
                         onDrop={drop.drop}
-                        onFileDragEnter={() => extDropFolder.set(cell().item.path)}
-                        onFileDragLeave={() => {
-                          if (extDropFolder() === cell().item.path) extDropFolder.set(null);
-                        }}
-                        onFileDrop={(e) => {
-                          extDropFolder.set(null);
-                          importDroppedFiles(e.uris, cell().item.path);
-                        }}
+                        onFileDragEnter={external.enter}
+                        onFileDragLeave={external.leave}
+                        onFileDrop={external.drop}
                         onAuxClick={(e) => {
                           if (isMiddleAuxClick(e)) {
                             openNewTab(resolveShortcutNavigationPath(cell().item));

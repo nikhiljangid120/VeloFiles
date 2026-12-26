@@ -35,6 +35,7 @@ import {
 import { SidebarTreeSection } from "./sidebar/SidebarTreeSection";
 import { SidebarWslSection } from "./sidebar/SidebarWslSection";
 import { isMiddleAuxClick } from "./explorerMouseInteractions";
+import { createFolderOnlyHover } from "./externalDrop";
 
 export function Sidebar() {
   // Reopen the destination on shortcut drags without expanding it for normal files.
@@ -44,7 +45,7 @@ export function Sidebar() {
     return true;
   });
   const focusedShortcutPath = signal<string | null>(null);
-  const extDragOverSidebar = signal(false);
+  const extDragOverSidebar = createFolderOnlyHover();
 
   const sidebarOverlaysIdle = () =>
     !activeDialog() &&
@@ -65,9 +66,9 @@ export function Sidebar() {
 
   return (
     <View
-      onFileDragEnter={() => extDragOverSidebar.set(true)}
-      onFileDragLeave={() => extDragOverSidebar.set(false)}
-      onFileDrop={() => extDragOverSidebar.set(false)}
+      onFileDragEnter={extDragOverSidebar.enter}
+      onFileDragLeave={extDragOverSidebar.leave}
+      onFileDrop={extDragOverSidebar.leave}
       class={chromeTranslucent() ? "flex-1 bg-transparent" : "flex-1 bg-sidebar"}
     >
       <If when={sidebarShortcutKeysActive()}>
@@ -123,7 +124,7 @@ export function Sidebar() {
           favoritesOpen={() => favoritesOpen()}
           setFavoritesOpen={(open) => favoritesOpen.set(open)}
           toggleFavoritesOpen={() => favoritesOpen.update((v) => !v)}
-          isExternalDragOver={() => extDragOverSidebar()}
+          isExternalDragOver={extDragOverSidebar.hovered}
           isShortcutCursor={isShortcutCursor}
           onFocusShortcut={(p) => focusedShortcutPath.set(p)}
         />

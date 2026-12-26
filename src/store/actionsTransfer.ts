@@ -12,6 +12,7 @@ import {
   type TransferPair,
   type TransferPlanItem,
 } from "explorer-fs";
+import { OsShell } from "os-shell";
 import { isArchiveView } from "../archivePath";
 import { fileUrlsToPaths, folderTitleFromPath } from "../format";
 import { localizeNativeError, t } from "../i18n";
@@ -35,7 +36,7 @@ import {
 } from "./actionsCore";
 import { historyRecord, pushUndo, reversiblePairs } from "./actionsHistory";
 import { extractSelectedArchiveItems } from "./actionsArchive";
-import { isRecentExternalDragPath, waitForExternalDragIfActive } from "./dragDrop";
+import { isRecentExternalDragPath, nativeDragMode, waitForExternalDragIfActive } from "./dragDrop";
 
 export interface TransferBatchOutcome {
   completed: TransferPair[];
@@ -413,7 +414,11 @@ export function dropEntriesToFolder(
   }
 }
 
-/** Copies externally dragged local files (`onFileDrop` URIs) into `destDir`. */
+/**
+ * Transfers externally dragged local files (`onFileDrop` URIs) into `destDir`.
+ * When the drag originated from VeloFiles' own native OLE drag, match Windows Explorer:
+ * move by default within the same drive/share and copy when Ctrl is held or across drives.
+ */
 export function importDroppedFiles(uris: readonly string[], destDir: string) {
   if (!destDir || isNonDirectoryPath(destDir)) return;
   const origin = captureActionOrigin();
@@ -428,10 +433,14 @@ export function importDroppedFiles(uris: readonly string[], destDir: string) {
     return true;
   });
   if (!paths.length) return;
+  const fromSelfOle = paths.every((p) => isRecentExternalDragPath(p));
+  const ctrlHeld =
+    typeof OsShell.isControlKeyDown === "function" && OsShell.isControlKeyDown() === true;
+  const kind = fromSelfOle ? nativeDragMode(paths, destDir, ctrlHeld) : "copy";
   const pendingDrag = waitForExternalDragIfActive(paths);
   if (pendingDrag) {
-    void pendingDrag.then(() => transferEntries("copy", paths, destDir, origin));
+    void pendingDrag.then(() => transferEntries(kind, paths, destDir, origin));
     return;
   }
-  void transferEntries("copy", paths, destDir, origin);
+  void transferEntries(kind, paths, destDir, origin);
 }

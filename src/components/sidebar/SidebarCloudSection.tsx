@@ -19,6 +19,7 @@ import {
   TruncatedText,
 } from "../../ui";
 import { createFolderDropTarget } from "../fileDrag";
+import { createExternalFolderTarget } from "../externalDrop";
 import { cloudTone, normalizeSidebarPath, SectionHeader } from "./sidebarShared";
 import { isMiddleAuxClick } from "../explorerMouseInteractions";
 import { SidebarFolderContextMenu } from "./SidebarFolderContextMenu";
@@ -46,6 +47,8 @@ export function SidebarCloudSection() {
                 const drop = createFolderDropTarget(
                   dropId, () => item().path, () => item().label, "sidebar",
                 );
+                const external = createExternalFolderTarget(() => item().path, () => item().label);
+                const isDropHovered = () => drop.hovered() || external.hovered();
                 return (
                   <SidebarFolderContextMenu
                     path={() => item().path}
@@ -56,6 +59,9 @@ export function SidebarCloudSection() {
                         onDragEnter={drop.enter}
                         onDragLeave={drop.leave}
                         onDrop={drop.drop}
+                        onFileDragEnter={external.enter}
+                        onFileDragLeave={external.leave}
+                        onFileDrop={external.drop}
                         onContextMenu={onContextMenu}
                         onAuxClick={(e) => {
                           if (isMiddleAuxClick(e)) openNewTab(item().path);
@@ -68,7 +74,7 @@ export function SidebarCloudSection() {
                           onPress={() => navigate(item().path)}
                           style={navigationStyle()}
                           focusVisibleStyle={focusRing()}
-                          class={`h-7 flex-row items-center gap-2 px-2 ${drop.hovered() ? `outline-1 outline-primary ${dropFeedback()}` : rowFeedback(active())}`}
+                          class={`h-7 flex-row items-center gap-2 px-2 ${isDropHovered() ? `outline-1 outline-primary ${dropFeedback()}` : rowFeedback(active())}`}
                         >
                           <Icon
                             name="cloud"

@@ -10,7 +10,6 @@ import {
   currentPath,
   drives,
   HOME_VIEW_PATH,
-  importDroppedFiles,
   isFavorite,
   keyboardZone,
   navigate,
@@ -28,6 +27,7 @@ import {
   TruncatedText,
 } from "../../ui";
 import { createFolderDropTarget } from "../fileDrag";
+import { createExternalFolderTarget } from "../externalDrop";
 import {
   LOADING_SUFFIX,
   normalizeSidebarPath,
@@ -43,7 +43,6 @@ export function SidebarTreeSection(props: { overlaysIdle: () => boolean }) {
   const subdirsByPath = signal<Record<string, { name: string; path: string }[]>>({});
   const expandedIds = signal<string[]>([]);
   const treeSelectedId = linkedSignal<string>(() => currentPath());
-  const extDropFolder = signal<string | null>(null);
   const loadingPaths = new Set<string>();
 
   const driveByPath = computed<Record<string, DriveInfo>>(() => {
@@ -167,6 +166,7 @@ export function SidebarTreeSection(props: { overlaysIdle: () => boolean }) {
               const drop = createFolderDropTarget(
                 treeDropId, () => row().id, () => row().label, "sidebar",
               );
+              const external = createExternalFolderTarget(() => row().id, () => row().label);
               const selectRow = () => {
                 batch(() => {
                   treeSelectedId.set(row().id);
@@ -196,16 +196,11 @@ export function SidebarTreeSection(props: { overlaysIdle: () => boolean }) {
                         onDragEnter={drop.enter}
                         onDragLeave={drop.leave}
                         onDrop={drop.drop}
-                        onFileDragEnter={() => extDropFolder.set(row().id)}
-                        onFileDragLeave={() => {
-                          if (extDropFolder() === row().id) extDropFolder.set(null);
-                        }}
-                        onFileDrop={(e) => {
-                          extDropFolder.set(null);
-                          importDroppedFiles(e.uris, row().id);
-                        }}
+                        onFileDragEnter={external.enter}
+                        onFileDragLeave={external.leave}
+                        onFileDrop={external.drop}
                         style={navigationStyle()}
-                        class={`min-h-7 flex-row items-stretch border ${rowState(active(), cursor(), extDropFolder() === row().id || drop.hovered())}`}
+                        class={`min-h-7 flex-row items-stretch border ${rowState(active(), cursor(), external.hovered() || drop.hovered())}`}
                       >
                         <If when={row().depth > 0}>
                           <View

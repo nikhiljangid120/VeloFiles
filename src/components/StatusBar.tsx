@@ -1,10 +1,11 @@
 import { dropFeedback, focusRing, rowFeedback, rowShape, rowState } from "../ui/chrome";
-import { View } from "nsh";
+import { signal, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { formatBytes } from "../format";
 import { t } from "../i18n";
 import {
   activePane,
+  addDroppedUrisToShelf,
   clipboard,
   currentPath,
   detailsOpen,
@@ -36,6 +37,8 @@ import { createShelfDropTarget } from "./fileDrag";
 
 export function StatusBar() {
   const shelfDrop = createShelfDropTarget("shelf:statusbar");
+  const extShelfHovered = signal(false);
+  const shelfDropHovered = () => shelfDrop.hovered() || extShelfHovered();
   const draggingForShelf = () => isDraggingForShelf();
   const totalCount = () => rawEntries().length;
   const shownCount = () => visibleEntries().length;
@@ -169,6 +172,12 @@ export function StatusBar() {
           onDragEnter={shelfDrop.enter}
           onDragLeave={shelfDrop.leave}
           onDrop={shelfDrop.drop}
+          onFileDragEnter={() => extShelfHovered.set(true)}
+          onFileDragLeave={() => extShelfHovered.set(false)}
+          onFileDrop={(e) => {
+            extShelfHovered.set(false);
+            addDroppedUrisToShelf(e.uris);
+          }}
         >
           <BaseButton
             testID="statusbar-shelf-btn"
@@ -178,7 +187,7 @@ export function StatusBar() {
             style={rowShape()}
             focusVisibleStyle={focusRing()}
             class={`h-6 shrink-0 flex-row items-center gap-1 border px-1.5 ${
-              shelfDrop.hovered()
+              shelfDropHovered()
                 ? dropFeedback()
                 : draggingForShelf()
                   ? `border-dashed ${dropFeedback(false)}`
@@ -189,7 +198,7 @@ export function StatusBar() {
               name="inbox"
               size={12}
               tone={
-                shelfDrop.hovered() || draggingForShelf() || shelfOpen() || shelfCount() > 0
+                shelfDropHovered() || draggingForShelf() || shelfOpen() || shelfCount() > 0
                   ? "primary"
                   : "muted"
               }

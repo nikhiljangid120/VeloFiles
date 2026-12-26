@@ -21,6 +21,17 @@ pub struct ExternalDragResult {
     pub cancelled: bool,
 }
 
+/// Pointer position relative to the receiving window's client area during an OLE drag.
+#[derive(Debug, Clone, JsObject)]
+pub struct ExternalDragPointer {
+    /// Horizontal fraction of the client width, independent of monitor scaling.
+    pub x: f64,
+    /// Vertical fraction of the client height.
+    pub y: f64,
+    /// Whether the user is requesting a copy.
+    pub control: bool,
+}
+
 /// Normalizes a filesystem path into a clean Windows path string suitable for Shell APIs & `CF_HDROP`.
 pub fn normalize_drag_path(raw: &str) -> String {
     let trimmed = raw.trim();
@@ -83,19 +94,46 @@ pub fn build_dropfiles_bytes(paths: &[String]) -> Vec<u8> {
     buf
 }
 
+/// Decides whether the window currently under the pointer is outside the active foreground
+/// VeloFiles window (including overlapping always-on-top apps or a second VeloFiles window
+/// inside the same bounding rectangle).
+pub(crate) fn is_hit_outside_drag_window(
+    fg_root: isize,
+    hit_root: isize,
+    hit_owner: isize,
+    hit_same_process: bool,
+) -> bool {
+    if fg_root == 0 {
+        return false;
+    }
+    if hit_root == 0 {
+        return true;
+    }
+    if hit_root == fg_root {
+        return false;
+    }
+    // Tooltips and popups owned by the active VeloFiles window should not trigger handoff.
+    if hit_same_process && hit_owner == fg_root {
+        return false;
+    }
+    true
+}
+
 #[cfg(windows)]
 mod win {
+    use std::collections::HashMap;
     use std::ffi::OsStr;
     use std::mem::ManuallyDrop;
     use std::os::windows::ffi::OsStrExt;
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex, OnceLock};
+    use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 
     use windows::Win32::Foundation::{
         BOOL, DRAGDROP_S_CANCEL, DRAGDROP_S_DROP, DRAGDROP_S_USEDEFAULTCURSORS, DV_E_DVASPECT,
         DV_E_FORMATETC, DV_E_LINDEX, DV_E_TYMED, E_NOTIMPL, E_OUTOFMEMORY, GlobalFree, HWND,
-        LPARAM, OLE_E_ADVISENOTSUPPORTED, S_OK, WPARAM,
+        LPARAM, LRESULT, OLE_E_ADVISENOTSUPPORTED, POINT, S_OK, WPARAM,
     };
+    use windows::Win32::Graphics::Gdi::{GetDC, GetDeviceCaps, LOGPIXELSX, ReleaseDC, ScreenToClient};
     use windows::Win32::System::Com::{
         CoTaskMemFree, DATADIR_GET, DVASPECT_CONTENT, FORMATETC, IAdviseSink, IDataObject,
         IDataObject_Impl, IEnumFORMATETC, IEnumSTATDATA, STGMEDIUM, STGMEDIUM_0, TYMED_HGLOBAL,
@@ -105,32 +143,432 @@ mod win {
     };
     use windows::Win32::System::Ole::{
         CF_HDROP, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_LINK, DROPEFFECT_MOVE, DROPEFFECT_NONE,
-        DoDragDrop, IDropSource, IDropSource_Impl, OleInitialize, OleUninitialize,
+        DoDragDrop, IDropSource, IDropSource_Impl, IDropSourceNotify, IDropSourceNotify_Impl,
+        OleInitialize, OleUninitialize,
     };
     use windows::Win32::System::SystemServices::{MK_LBUTTON, MODIFIERKEYS_FLAGS};
     use windows::Win32::System::Threading::{
         AttachThreadInput, GetCurrentProcessId, GetCurrentThreadId,
     };
-    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        GetAsyncKeyState, VK_CONTROL, VK_ESCAPE, VK_LBUTTON,
+    };
     use windows::Win32::UI::Shell::Common::ITEMIDLIST;
     use windows::Win32::UI::Shell::{
         ILCreateFromPathW, ILFindLastID, SHCreateDataObject, SHCreateStdEnumFmtEtc, SHDoDragDrop,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, GetWindowThreadProcessId, SMTO_ABORTIFHUNG, SMTO_NORMAL,
-        SendMessageTimeoutW, WM_CANCELMODE,
+        CallWindowProcW, EnumChildWindows, EnumThreadWindows, EnumWindows, GA_ROOT, GW_OWNER,
+        GWLP_WNDPROC, GetAncestor, GetCursorPos, GetForegroundWindow, GetWindow, GetWindowTextW,
+        GetWindowThreadProcessId, HTCLIENT, HWND_TOP, IsWindow, IsWindowVisible, MA_NOACTIVATE,
+        PostMessageW, PostThreadMessageW, SMTO_ABORTIFHUNG, SMTO_NORMAL, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SendMessageTimeoutW, SetForegroundWindow,
+        SetWindowLongPtrW, SetWindowPos, WINDOWPOS, WM_CANCELMODE, WM_CAPTURECHANGED,
+        WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP,
+        WM_MOUSEACTIVATE, WM_NCDESTROY, WM_NULL, WM_WINDOWPOSCHANGING, WNDPROC, WindowFromPoint,
     };
     use windows_core::{Error, HRESULT, PCWSTR, Result, implement};
 
-    use super::{ExternalDragResult, build_dropfiles_bytes, common_parent_dir, normalize_drag_path};
+    use super::{
+        ExternalDragResult, build_dropfiles_bytes, common_parent_dir, is_hit_outside_drag_window,
+        normalize_drag_path,
+    };
+
+    /// Tracks `(orig_wndproc, top_level_root_hwnd)` for Explorer windows (and child HWNDs)
+    /// subclassed for inactive drag-through.
+    static SUBCLASSED_HWNDS: OnceLock<Mutex<HashMap<isize, (isize, isize)>>> = OnceLock::new();
+    /// Top-level HWND whose activation was deferred via `MA_NOACTIVATE` on `WM_LBUTTONDOWN` so a
+    /// floating window stays on top while the user drags a file into it (just like Explorer).
+    static DEFERRED_ACTIVATE_HWND: AtomicIsize = AtomicIsize::new(0);
+    /// Set to `true` when native OLE drag starts from the deferred-activation window, so
+    /// releasing the mouse after dragging does not pop VeloFiles over the target app.
+    static EXTERNAL_DRAG_SUPPRESS_ACTIVATE: AtomicBool = AtomicBool::new(false);
+    /// OLE selects the drop window on the drag STA. The UI samples it during that drag.
+    static OLE_TARGET_HWND: AtomicIsize = AtomicIsize::new(0);
+
+    fn subclassed_hwnds() -> &'static Mutex<HashMap<isize, (isize, isize)>> {
+        SUBCLASSED_HWNDS.get_or_init(|| Mutex::new(HashMap::new()))
+    }
+
+    fn titlebar_height_px(hwnd: HWND) -> i32 {
+        unsafe {
+            let hdc = GetDC(hwnd);
+            let dpi = if !hdc.is_invalid() {
+                let d = GetDeviceCaps(hdc, LOGPIXELSX);
+                let _ = ReleaseDC(hwnd, hdc);
+                if d > 0 { d } else { 96 }
+            } else {
+                96
+            };
+            // Matches VeloFiles' custom title bar (`height: 40` + small safety margin).
+            (44 * dpi + 48) / 96
+        }
+    }
+
+    unsafe extern "system" fn explorer_drag_wndproc(
+        hwnd: HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> LRESULT {
+        let key = hwnd.0 as isize;
+        let (orig_ptr, root_key) = subclassed_hwnds()
+            .lock()
+            .ok()
+            .and_then(|map| map.get(&key).copied())
+            .unwrap_or((0, key));
+        let root = HWND(root_key as *mut _);
+        let call_orig = |h: HWND, m: u32, w: WPARAM, l: LPARAM| -> LRESULT {
+            if orig_ptr != 0 {
+                let proc: WNDPROC = unsafe { std::mem::transmute(orig_ptr) };
+                unsafe { CallWindowProcW(proc, h, m, w, l) }
+            } else {
+                LRESULT(0)
+            }
+        };
+
+        match msg {
+            WM_MOUSEACTIVATE => {
+                let hit_test = (lparam.0 & 0xFFFF) as u32;
+                let mouse_msg = ((lparam.0 >> 16) & 0xFFFF) as u32;
+                if hit_test == HTCLIENT && mouse_msg == WM_LBUTTONDOWN {
+                    let mut pt = POINT::default();
+                    if unsafe { GetCursorPos(&mut pt) }.is_ok()
+                        && unsafe { ScreenToClient(root, &mut pt) }.as_bool()
+                        && pt.y >= titlebar_height_px(root)
+                    {
+                        DEFERRED_ACTIVATE_HWND.store(root_key, Ordering::Release);
+                        EXTERNAL_DRAG_SUPPRESS_ACTIVATE.store(false, Ordering::Release);
+                        return LRESULT(MA_NOACTIVATE as isize);
+                    }
+                }
+                call_orig(hwnd, msg, wparam, lparam)
+            }
+            WM_WINDOWPOSCHANGING => {
+                if key == root_key
+                    && DEFERRED_ACTIVATE_HWND.load(Ordering::Acquire) == root_key
+                    && lparam.0 != 0
+                {
+                    let lbutton_down =
+                        unsafe { (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0 };
+                    if lbutton_down || EXTERNAL_DRAG_SUPPRESS_ACTIVATE.load(Ordering::Acquire) {
+                        let wp = unsafe { &mut *(lparam.0 as *mut WINDOWPOS) };
+                        wp.flags |= SWP_NOZORDER | SWP_NOACTIVATE;
+                    }
+                }
+                call_orig(hwnd, msg, wparam, lparam)
+            }
+            WM_LBUTTONUP => {
+                // Consume the pending press before NSH releases capture and dispatches
+                // the click (which may itself open a new window).
+                if DEFERRED_ACTIVATE_HWND
+                    .compare_exchange(root_key, 0, Ordering::AcqRel, Ordering::Acquire)
+                    .is_ok()
+                    && !EXTERNAL_DRAG_SUPPRESS_ACTIVATE.swap(false, Ordering::AcqRel)
+                {
+                    // NSH calls SetFocus on button-down. WM_ACTIVATE can therefore
+                    // arrive while SWP_NOZORDER still keeps us behind the drop target.
+                    // SetForegroundWindow alone won't raise an already active window.
+                    unsafe {
+                        let _ = SetWindowPos(
+                            root,
+                            HWND_TOP,
+                            0,
+                            0,
+                            0,
+                            0,
+                            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                        );
+                        let _ = SetForegroundWindow(root);
+                    }
+                }
+                call_orig(hwnd, msg, wparam, lparam)
+            }
+            WM_CANCELMODE | WM_CAPTURECHANGED => {
+                // A cancelled press may see no button-up. OLE intentionally takes
+                // capture from NSH and owns its own cleanup until the drag ends.
+                if key == root_key
+                    && DEFERRED_ACTIVATE_HWND.load(Ordering::Acquire) == root_key
+                    && !EXTERNAL_DRAG_SUPPRESS_ACTIVATE.load(Ordering::Acquire)
+                    && (msg != WM_CAPTURECHANGED
+                        || lparam.0 == 0
+                        || root_hwnd(HWND(lparam.0 as *mut _)) != root)
+                {
+                    let _ = DEFERRED_ACTIVATE_HWND.compare_exchange(
+                        root_key,
+                        0,
+                        Ordering::AcqRel,
+                        Ordering::Acquire,
+                    );
+                }
+                call_orig(hwnd, msg, wparam, lparam)
+            }
+            WM_NCDESTROY => {
+                if key == root_key {
+                    let _ = DEFERRED_ACTIVATE_HWND.compare_exchange(
+                        root_key,
+                        0,
+                        Ordering::AcqRel,
+                        Ordering::Acquire,
+                    );
+                }
+                if let Ok(mut map) = subclassed_hwnds().lock() {
+                    map.remove(&key);
+                }
+                call_orig(hwnd, msg, wparam, lparam)
+            }
+            _ => call_orig(hwnd, msg, wparam, lparam),
+        }
+    }
+
+    fn hook_hwnd(hwnd: HWND, root_key: isize) -> bool {
+        let key = hwnd.0 as isize;
+        let Ok(mut map) = subclassed_hwnds().lock() else {
+            return false;
+        };
+        if map.contains_key(&key) {
+            return false;
+        }
+        let prev = unsafe {
+            SetWindowLongPtrW(
+                hwnd,
+                GWLP_WNDPROC,
+                explorer_drag_wndproc as *const () as isize,
+            )
+        };
+        if prev != 0 {
+            map.insert(key, (prev, root_key));
+            return true;
+        }
+        false
+    }
+
+    /// Installs the `WM_MOUSEACTIVATE` / `WM_WINDOWPOSCHANGING` deferred-activation hook on all
+    /// visible top-level VeloFiles explorer windows and their child HWNDs (idempotent).
+    pub fn enable_inactive_drag_through() {
+        unsafe extern "system" fn enum_child(child: HWND, lparam: LPARAM) -> BOOL {
+            let root_key = lparam.0;
+            let _ = hook_hwnd(child, root_key);
+            BOOL(1)
+        }
+
+        unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
+            let pid = lparam.0 as u32;
+            let mut win_pid: u32 = 0;
+            unsafe { GetWindowThreadProcessId(hwnd, Some(&mut win_pid)) };
+            if win_pid != pid || !unsafe { IsWindowVisible(hwnd) }.as_bool() {
+                return BOOL(1);
+            }
+            // Only hook Explorer main windows ("VeloFiles"), never floating popups like Quick Launcher.
+            let mut buf = [0u16; 128];
+            let len = unsafe { GetWindowTextW(hwnd, &mut buf) } as usize;
+            if len == 0 {
+                return BOOL(1);
+            }
+            let title = String::from_utf16_lossy(&buf[..len]);
+            if title != "VeloFiles" && !title.starts_with("VeloFiles ") {
+                return BOOL(1);
+            }
+            let root_key = hwnd.0 as isize;
+            if hook_hwnd(hwnd, root_key) {
+                crate::logging::write_log(
+                    "INFO",
+                    "drag_out",
+                    &format!("Installed inactive drag-through hook on HWND {root_key:#x} ({title})"),
+                );
+            }
+            let _ = unsafe { EnumChildWindows(hwnd, Some(enum_child), LPARAM(root_key)) };
+            BOOL(1)
+        }
+
+        let pid = unsafe { GetCurrentProcessId() };
+        let _ = unsafe { EnumWindows(Some(enum_proc), LPARAM(pid as isize)) };
+    }
+
+    fn resolve_drag_source_hwnd() -> Option<(HWND, u32)> {
+        unsafe {
+            let current_pid = GetCurrentProcessId();
+            // 1. Prefer the window whose activation was just deferred via MA_NOACTIVATE, so an
+            // inactive maximized VeloFiles window can drag directly into a floating window above it.
+            let deferred_raw = DEFERRED_ACTIVATE_HWND.load(Ordering::Acquire);
+            if deferred_raw != 0 {
+                let hwnd = HWND(deferred_raw as *mut _);
+                if IsWindow(hwnd).as_bool() {
+                    let mut pid: u32 = 0;
+                    let tid = GetWindowThreadProcessId(hwnd, Some(&mut pid));
+                    if pid == current_pid && tid != 0 {
+                        EXTERNAL_DRAG_SUPPRESS_ACTIVATE.store(true, Ordering::Release);
+                        return Some((hwnd, tid));
+                    }
+                }
+            }
+            // 2. Otherwise require VeloFiles to be the foreground process so we never start
+            // SHDoDragDrop from an unrelated background thread without mouse capture.
+            let fg_hwnd = GetForegroundWindow();
+            if fg_hwnd != HWND::default() {
+                let mut fg_pid: u32 = 0;
+                let fg_tid = GetWindowThreadProcessId(fg_hwnd, Some(&mut fg_pid));
+                if fg_pid == current_pid && fg_tid != 0 {
+                    return Some((fg_hwnd, fg_tid));
+                }
+            }
+            None
+        }
+    }
+
+    fn root_hwnd(hwnd: HWND) -> HWND {
+        let root = unsafe { GetAncestor(hwnd, GA_ROOT) };
+        if root != HWND::default() { root } else { hwnd }
+    }
+
+    pub fn can_continue_external_drag() -> bool {
+        unsafe {
+            let lbutton_down = (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0;
+            let escape_down = (GetAsyncKeyState(VK_ESCAPE.0 as i32) as u16 & 0x8000) != 0;
+            lbutton_down && !escape_down
+        }
+    }
+
+    pub fn is_cursor_over_other_window() -> bool {
+        unsafe {
+            // Only query during a physical drag so headless/synthetic pointer tests stay deterministic.
+            if !can_continue_external_drag() {
+                return false;
+            }
+            let fg_hwnd = GetForegroundWindow();
+            if fg_hwnd == HWND::default() {
+                return false;
+            }
+            let current_pid = GetCurrentProcessId();
+            let mut fg_pid: u32 = 0;
+            let _ = GetWindowThreadProcessId(fg_hwnd, Some(&mut fg_pid));
+            if fg_pid != current_pid {
+                return false;
+            }
+            let fg_root = root_hwnd(fg_hwnd);
+            let mut pt = POINT::default();
+            if GetCursorPos(&mut pt).is_err() {
+                return false;
+            }
+            let hit_hwnd = WindowFromPoint(pt);
+            let hit_root = if hit_hwnd == HWND::default() {
+                HWND::default()
+            } else {
+                root_hwnd(hit_hwnd)
+            };
+            let mut hit_pid: u32 = 0;
+            if hit_root != HWND::default() {
+                let _ = GetWindowThreadProcessId(hit_root, Some(&mut hit_pid));
+            }
+            let hit_owner = if hit_root != HWND::default() {
+                GetWindow(hit_root, GW_OWNER).unwrap_or_default()
+            } else {
+                HWND::default()
+            };
+            is_hit_outside_drag_window(
+                fg_root.0 as isize,
+                hit_root.0 as isize,
+                hit_owner.0 as isize,
+                hit_pid == current_pid,
+            )
+        }
+    }
+
+    pub fn is_control_key_down() -> bool {
+        unsafe { (GetAsyncKeyState(VK_CONTROL.0 as i32) as u16 & 0x8000) != 0 }
+    }
+
+    fn drag_preview_window(pt: POINT) -> Option<HWND> {
+        let target = OLE_TARGET_HWND.load(Ordering::Acquire);
+        if target != 0 {
+            return Some(root_hwnd(HWND(target as *mut _)));
+        }
+        // Some shell wrappers don't forward IDropSourceNotify. Never normalize
+        // against a tooltip or the shell's tiny drag image under the cursor.
+        let hit = root_hwnd(unsafe { WindowFromPoint(pt) });
+        let owner = unsafe { GetWindow(hit, GW_OWNER) }.unwrap_or_default();
+        let windows = subclassed_hwnds().lock().ok()?;
+        [hit, owner]
+            .into_iter()
+            .find(|hwnd| windows.contains_key(&(hwnd.0 as isize)))
+    }
+
+    pub fn external_drag_pointer() -> Option<super::ExternalDragPointer> {
+        if !can_continue_external_drag() {
+            return None;
+        }
+        let mut pt = POINT::default();
+        unsafe { GetCursorPos(&mut pt) }.ok()?;
+        client_drag_pointer(drag_preview_window(pt)?, pt)
+    }
+
+    fn client_drag_pointer(root: HWND, mut pt: POINT) -> Option<super::ExternalDragPointer> {
+        use windows::Win32::Foundation::RECT;
+        use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
+
+        // OLE takes mouse capture. NSH reports target changes but no pointer moves.
+        unsafe {
+            let mut pid = 0;
+            GetWindowThreadProcessId(root, Some(&mut pid));
+            if pid != GetCurrentProcessId() || !ScreenToClient(root, &mut pt).as_bool() {
+                return None;
+            }
+            let mut rect = RECT::default();
+            GetClientRect(root, &mut rect).ok()?;
+            if !(0..rect.right).contains(&pt.x) || !(0..rect.bottom).contains(&pt.y) {
+                return None;
+            }
+            Some(super::ExternalDragPointer {
+                x: pt.x as f64 / rect.right as f64,
+                y: pt.y as f64 / rect.bottom as f64,
+                control: is_control_key_down(),
+            })
+        }
+    }
+
+    fn wake_ole_drag_thread(sta_tid: u32, force_cancel: bool) {
+        unsafe extern "system" fn post_wake(hwnd: HWND, lparam: LPARAM) -> BOOL {
+            let force_cancel = lparam.0 != 0;
+            unsafe {
+                if force_cancel {
+                    let _ = PostMessageW(hwnd, WM_KEYDOWN, WPARAM(VK_ESCAPE.0 as usize), LPARAM(0));
+                    let _ = PostMessageW(hwnd, WM_CANCELMODE, WPARAM(0), LPARAM(0));
+                } else {
+                    let _ = PostMessageW(hwnd, WM_LBUTTONUP, WPARAM(0), LPARAM(0));
+                }
+            }
+            BOOL(1)
+        }
+
+        unsafe {
+            let _ = EnumThreadWindows(
+                sta_tid,
+                Some(post_wake),
+                LPARAM(if force_cancel { 1 } else { 0 }),
+            );
+            let _ = PostThreadMessageW(sta_tid, WM_NULL, WPARAM(0), LPARAM(0));
+        }
+    }
 
     fn to_wide_null(s: &str) -> Vec<u16> {
         OsStr::new(s).encode_wide().chain(Some(0)).collect()
     }
 
-    #[implement(IDropSource)]
+    #[implement(IDropSource, IDropSourceNotify)]
     struct ExplorerDropSource {
         user_dropped: Arc<AtomicBool>,
+    }
+
+    impl IDropSourceNotify_Impl for ExplorerDropSource_Impl {
+        fn DragEnterTarget(&self, hwndtarget: HWND) -> Result<()> {
+            OLE_TARGET_HWND.store(hwndtarget.0 as isize, Ordering::Release);
+            Ok(())
+        }
+
+        fn DragLeaveTarget(&self) -> Result<()> {
+            OLE_TARGET_HWND.store(0, Ordering::Release);
+            Ok(())
+        }
     }
 
     impl IDropSource_Impl for ExplorerDropSource_Impl {
@@ -139,11 +577,15 @@ mod win {
             fescapepressed: BOOL,
             grfkeystate: MODIFIERKEYS_FLAGS,
         ) -> HRESULT {
-            if fescapepressed.as_bool() {
+            let async_escape =
+                unsafe { (GetAsyncKeyState(VK_ESCAPE.0 as i32) as u16 & 0x8000) != 0 };
+            if fescapepressed.as_bool() || async_escape {
                 self.user_dropped.store(false, Ordering::Relaxed);
                 return DRAGDROP_S_CANCEL;
             }
-            if (grfkeystate.0 & MK_LBUTTON.0) == 0 {
+            let async_lbutton =
+                unsafe { (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0 };
+            if (grfkeystate.0 & MK_LBUTTON.0) == 0 || !async_lbutton {
                 self.user_dropped.store(true, Ordering::Relaxed);
                 return DRAGDROP_S_DROP;
             }
@@ -407,27 +849,29 @@ mod win {
                 }
                 .into();
 
-                // Ask our foreground window to cleanly release GPUI's pointer capture before OLE
-                // takes mouse capture, then attach input queues so DoDragDrop sees VK_LBUTTON down.
+                // Resolve either the foreground VeloFiles window OR an inactive VeloFiles window
+                // whose activation was deferred via `MA_NOACTIVATE` (drag-through into a floating
+                // app). In both cases VeloFiles' own UI thread owns the live mouse-down gesture.
                 let sta_tid = GetCurrentThreadId();
-                let fg_hwnd = GetForegroundWindow();
+                let Some((source_hwnd, source_tid)) = resolve_drag_source_hwnd() else {
+                    return ExternalDragResult {
+                        effect: "none".to_owned(),
+                        cancelled: true,
+                    };
+                };
                 let mut attached_tid: u32 = 0;
-                if fg_hwnd != HWND::default() {
-                    let mut fg_pid: u32 = 0;
-                    let fg_tid = GetWindowThreadProcessId(fg_hwnd, Some(&mut fg_pid));
-                    if fg_pid == GetCurrentProcessId() && fg_tid != 0 && fg_tid != sta_tid {
-                        let _ = SendMessageTimeoutW(
-                            fg_hwnd,
-                            WM_CANCELMODE,
-                            WPARAM(0),
-                            LPARAM(0),
-                            SMTO_ABORTIFHUNG | SMTO_NORMAL,
-                            250,
-                            None,
-                        );
-                        if AttachThreadInput(sta_tid, fg_tid, true).as_bool() {
-                            attached_tid = fg_tid;
-                        }
+                if source_tid != 0 && source_tid != sta_tid {
+                    let _ = SendMessageTimeoutW(
+                        source_hwnd,
+                        WM_CANCELMODE,
+                        WPARAM(0),
+                        LPARAM(0),
+                        SMTO_ABORTIFHUNG | SMTO_NORMAL,
+                        250,
+                        None,
+                    );
+                    if AttachThreadInput(sta_tid, source_tid, true).as_bool() {
+                        attached_tid = source_tid;
                     }
                 }
 
@@ -439,9 +883,41 @@ mod win {
                         cancelled: true,
                     }
                 } else {
+                    // Guard against lost mouse capture (e.g. Alt+Tab task switcher or button
+                    // release mid-handoff) so SHDoDragDrop can never stall in GetMessageW.
+                    let drag_done = Arc::new(AtomicBool::new(false));
+                    let watchdog_done = Arc::clone(&drag_done);
+                    let watchdog = std::thread::Builder::new()
+                        .name("velofiles-ole-watchdog".into())
+                        .spawn(move || {
+                            let mut released_ticks = 0u32;
+                            while !watchdog_done.load(Ordering::Acquire) {
+                                std::thread::sleep(std::time::Duration::from_millis(30));
+                                if watchdog_done.load(Ordering::Acquire) {
+                                    break;
+                                }
+                                let lbutton_down =
+                                    (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0;
+                                let escape_down =
+                                    (GetAsyncKeyState(VK_ESCAPE.0 as i32) as u16 & 0x8000) != 0;
+                                if !lbutton_down || escape_down {
+                                    released_ticks = released_ticks.saturating_add(1);
+                                    if released_ticks == 3 {
+                                        wake_ole_drag_thread(sta_tid, escape_down);
+                                    } else if released_ticks >= 8 && released_ticks % 4 == 0 {
+                                        wake_ole_drag_thread(sta_tid, true);
+                                    }
+                                } else {
+                                    released_ticks = 0;
+                                }
+                            }
+                        })
+                        .ok();
+
                     let allowed = DROPEFFECT(
                         DROPEFFECT_COPY.0 | DROPEFFECT_MOVE.0 | DROPEFFECT_LINK.0,
                     );
+                    OLE_TARGET_HWND.store(0, Ordering::Release);
                     let (dropped, performed) = match SHDoDragDrop(
                         None,
                         &data_obj,
@@ -454,6 +930,7 @@ mod win {
                             (did_drop, effect)
                         }
                         Err(_) => {
+                            OLE_TARGET_HWND.store(0, Ordering::Release);
                             let mut fallback_effect = DROPEFFECT_NONE;
                             let hr2 = DoDragDrop(
                                 &data_obj,
@@ -464,6 +941,12 @@ mod win {
                             (hr2 == DRAGDROP_S_DROP, fallback_effect)
                         }
                     };
+
+                    OLE_TARGET_HWND.store(0, Ordering::Release);
+                    drag_done.store(true, Ordering::Release);
+                    if let Some(handle) = watchdog {
+                        let _ = handle.join();
+                    }
 
                     ExternalDragResult {
                         effect: if dropped {
@@ -478,6 +961,8 @@ mod win {
                 if attached_tid != 0 {
                     let _ = AttachThreadInput(sta_tid, attached_tid, false);
                 }
+                DEFERRED_ACTIVATE_HWND.store(0, Ordering::Release);
+                EXTERNAL_DRAG_SUPPRESS_ACTIVATE.store(false, Ordering::Release);
                 outcome
             })();
 
@@ -491,6 +976,106 @@ mod win {
         use super::*;
         use windows::Win32::System::Ole::ReleaseStgMedium;
         use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
+
+        #[test]
+        fn drag_preview_uses_ole_target_client_even_when_hit_testing_misses() {
+            use windows::Win32::Graphics::Gdi::ClientToScreen;
+            use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, WS_POPUP};
+            use windows_core::{Interface, w};
+
+            let source: IDropSource = ExplorerDropSource {
+                user_dropped: Arc::new(AtomicBool::new(false)),
+            }
+            .into();
+            let notify: IDropSourceNotify = source.cast().unwrap();
+            unsafe {
+                // Hidden window, outside the origin, with a point near the tab strip.
+                let window = CreateWindowExW(
+                    Default::default(),
+                    w!("STATIC"),
+                    w!(""),
+                    WS_POPUP,
+                    -200,
+                    100,
+                    800,
+                    500,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+                .unwrap();
+                let mut pt = POINT { x: 400, y: 15 };
+                assert!(ClientToScreen(window, &mut pt).as_bool());
+                notify.DragEnterTarget(window).unwrap();
+                let root = drag_preview_window(pt).unwrap();
+                let pointer = client_drag_pointer(root, pt).unwrap();
+                assert_eq!((pointer.x, pointer.y), (0.5, 0.03));
+                pt.y -= 16;
+                assert!(client_drag_pointer(root, pt).is_none());
+                notify.DragLeaveTarget().unwrap();
+                assert_eq!(OLE_TARGET_HWND.load(Ordering::Acquire), 0);
+                DestroyWindow(window).unwrap();
+            }
+        }
+
+        #[test]
+        fn deferred_click_raises_window_but_drag_release_preserves_z_order() {
+            use windows::Win32::UI::WindowsAndMessaging::{
+                CreateWindowExW, DestroyWindow, GetTopWindow, SendMessageW, WA_ACTIVE,
+                WM_ACTIVATE, WS_CHILD, WS_POPUP,
+            };
+            use windows_core::w;
+
+            // Two siblings under a hidden parent keep this test off the user's desktop.
+            unsafe {
+                let create = |parent: HWND| {
+                    CreateWindowExW(
+                        Default::default(),
+                        w!("STATIC"),
+                        w!(""),
+                        if parent.is_invalid() { WS_POPUP } else { WS_CHILD },
+                        0,
+                        0,
+                        100,
+                        100,
+                        parent,
+                        None,
+                        None,
+                        None,
+                    )
+                    .unwrap()
+                };
+                let parent = create(HWND::default());
+                let overlay = create(parent);
+                let source = create(parent);
+                let key = source.0 as isize;
+                assert!(hook_hwnd(source, key));
+                assert_eq!(GetTopWindow(parent).unwrap(), overlay);
+
+                DEFERRED_ACTIVATE_HWND.store(key, Ordering::Release);
+                EXTERNAL_DRAG_SUPPRESS_ACTIVATE.store(true, Ordering::Release);
+                SendMessageW(source, WM_CANCELMODE, WPARAM(0), LPARAM(0));
+                assert_eq!(DEFERRED_ACTIVATE_HWND.load(Ordering::Acquire), key);
+                SendMessageW(source, WM_LBUTTONUP, WPARAM(0), LPARAM(0));
+                assert_eq!(GetTopWindow(parent).unwrap(), overlay);
+
+                // Lost capture without an OLE drag must not raise the window later.
+                DEFERRED_ACTIVATE_HWND.store(key, Ordering::Release);
+                SendMessageW(source, WM_CAPTURECHANGED, WPARAM(0), LPARAM(0));
+                SendMessageW(source, WM_LBUTTONUP, WPARAM(0), LPARAM(0));
+                assert_eq!(GetTopWindow(parent).unwrap(), overlay);
+
+                // NSH sets focus on press. Activation can arrive before the queued button-up.
+                DEFERRED_ACTIVATE_HWND.store(key, Ordering::Release);
+                EXTERNAL_DRAG_SUPPRESS_ACTIVATE.store(false, Ordering::Release);
+                SendMessageW(source, WM_ACTIVATE, WPARAM(WA_ACTIVE as usize), LPARAM(0));
+                SendMessageW(source, WM_LBUTTONUP, WPARAM(0), LPARAM(0));
+                let top = GetTopWindow(parent).unwrap();
+                DestroyWindow(parent).unwrap();
+                assert_eq!(top, source);
+            }
+        }
 
         fn extract_hdrop_paths(data_obj: &IDataObject) -> Vec<String> {
             let fmt = FORMATETC {
@@ -574,9 +1159,68 @@ pub fn start_external_file_drag(_paths: Vec<String>) -> ExternalDragResult {
     }
 }
 
+#[cfg(windows)]
+pub fn is_cursor_over_other_window() -> bool {
+    win::is_cursor_over_other_window()
+}
+
+#[cfg(not(windows))]
+pub fn is_cursor_over_other_window() -> bool {
+    false
+}
+
+#[cfg(windows)]
+pub fn can_continue_external_drag() -> bool {
+    win::can_continue_external_drag()
+}
+
+#[cfg(not(windows))]
+pub fn can_continue_external_drag() -> bool {
+    false
+}
+
+#[cfg(windows)]
+pub fn is_control_key_down() -> bool {
+    win::is_control_key_down()
+}
+
+#[cfg(windows)]
+pub use win::external_drag_pointer;
+
+#[cfg(not(windows))]
+pub fn is_control_key_down() -> bool {
+    false
+}
+
+#[cfg(windows)]
+pub fn enable_inactive_drag_through() {
+    win::enable_inactive_drag_through();
+}
+
+#[cfg(not(windows))]
+pub fn enable_inactive_drag_through() {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn detects_cursor_outside_active_drag_window() {
+        // Same top-level window: keep internal drag.
+        assert!(!is_hit_outside_drag_window(100, 100, 0, true));
+        // Owned popup/tooltip of the active window: keep internal drag.
+        assert!(!is_hit_outside_drag_window(100, 200, 100, true));
+        // Another independent window of our own process (e.g. second VeloFiles window): hand off.
+        assert!(is_hit_outside_drag_window(100, 200, 0, true));
+        // Overlapping external app window inside our bounds: hand off.
+        assert!(is_hit_outside_drag_window(100, 300, 0, false));
+        // Even if an external window somehow shares an owner handle value, different process hands off.
+        assert!(is_hit_outside_drag_window(100, 300, 100, false));
+        // No window under pointer (empty space): hand off.
+        assert!(is_hit_outside_drag_window(100, 0, 0, false));
+        // No foreground window: never hand off.
+        assert!(!is_hit_outside_drag_window(0, 300, 0, false));
+    }
 
     #[test]
     fn common_parent_detects_single_vs_multiple_folders() {

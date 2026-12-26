@@ -10,7 +10,6 @@ import {
   shortcutDropSlot,
   customFavorites,
   fileTagsEnabled,
-  importDroppedFiles,
   isDraggingFolders,
   isSmartView,
   moveSidebarShortcut,
@@ -50,6 +49,7 @@ import {
 } from "./sidebarShared";
 import { createShortcutDrag } from "./sidebarShortcutDrag";
 import { createFileDropTarget } from "../fileDrag";
+import { createExternalFolderTarget, createFolderOnlyHover } from "../externalDrop";
 
 const FAVORITES_DROP_ID = "sidebar:favorites";
 const FAV_TAB_DROP_ID = "sidebar:fav-tab";
@@ -64,8 +64,7 @@ export function SidebarFavoritesSection(props: {
   onFocusShortcut: (path: string) => void;
 }) {
   const favTab = signal<"favorites" | "tags" | "smart">("favorites");
-  const extDropFolder = signal<string | null>(null);
-  const extDropFavorites = signal(false);
+  const { enter: enterFavorites, leave: leaveFavorites, hovered: extDropFavorites } = createFolderOnlyHover();
   const extDropTag = signal<TagColor | null>(null);
 
   const draggingFolders = () => !draggingShortcut() && isDraggingFolders();
@@ -156,12 +155,12 @@ export function SidebarFavoritesSection(props: {
         onDragEnter={favoritesDrop.enter}
         onDragLeave={favoritesDrop.leave}
         onDrop={favoritesDrop.drop}
-        onFileDragEnter={() => {
-          if (activeFavTab() === "favorites") extDropFavorites.set(true);
+        onFileDragEnter={(e) => {
+          if (activeFavTab() === "favorites") enterFavorites(e);
         }}
-        onFileDragLeave={() => extDropFavorites.set(false)}
+        onFileDragLeave={leaveFavorites}
         onFileDrop={(e) => {
-          extDropFavorites.set(false);
+          leaveFavorites();
           if (activeFavTab() === "favorites") {
             void pinDroppedFolders(e.uris);
           }
@@ -206,11 +205,12 @@ export function SidebarFavoritesSection(props: {
                 onDragEnter={favTabDrop.enter}
                 onDragLeave={favTabDrop.leave}
                 onDrop={favTabDrop.drop}
-                onFileDragEnter={() => {
+                onFileDragEnter={(e) => {
                   favTab.set("favorites");
                   props.setFavoritesOpen(true);
-                  extDropFavorites.set(true);
+                  enterFavorites(e);
                 }}
+                onFileDragLeave={leaveFavorites}
                 class={smartCollectionsEnabled() && fileTagsEnabled() ? "flex-1 min-w-14" : "flex-1"}
               >
                 <BaseButton
@@ -374,7 +374,8 @@ export function SidebarFavoritesSection(props: {
                       const { drop, dragging, value } = createShortcutDrag(
                         "favorites", () => entry().item, () => entry().index,
                       );
-                      const targeted = () => drop.hovered() || extDropFolder() === entry().item.path;
+                      const external = createExternalFolderTarget(() => entry().item.path);
+                      const targeted = () => drop.hovered() || external.hovered();
                       return (
                         <View
                           style={keepFavoriteSource() ? { height: 0 } : containerShape()}
@@ -383,14 +384,9 @@ export function SidebarFavoritesSection(props: {
                           onDragEnter={drop.enter}
                           onDragLeave={drop.leave}
                           onDrop={drop.drop}
-                          onFileDragEnter={() => extDropFolder.set(entry().item.path)}
-                          onFileDragLeave={() => {
-                            if (extDropFolder() === entry().item.path) extDropFolder.set(null);
-                          }}
-                          onFileDrop={(e) => {
-                            extDropFolder.set(null);
-                            importDroppedFiles(e.uris, entry().item.path);
-                          }}
+                          onFileDragEnter={external.enter}
+                          onFileDragLeave={external.leave}
+                          onFileDrop={external.drop}
                           onAuxClick={(e) => {
                             if (isMiddleAuxClick(e)) {
                               openNewTab(resolveShortcutNavigationPath(entry().item));

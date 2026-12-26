@@ -32,7 +32,7 @@ use nsh_core::prelude::*;
 pub use cloud_wsl::{CloudDriveItem, WslDistroItem};
 pub use context_menu::ShellMenuResult;
 pub use default_handler::ShellIntegrationStatus;
-pub use drag_out::ExternalDragResult;
+pub use drag_out::{ExternalDragPointer, ExternalDragResult};
 pub use drives::DriveInfo;
 pub use icons::{SystemIconRequest, SystemIconResult};
 pub use quick_access::PinnedFolder;
@@ -302,6 +302,39 @@ impl OsShell {
         {
             drag_out::start_external_file_drag(paths)
         }
+    }
+
+    /// Returns `true` during a physical drag when the OS cursor is over a top-level window other
+    /// than the active foreground VeloFiles window (e.g. an overlapping always-on-top app).
+    pub fn is_cursor_over_other_window() -> bool {
+        drag_out::is_cursor_over_other_window()
+    }
+
+    /// Returns `true` while the physical primary mouse button is held and Escape is not pressed,
+    /// allowing an active file drag to hand off to Windows OLE on Alt+Tab / window focus loss.
+    pub fn can_continue_external_drag() -> bool {
+        drag_out::can_continue_external_drag()
+    }
+
+    /// Returns `true` while the physical Ctrl key is held (used to choose Copy vs Move when an
+    /// outbound VeloFiles OLE drag is dropped back onto a VeloFiles folder target).
+    pub fn is_control_key_down() -> bool {
+        drag_out::is_control_key_down()
+    }
+
+    /// Current OLE pointer in client-area fractions while hovering a window of this process.
+    pub fn external_drag_pointer() -> Option<ExternalDragPointer> {
+        #[cfg(windows)]
+        return drag_out::external_drag_pointer();
+        #[cfg(not(windows))]
+        None
+    }
+
+    /// Enables Explorer-style deferred activation (`WM_MOUSEACTIVATE` -> `MA_NOACTIVATE`) on
+    /// VeloFiles windows so dragging a file from an inactive maximized VeloFiles window into a
+    /// floating window above it does not raise VeloFiles over the target window.
+    pub fn enable_inactive_drag_through() {
+        drag_out::enable_inactive_drag_through();
     }
 
     /// Launches the system terminal rooted at `path` (or its parent folder if `path` is a file).

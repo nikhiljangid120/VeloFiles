@@ -48,6 +48,7 @@ import {
   goUp,
   gridColumnCount,
   groupBy,
+  handoffActiveFileDrag,
   inlineRename,
   isBrowsableArchivePath,
   isKeystrokeBound,
@@ -402,7 +403,20 @@ export function bindExplorerWindowKeymaps(options: {
   // Windows dispatches Escape with the copy/split modifier as a separate
   // shortcut. NSH already cancels the unmodified gesture.
   effect(() => {
-    if (activeFileDrag()) return keymap.bind("ctrl+escape", fileDragWindow.cancel, { when: "always" });
+    if (activeFileDrag()) {
+      const unbindCtrlEsc = keymap.bind("ctrl+escape", fileDragWindow.cancel, { when: "always" });
+      const unbindAltTab = keymap.bind(
+        "alt+tab",
+        () => {
+          handoffActiveFileDrag();
+        },
+        { when: "always" },
+      );
+      return () => {
+        unbindCtrlEsc();
+        unbindAltTab();
+      };
+    }
     if (activeTabDrag()) return keymap.bind("shift+escape", abortTabGesture, { when: "always" });
   });
 

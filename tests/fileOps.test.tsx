@@ -5,6 +5,7 @@ import { OsShell, type SystemIconRequest, type TrashItem } from "os-shell";
 import { renameSelectionEnd } from "../src/components/InlineRenameInput";
 import { formatBytes, pathToFileUrl } from "../src/format";
 import { createExternalDrop } from "../src/components/file-list/fileListInteractions";
+import { createFolderOnlyHover } from "../src/components/externalDrop";
 import { findMatchingTrashItem } from "../src/store/actionsHistory";
 import { APP_ENTRY, DESKTOP, enterFolder } from "./testHelpers";
 
@@ -1510,6 +1511,264 @@ test("hands off to native OLE external drag when dragging a file outside the win
     expect(app.shows("id:file-drag-ghost")).toBe(false);
     await app.drop();
     expect(app.shows("label:share-me.png")).toBe(true);
+  } finally {
+    FileSystem.deleteEntries([root]);
+  }
+});
+
+test("hands off to native OLE external drag on Alt+Tab while dragging inside the window", async () => {
+  const curDir = FileSystem.currentDir();
+  const root = FileSystem.createDir(curDir + "\\.nsh", "drag-out-alttab-e2e-" + Date.now());
+  try {
+    FileSystem.createFile(root, "share-me.png");
+    let handedOffPaths: string[] = [];
+
+    const app = await open(APP_ENTRY, {
+      ...DESKTOP,
+      modules: {
+        "os-shell": {
+          "OsShell.startExternalFileDrag": async (paths: string[]) => {
+            handedOffPaths = paths;
+            return { effect: "copy", cancelled: false };
+          },
+          "OsShell.isCursorOverOtherWindow": false,
+          "OsShell.canContinueExternalDrag": false,
+        },
+      },
+    });
+    await app.waitFor("App.tsx");
+    await enterFolder(app, root);
+    await app.waitFor("label:share-me.png");
+
+    // Drag inside the window bounds so internal drag starts without leaving the window.
+    await app.dragAndHold("label:share-me.png", { x: 0, y: 120 });
+    expect(handedOffPaths).toEqual([]);
+    await app.waitFor("id:file-drag-ghost");
+
+    // Pressing Alt+Tab while dragging hands off to Windows OLE even while pointer is inside the window.
+    await app.keyboard.press("alt+tab");
+    await app.waitUntil(() => handedOffPaths.length === 1);
+    expect(handedOffPaths[0].toLowerCase().endsWith("share-me.png")).toBe(true);
+    expect(app.shows("id:file-drag-ghost")).toBe(false);
+    await app.drop();
+
+    // Dragging must remain usable after an external handoff finishes.
+    await app.dragAndHold("label:share-me.png", { x: 0, y: 120 });
+    await app.waitFor("id:file-drag-ghost");
+    await app.drop();
+  } finally {
+    FileSystem.deleteEntries([root]);
+  }
+});
+
+test("hands off to native OLE external drag when dragging over an overlapping window inside bounds", async () => {
+  const curDir = FileSystem.currentDir();
+  const root = FileSystem.createDir(curDir + "\\.nsh", "drag-out-overlap-e2e-" + Date.now());
+  try {
+    FileSystem.createFile(root, "overlap-share.png");
+    let handedOffPaths: string[] = [];
+
+    const app = await open(APP_ENTRY, {
+      ...DESKTOP,
+      modules: {
+        "os-shell": {
+          "OsShell.startExternalFileDrag": async (paths: string[]) => {
+            handedOffPaths = paths;
+            return { effect: "copy", cancelled: false };
+          },
+          "OsShell.isCursorOverOtherWindow": true,
+          "OsShell.canContinueExternalDrag": false,
+        },
+      },
+    });
+    await app.waitFor("App.tsx");
+    await enterFolder(app, root);
+    await app.waitFor("label:overlap-share.png");
+
+    // Simulate hovering an always-on-top / overlapping window located within VeloFiles' rectangle.
+    await app.dragAndHold("label:overlap-share.png", { x: 0, y: 120 });
+    await app.waitUntil(() => handedOffPaths.length === 1);
+    expect(handedOffPaths[0].toLowerCase().endsWith("overlap-share.png")).toBe(true);
+    expect(app.shows("id:file-drag-ghost")).toBe(false);
+    await app.drop();
+  } finally {
+    FileSystem.deleteEntries([root]);
+  }
+});
+
+test("external tab and Favorites drop hints require a folder and ignore a late lookup", async () => {
+  const root = FileSystem.createDir(FileSystem.currentDir() + "\\.nsh", "folder-hints-" + Date.now());
+  try {
+    const file = pathToFileUrl(FileSystem.createFile(root, "no-extension"));
+    const folder = pathToFileUrl(FileSystem.createDir(root, "samples.3mf"));
+    const hover = createFolderOnlyHover();
+    await hover.enter({ uris: [file] });
+    expect(hover.hovered()).toBe(false);
+    await hover.enter({ uris: [file, folder] });
+    expect(hover.hovered()).toBe(true);
+    const pending = hover.enter({ uris: [folder] });
+    hover.leave();
+    await pending;
+    expect(hover.hovered()).toBe(false);
+  } finally {
+    FileSystem.deleteEntries([root]);
+  }
+});
+
+for (const control of [false, true]) {
+  test(`native drag preview follows folder targets with Ctrl=${control}`, async () => {
+    let finish = () => {};
+    const app = await open("./fixtures/nativeFileDrag.tsx", {
+      ...DESKTOP,
+      modules: {
+        "os-shell": {
+          "OsShell.canContinueExternalDrag": true,
+          "OsShell.externalDragPointer": { x: 0.5, y: 0.5, control },
+          "OsShell.startExternalFileDrag": () => new Promise((resolve) => {
+            finish = () => resolve({ effect: "none", cancelled: true });
+          }),
+        },
+      },
+    });
+    const name = control ? "models" : "model.3mf";
+    const ghost = "id:file-drag-ghost";
+    try {
+      await app.press(control ? "Folder" : "File");
+      await app.waitFor(ghost);
+      expect(app.texts(ghost)).toEqual([name + (control ? "Copy to samples" : "Move to samples")]);
+      await app.press("Blank");
+      expect(app.texts(ghost)).toEqual([name]);
+      await app.press("Tab bar");
+      await app.waitFor(ghost, { state: "gone" });
+      expect(app.shows("id:folder-only-hint")).toBe(name === "models");
+      await app.press("Drive");
+      expect(app.shows("id:folder-only-hint")).toBe(false);
+      expect(app.texts(ghost)).toEqual([name + "Copy to Backup"]);
+      expect(app.shows("id:drive-highlight")).toBe(true);
+    } finally {
+      finish();
+    }
+    await app.waitFor(ghost, { state: "gone" });
+    // The OS may finish without another leave callback on this target.
+    expect(app.shows("id:drive-highlight")).toBe(false);
+  });
+}
+
+test("tab path tooltips stay hidden during native file drag and return after release", async () => {
+  let finish = () => {};
+  let started = false;
+  const app = await open(APP_ENTRY, {
+    ...DESKTOP,
+    modules: {
+      "os-shell": {
+        "OsShell.canContinueExternalDrag": true,
+        "OsShell.startExternalFileDrag": () => new Promise((resolve) => {
+          started = true;
+          finish = () => resolve({ effect: "none", cancelled: true });
+        }),
+      },
+    },
+  });
+  const path = FileSystem.currentDir();
+  const tab = "role:tab[" + path.split(/[\\/]/).pop() + "]";
+  await app.waitFor("label:App.tsx");
+  await app.hover(tab);
+  await app.wait(700);
+  expect(app.texts()).toContain(path);
+  try {
+    await app.dragAndHold("label:App.tsx", { x: 0, y: 120 });
+    await app.waitUntil(() => started);
+    await app.drop();
+    await app.hover(tab);
+    await app.wait(700);
+    expect(app.texts().includes(path)).toBe(false);
+  } finally {
+    finish();
+  }
+  await app.hover("label:App.tsx");
+  await app.hover(tab);
+  await app.wait(700);
+  expect(app.texts()).toContain(path);
+});
+
+test("native folder drag shows both folder hints before leaving the file pane", async () => {
+  const root = FileSystem.createDir(FileSystem.currentDir() + "\\.nsh", "drag-folder-hints-" + Date.now());
+  let finish = () => {};
+  try {
+    const folder = FileSystem.createDir(root, "samples");
+    let started = false;
+    const app = await open(APP_ENTRY, {
+      ...DESKTOP,
+      modules: {
+        "os-shell": {
+          "OsShell.canContinueExternalDrag": true,
+          "OsShell.startExternalFileDrag": (paths: string[]) => new Promise((resolve) => {
+            started = paths[0] === folder;
+            finish = () => resolve({ effect: "none", cancelled: true });
+          }),
+        },
+      },
+    });
+    await app.waitFor("App.tsx");
+    await enterFolder(app, root);
+    await app.waitFor("label:samples");
+    await app.dragAndHold("label:samples", { x: 0, y: 120 });
+    await app.waitUntil(() => started);
+    const tabHint = "id:tabbar-drop-folder-indicator";
+    const favoriteHint = "id:sidebar-favorites-drop-hint";
+    expect([app.shows(tabHint), app.shows(favoriteHint)]).toEqual([true, true]);
+    finish();
+    await app.drop();
+    await app.waitFor(tabHint, { state: "gone" });
+    await app.waitFor(favoriteHint, { state: "gone" });
+  } finally {
+    finish();
+    FileSystem.deleteEntries([root]);
+  }
+});
+
+test("starts native OLE drag immediately on real Windows desktop local file drags", async () => {
+  const curDir = FileSystem.currentDir();
+  const root = FileSystem.createDir(curDir + "\\.nsh", "drag-out-immediate-e2e-" + Date.now());
+  try {
+    const dest = FileSystem.createDir(root, "target");
+    const file = FileSystem.createFile(root, "instant-drag.txt");
+    let handedOffPaths: string[] = [];
+    let finishExternalDrag = () => {};
+
+    const app = await open(APP_ENTRY, {
+      ...DESKTOP,
+      modules: {
+        "os-shell": {
+          "OsShell.startExternalFileDrag": (paths: string[]) => {
+            handedOffPaths = paths;
+            return new Promise((resolve) => {
+              finishExternalDrag = () => resolve({ effect: "copy", cancelled: false });
+            });
+          },
+          "OsShell.canContinueExternalDrag": true,
+          "OsShell.isControlKeyDown": false,
+        },
+      },
+    });
+    await app.waitFor("App.tsx");
+    await enterFolder(app, root);
+    await app.waitFor("label:instant-drag.txt");
+
+    // Starting a drag inside the window immediately hands off to Windows OLE (just like Explorer).
+    await app.dragAndHold("label:instant-drag.txt", { x: 0, y: 120 });
+    await app.waitUntil(() => handedOffPaths.length === 1);
+    expect(handedOffPaths[0].toLowerCase().endsWith("instant-drag.txt")).toBe(true);
+    expect(app.shows("id:tabbar-drop-folder-indicator")).toBe(false);
+    expect(app.shows("id:sidebar-favorites-drop-hint")).toBe(false);
+    await app.drop();
+
+    // Dropping the same self-dragged file onto a subfolder on the same drive moves it once OLE settles.
+    await app.dropFiles("label:target", [pathToFileUrl(file)]);
+    finishExternalDrag();
+    await app.waitUntil(() => app.texts().some((t) => t.includes("Moved 1 item to")));
+    expect(await directoryNames(dest)).toEqual(["instant-drag.txt"]);
+    expect(await directoryNames(root)).toEqual(["target"]);
   } finally {
     FileSystem.deleteEntries([root]);
   }

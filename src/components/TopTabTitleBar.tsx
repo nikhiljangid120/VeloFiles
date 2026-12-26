@@ -4,6 +4,7 @@ import { cleanup, computed, effect, reduceMotion, Scroll, signal, View } from "n
 import { TitleBar } from "nsh/base";
 import { t } from "../i18n";
 import {
+  activeFileDrag,
   activePaneDrag,
   activeTab,
   activeTabId,
@@ -21,6 +22,7 @@ import {
   isCrossWindowTabDropHovered,
   isDiskTreeView,
   isDraggingFolders,
+  isExternalDragInFlight,
   isHomeView,
   isLinuxView,
   isNonDirectoryPath,
@@ -60,6 +62,7 @@ import {
 import { TabDragPreview } from "./FileDragGhost";
 import { createTabSlot, tabDragValue } from "./tabDrag";
 import { createFileDropTarget, createFolderDropTarget } from "./fileDrag";
+import { createExternalFolderTarget, createFolderOnlyHover } from "./externalDrop";
 import {
   adjacentTabId,
   createTabDoubleClickDetector,
@@ -78,7 +81,7 @@ const SCROLL_BTNS_RESERVE = 56;
 
 /** Row 1: Custom TitleBar with Sidebar toggle + Responsive/Scrollable Tabs + pinned New Tab button. */
 export function TopTabTitleBar(props: { onCloseLastTab?: () => void }) {
-  const extDropTabBar = signal(false);
+  const extDropTabBar = createFolderOnlyHover();
   const tabBarWidth = signal(0);
   const scrollX = signal(0);
   let currentScrollX = 0;
@@ -130,12 +133,12 @@ export function TopTabTitleBar(props: { onCloseLastTab?: () => void }) {
   const barDrop = createFileDropTarget(TAB_BAR_DROP_ID, () => ({ kind: "tab-bar" }));
   const draggingFolders = () => isDraggingFolders();
   const tabBarFolderDropHovered = () =>
-    barDrop.hovered() || extDropTabBar();
+    barDrop.hovered() || extDropTabBar.hovered();
   const hasDropIndicator = () =>
     Boolean(
       activePaneDrag() ||
         draggingFolders() ||
-        extDropTabBar() ||
+        extDropTabBar.hovered() ||
         isCrossWindowTabDropHovered(),
     );
 
@@ -260,10 +263,10 @@ export function TopTabTitleBar(props: { onCloseLastTab?: () => void }) {
           onDragEnter={barDrop.enter}
           onDragLeave={barDrop.leave}
           onDrop={barDrop.drop}
-          onFileDragEnter={() => extDropTabBar.set(true)}
-          onFileDragLeave={() => extDropTabBar.set(false)}
+          onFileDragEnter={extDropTabBar.enter}
+          onFileDragLeave={extDropTabBar.leave}
           onFileDrop={(e) => {
-            extDropTabBar.set(false);
+            extDropTabBar.leave();
             void openDroppedFoldersInTabs(e.uris);
           }}
           onWheel={handleTabBarWheel}
@@ -346,8 +349,9 @@ export function TopTabTitleBar(props: { onCloseLastTab?: () => void }) {
                   const left = index() * (layout.tabWidth + TAB_GAP) - scrollX();
                   return left < layout.stripWidth && left + layout.tabWidth > 0;
                 });
+                const external = createExternalFolderTarget(activePath, title);
                 const dropHovered = () =>
-                  drop.hovered() || isTabSplitDropHovered(tab().id);
+                  drop.hovered() || external.hovered() || isTabSplitDropHovered(tab().id);
                 const reorderSide = () => tabReorderIndicator(tab().id);
                 const draggingTab = () => isTabBeingDragged(tab().id);
                 const canDragTab = () => tabs().length > 1 || openWindowCount() > 1;
@@ -403,6 +407,9 @@ export function TopTabTitleBar(props: { onCloseLastTab?: () => void }) {
                           onDragEnter={drop.enter}
                           onDragLeave={drop.leave}
                           onDrop={drop.drop}
+                          onFileDragEnter={external.enter}
+                          onFileDragLeave={external.leave}
+                          onFileDrop={external.drop}
                           onAuxClick={(e) => {
                             if (shouldMiddleClickCloseTab(e.button, Boolean(tab().pinned))) {
                               handleCloseTab(tab().id);
@@ -426,7 +433,9 @@ export function TopTabTitleBar(props: { onCloseLastTab?: () => void }) {
                             role="tab"
                             accessibilityLabel={title()}
                             accessibilityState={{ selected: isActive() }}
-                            tooltip={activeTabDrag() ? undefined : <TooltipBubble label={tabTooltip()} />}
+                            tooltip={activeTabDrag() || activeFileDrag() || isExternalDragInFlight() || external.hovered()
+                              ? undefined
+                              : <TooltipBubble label={tabTooltip()} />}
                             onPress={(e) => handleTabPress(tab().id, Boolean(tab().pinned), e)}
                             focusVisibleStyle={focusRing()}
                             class="flex-1 min-w-0 flex-row items-center gap-1.5 py-1"

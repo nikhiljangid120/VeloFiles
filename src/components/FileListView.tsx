@@ -38,6 +38,7 @@ import {
   HOME_VIEW_PATH,
   inlineRename,
   isArchiveView,
+  isExternalDragInFlight,
   isFavorite,
   isHomeView,
   isLinuxView,
@@ -1359,7 +1360,12 @@ export function FileListView(props: {
       </If>
 
       {/* External OS file drop target highlight */}
-      <If when={Boolean(externalDrop.target())}>
+      <If
+        when={
+          Boolean(externalDrop.target()) &&
+          (!isExternalDragInFlight() || externalDrop.target() === state().path)
+        }
+      >
         <View
           style={{ ...containerShape(), pointerEvents: "none" }}
           class={`absolute inset-2 z-20 items-center justify-center ${
@@ -1368,12 +1374,14 @@ export function FileListView(props: {
               : ""
           }`}
         >
-          <View style={panelStyle("popover", true)} class="flex-row items-center gap-2 border border-primary/40 bg-popover px-4 py-2.5">
-            <Icon name="folder-plus" size={16} tone="primary" />
-            <Text class="font-semibold text-foreground">
-              {t("fileList.dropToCopyInto", { folder: folderTitleFromPath(externalDrop.target()) })}
-            </Text>
-          </View>
+          <If when={!isExternalDragInFlight()}>
+            <View style={panelStyle("popover", true)} class="flex-row items-center gap-2 border border-primary/40 bg-popover px-4 py-2.5">
+              <Icon name="folder-plus" size={16} tone="primary" />
+              <Text class="font-semibold text-foreground">
+                {t("fileList.dropToCopyInto", { folder: folderTitleFromPath(externalDrop.target()) })}
+              </Text>
+            </View>
+          </If>
         </View>
       </If>
         </View>

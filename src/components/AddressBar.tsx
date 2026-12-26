@@ -7,6 +7,7 @@ import { FileSystem, type FileEntry, type PathSegment } from "explorer-fs";
 import { localizedTagLabel, t } from "../i18n";
 import { isMiddleAuxClick } from "./explorerMouseInteractions";
 import { createFolderDropTarget } from "./fileDrag";
+import { createExternalFolderTarget } from "./externalDrop";
 import {
   archiveViewPath,
   canGoBack,
@@ -172,12 +173,16 @@ function AddressBreadcrumb(props: { item: VisibleBreadcrumbSegment }) {
     () => props.item.segment.path,
     () => props.item.segment.label,
   );
+  const external = createExternalFolderTarget(() => props.item.segment.path, () => props.item.segment.label);
   return (
     <View
       canDrop={drop.canDrop}
       onDragEnter={drop.enter}
       onDragLeave={drop.leave}
       onDrop={drop.drop}
+      onFileDragEnter={external.enter}
+      onFileDragLeave={external.leave}
+      onFileDrop={external.drop}
       onAuxClick={(e) => {
         if (isMiddleAuxClick(e)) openNewTab(props.item.segment.path);
       }}
@@ -188,7 +193,7 @@ function AddressBreadcrumb(props: { item: VisibleBreadcrumbSegment }) {
         accessibilityLabel={t("addressBar.navigateTo", { label: props.item.segment.label })}
         onPress={() => navigate(props.item.segment.path)}
         maxTextWidth={props.item.maxTextWidth}
-        dropHovered={drop.hovered()}
+        dropHovered={drop.hovered() || external.hovered()}
       />
     </View>
   );

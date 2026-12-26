@@ -1,10 +1,11 @@
 import { dropFeedback, panelStyle, rowFeedback, rowShape } from "../ui/chrome";
 // Collapsible bottom File Shelf dock for collecting files across folders before moving or copying.
-import { Scroll, View } from "nsh";
+import { Scroll, signal, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { folderTitleFromPath, formatBytes } from "../format";
 import { t } from "../i18n";
 import {
+  addDroppedUrisToShelf,
   clearShelf,
   closeShelf,
   currentPath,
@@ -80,6 +81,8 @@ function ShelfCollapsedDropHint(props: { dropHovered: () => boolean }) {
 
 export function ShelfPanel() {
   const drop = createShelfDropTarget("shelf:panel");
+  const extHovered = signal(false);
+  const dropHovered = () => drop.hovered() || extHovered();
   const draggingForShelf = () => isDraggingForShelf();
   const canDropToCurrentDir = () => {
     const dest = currentPath();
@@ -94,23 +97,29 @@ export function ShelfPanel() {
       onDragEnter={drop.enter}
       onDragLeave={drop.leave}
       onDrop={drop.drop}
+      onFileDragEnter={() => extHovered.set(true)}
+      onFileDragLeave={() => extHovered.set(false)}
+      onFileDrop={(e) => {
+        extHovered.set(false);
+        addDroppedUrisToShelf(e.uris);
+      }}
       class="w-full shrink-0"
     >
       <If
         when={shelfOpen()}
         else={
           <If when={draggingForShelf()}>
-            <ShelfCollapsedDropHint dropHovered={drop.hovered} />
+            <ShelfCollapsedDropHint dropHovered={dropHovered} />
           </If>
         }
       >
-        <ShelfDropSurface dropHovered={drop.hovered} draggingForShelf={draggingForShelf}>
+        <ShelfDropSurface dropHovered={dropHovered} draggingForShelf={draggingForShelf}>
           <View class="flex-row items-center justify-between gap-2">
             <View class="flex-row items-center gap-1.5 min-w-0">
               <Icon
                 name="inbox"
                 size={14}
-                tone={drop.hovered() || draggingForShelf() || hasItems() ? "primary" : "muted"}
+                tone={dropHovered() || draggingForShelf() || hasItems() ? "primary" : "muted"}
               />
               <Text class="font-semibold text-foreground">{t("shelf.title")}</Text>
               <If when={hasItems()}>

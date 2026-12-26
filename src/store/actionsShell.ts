@@ -13,6 +13,7 @@ import { fileUrlsToPaths, folderTitleFromPath } from "../format";
 import { localizedTagLabel, t } from "../i18n";
 import { calculateFolderSizes } from "./folderSizes";
 import { isFavorite, toggleFavorite } from "./prefs";
+import { addPathsToShelf } from "./shelf";
 import {
   activePane,
   clearAllDiskTreeSessions,
@@ -276,6 +277,14 @@ export function tagPathsWithColor(
 export function tagDroppedUrisWithColor(uris: readonly string[], color: TagColor) {
   const origin = captureActionOrigin();
   tagPathsWithColor(fileUrlsToPaths(uris), color, origin);
+}
+
+/** Stages externally dragged OS file/folder URIs onto the File Shelf. */
+export function addDroppedUrisToShelf(uris: readonly string[]) {
+  const origin = captureActionOrigin();
+  const paths = fileUrlsToPaths(uris);
+  if (paths.length === 0) return;
+  void addPathsToShelf(paths, origin);
 }
 
 /** Reveals a file or folder from DiskTree inside a new VeloFiles tab. */

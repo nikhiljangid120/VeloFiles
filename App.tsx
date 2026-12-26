@@ -85,6 +85,8 @@ import {
   focusExplorerWindow,
   goBack,
   goForward,
+  handleFileDragWindowBlur,
+  handoffActiveFileDrag,
   HOME_VIEW_PATH,
   isAutostartLaunchArgs,
   isSettingsView,
@@ -164,6 +166,15 @@ function App(props: { windowId: string; onCloseWindow: () => void }) {
   const windowTabDrop = createWindowTabDrop();
   const filePointer = createFileDragPointer();
 
+  effect(() => {
+    if (typeof OsShell.enableInactiveDragThrough !== "function") return;
+    OsShell.enableInactiveDragThrough();
+    const timer = setTimeout(() => {
+      OsShell.enableInactiveDragThrough?.();
+    }, 150);
+    cleanup(() => clearTimeout(timer));
+  });
+
   // Use onMouseUp rather than onAuxClick for window-level Back/Forward side buttons:
   // pressing thumb side buttons (XButton1/XButton2) frequently nudges the pointer past
   // onAuxClick's press slop, and rapid consecutive presses send WM_XBUTTONDBLCLK on Windows.
@@ -218,6 +229,12 @@ function App(props: { windowId: string; onCloseWindow: () => void }) {
       onKeyDown={(e) => {
         if (e.key === "Control") setFileDragCopyMode(true);
         if (e.key === "Shift") setTabDragShift(true);
+        if (
+          e.key !== "Escape" &&
+          (e.key === "Alt" || e.key === "Meta" || e.modifiers.alt || e.modifiers.platform)
+        ) {
+          handoffActiveFileDrag();
+        }
       }}
       onKeyUp={(e) => {
         if (e.key === "Control") setFileDragCopyMode(false);
@@ -528,10 +545,12 @@ function ExplorerWindow(props: { spec: ExplorerWindowSpec; onQuitRequested: () =
       onFocusChange={(e) => {
         if (e.focused) {
           setFocusedWindowId(spec.id);
+          OsShell.enableInactiveDragThrough?.();
           refreshKnownFolderShortcuts();
           bumpGitRefreshSeq();
         } else {
           dismissOpenContextMenus();
+          handleFileDragWindowBlur(spec.id);
         }
       }}
       onOpenChange={(e) => {
