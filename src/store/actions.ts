@@ -1,6 +1,7 @@
 // Public barrel for Explorer actions, per-window UI state, Undo/Redo history, and async transfers.
 export {
   activeDialog,
+  activePathPicker,
   activeTaskCount,
   activeTransfer,
   activeTransfers,
@@ -36,6 +37,8 @@ export {
   openProperties,
   openQuickLook,
   pauseToastTimer,
+  pickFile,
+  pickFolder,
   propertiesEntry,
   quickLookEntry,
   refreshSystemClipboard,
@@ -58,6 +61,7 @@ export {
   type ClipboardState,
   type ConflictChoice,
   type ExplorerDialog,
+  type PathPickerRequest,
   type InlineRenameState,
   type Notice,
   type ShowNoticeOptions,

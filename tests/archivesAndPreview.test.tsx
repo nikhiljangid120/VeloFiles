@@ -294,6 +294,75 @@ test("analyzes folder disk space in a DiskTree tab, drills into subfolders, and 
   }
 });
 
+test("Extract All browses folders inside VeloFiles and preserves the draft until confirmed", async () => {
+  const root = FileSystem.createDir(FileSystem.currentDir() + "\\.nsh", "picker-" + Date.now());
+  try {
+    const target = FileSystem.createDir(root, "destination");
+    const nested = FileSystem.createDir(target, "nested");
+    const source = FileSystem.createFile(root, "source.txt");
+    FileSystem.writeTextFile(source, "picked");
+    await FileSystem.compressEntries([source], root, "zip", "sample");
+
+    const app = await open(APP_ENTRY, DESKTOP);
+    await app.waitFor("App.tsx");
+    await enterFolder(app, root);
+    await app.waitFor("label:sample.zip");
+    await app.press("label:sample.zip");
+    await app.press("id:commandbar-extract-all-btn");
+    const dest = "id:dialog-extract-dest-input";
+    const browse = "id:dialog-extract-browse-btn";
+    const path = "id:folder-picker-path";
+    await app.waitFor(dest);
+    await app.press("id:dialog-extract-show-switch");
+    await app.press(browse);
+    await app.waitFor("id:folder-picker-entry-destination");
+    expect(app.value(path)).toBe(root);
+    expect(app.shows("id:folder-picker-entry-source.txt")).toBe(false);
+    await app.press("id:folder-picker-entry-destination");
+    await app.waitFor("id:folder-picker-entry-nested");
+    await app.keyboard.press("alt+up");
+    await app.waitFor("id:folder-picker-entry-destination");
+    await app.press("id:folder-picker-entry-destination");
+    await app.waitFor("id:folder-picker-entry-nested");
+    await app.keyboard.press("escape");
+    await app.waitFor(dest);
+    expect(app.shows("label:sample.zip")).toBe(true);
+    expect(app.value(dest)).toBe(root + "\\sample");
+    expect(app.accessibility("id:dialog-extract-show-switch")?.checked).toBe("false");
+
+    await app.press(browse);
+    await app.waitFor("id:folder-picker-entry-destination");
+    await app.press("id:folder-picker-entry-destination");
+    await app.waitFor("id:folder-picker-entry-nested");
+    await app.press("id:folder-picker-up");
+    await app.waitFor("id:folder-picker-entry-destination");
+    await app.keyboard.press("mod+l");
+    await app.type(path, source);
+    expect(app.value(path)).toBe(source);
+    await app.keyboard.press("enter");
+    await app.waitFor("Could not open folder");
+    await app.keyboard.press("mod+a");
+    await app.type(path, nested);
+    await app.keyboard.press("enter");
+    await app.waitFor("No folders in this view");
+    await app.press("id:folder-picker-confirm");
+    await app.waitFor(dest);
+    expect(app.value(dest)).toBe(nested);
+    await app.press(browse);
+    await app.waitFor("No folders in this view");
+    expect(app.value(path)).toBe(nested);
+    await app.press("id:folder-picker-cancel");
+    await app.waitFor(dest);
+    expect(app.value(dest)).toBe(nested);
+    await app.press("id:dialog-submit");
+    await app.waitUntil(() => app.texts().some((text) => text.includes("Extracted to “nested”")));
+    expect((await FileSystem.listDir(nested, true)).entries.map((e) => e.name)).toEqual(["source.txt"]);
+    expect(await FileSystem.statEntries([root + "\\sample"])).toEqual([]);
+  } finally {
+    FileSystem.deleteEntries([root]);
+  }
+});
+
 test("compresses and extracts archives asynchronously and supports progress banner cancellation", async () => {
   const curDir = FileSystem.currentDir();
   const stamp = Date.now();

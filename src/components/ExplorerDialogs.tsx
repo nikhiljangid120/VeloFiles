@@ -2,17 +2,19 @@ import { CompactButton } from "../ui/Button";
 import type { InputRef } from "nsh";
 import { effect, linkedSignal, View } from "nsh";
 import type { ArchiveFormat } from "explorer-fs";
-import { OsShell } from "os-shell";
 import { newFileTitle, suggestedFileName } from "../newItems";
 import { t } from "../i18n";
 import {
   activeDialog,
+  activePathPicker,
   closeDialog,
   compressEntries,
   createFile,
   createFolder,
   currentPath,
   extractArchiveEntry,
+  pickFile,
+  pickFolder,
   rawEntries,
   resolveArchivePasswordPrompt,
 } from "../store";
@@ -66,8 +68,8 @@ export function ExplorerDialogs() {
     void singleDialog();
     return true;
   });
-  const browsingFolder = linkedSignal(() => {
-    void singleDialog();
+  const browsingShortcut = linkedSignal(() => {
+    void shortcut();
     return false;
   });
   const error = linkedSignal<string | null>(() => {
@@ -79,7 +81,7 @@ export function ExplorerDialogs() {
 
   effect(() => {
     const dlg = singleDialog();
-    if (!dlg) return;
+    if (!dlg || activePathPicker()) return;
     if (dlg.kind === "archivePassword") {
       setTimeout(() => passwordInput?.focus(), 0);
       return;
@@ -119,29 +121,23 @@ export function ExplorerDialogs() {
   const supportsCompressPassword = () => format() === "zip" || format() === "sevenZ";
 
   const browseExtractDest = async () => {
-    if (browsingFolder()) return;
-    browsingFolder.set(true);
-    try {
-      const picked = await OsShell.pickFolder(name().trim(), t("dialogs.extractBrowseTitle"));
-      if (picked) {
-        name.set(picked);
-        if (error()) error.set(null);
-      }
-    } catch (err) {
-      error.set(err instanceof Error ? err.message : String(err));
-    } finally {
-      browsingFolder.set(false);
+    const dlg = singleDialog();
+    if (dlg?.kind !== "extract") return;
+    const path = await pickFolder(name().trim() || dlg.defaultDestDir, t("dialogs.extractBrowseTitle"));
+    if (path && singleDialog() === dlg) {
+      name.set(path);
+      error.set(null);
     }
   };
 
   const browseShortcut = async (folder: boolean) => {
     const dlg = shortcut();
-    if (!dlg || browsingFolder()) return;
-    browsingFolder.set(true);
+    if (!dlg || browsingShortcut()) return;
+    browsingShortcut.set(true);
     try {
       const picked = folder
-        ? await OsShell.pickFolder(currentPath(), t("dialogs.chooseFolder"))
-        : await OsShell.pickFile(currentPath(), t("dialogs.chooseFile"), t("dialogs.allFiles"), "*.*");
+        ? await pickFolder(currentPath(), t("dialogs.chooseFolder"))
+        : await pickFile(currentPath(), t("dialogs.chooseFile"));
       if (!picked || shortcut() !== dlg) return;
       target.set(picked);
       if (name() === shortcutName()) {
@@ -156,7 +152,7 @@ export function ExplorerDialogs() {
     } catch (err) {
       if (shortcut() === dlg) targetError.set(err instanceof Error ? err.message : String(err));
     } finally {
-      if (shortcut() === dlg) browsingFolder.set(false);
+      if (shortcut() === dlg) browsingShortcut.set(false);
     }
   };
 
@@ -217,9 +213,10 @@ export function ExplorerDialogs() {
     }
   };
 
-  return (
+  const form = () => (
     <Dialog
       open={singleDialog() !== null}
+      width={singleDialog()?.kind === "extract" ? 620 : undefined}
       onOpenChange={(open) => {
         if (!open) closeDialog();
       }}
@@ -266,7 +263,7 @@ export function ExplorerDialogs() {
                           icon="file"
                           variant="outline"
                           size="sm"
-                          disabled={browsingFolder()}
+                          disabled={browsingShortcut()}
                           onPress={() => void browseShortcut(false)}
                         />
                         <Button
@@ -274,7 +271,7 @@ export function ExplorerDialogs() {
                           icon="folder-open"
                           variant="outline"
                           size="sm"
-                          disabled={browsingFolder()}
+                          disabled={browsingShortcut()}
                           onPress={() => void browseShortcut(true)}
                         />
                       </View>
@@ -371,7 +368,6 @@ export function ExplorerDialogs() {
                       icon="folder-open"
                       variant="outline"
                       size="md"
-                      disabled={browsingFolder()}
                       testID="dialog-extract-browse-btn"
                       onPress={() => void browseExtractDest()}
                       class="shrink-0"
@@ -421,4 +417,6 @@ export function ExplorerDialogs() {
       </View>
     </Dialog>
   );
+
+  return <If when={!activePathPicker()}>{form()}</If>;
 }

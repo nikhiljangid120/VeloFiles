@@ -14,6 +14,23 @@ export async function enterFolder(app: Awaited<ReturnType<typeof open>>, path: s
   await app.keyboard.press("enter");
 }
 
+export async function enterPickerPath(app: Awaited<ReturnType<typeof open>>, path: string, mode: "folder" | "file" = "file") {
+  const field = "id:" + mode + "-picker-path";
+  await app.waitFor(field);
+  await app.keyboard.press("mod+l");
+  await app.type(field, path);
+  await app.keyboard.press("enter");
+}
+
+export async function chooseFolder(app: Awaited<ReturnType<typeof open>>, path: string) {
+  const field = "id:folder-picker-path";
+  const confirm = "id:folder-picker-confirm";
+  await enterPickerPath(app, path, "folder");
+  await app.waitUntil(() => app.value(field) === path && app.accessibility(confirm)?.disabled === false);
+  await app.press(confirm);
+  await app.waitFor(field, { state: "gone" });
+}
+
 export async function approvePluginReview(app: Awaited<ReturnType<typeof open>>) {
   await app.waitFor("id:plugin-review-approve");
   await app.press("id:plugin-review-approve");

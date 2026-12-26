@@ -793,10 +793,7 @@ test("New shortcut from the blank area menu checks the target and accepts a fold
   try {
     const folder = FileSystem.createDir(root, "Example");
     FileSystem.createFile(root, "Example - Shortcut.lnk");
-    const app = await open(APP_ENTRY, {
-      ...DESKTOP,
-      modules: { "os-shell": { "OsShell.pickFolder": () => folder } },
-    });
+    const app = await open(APP_ENTRY, DESKTOP);
     await app.waitFor("App.tsx");
     await enterFolder(app, root);
     await app.waitFor("label:Example");
@@ -810,12 +807,52 @@ test("New shortcut from the blank area menu checks the target and accepts a fold
     await app.press("id:dialog-submit");
     await app.waitFor("Enter or choose an existing file or folder path.");
     await app.press("label:Choose folder");
+    await app.waitFor("id:folder-picker-entry-Example");
+    expect(app.value("id:folder-picker-path")).toBe(root);
+    await app.press("id:folder-picker-entry-Example");
+    await app.waitFor("No folders in this view");
+    await app.press("id:folder-picker-confirm");
     await app.waitUntil(() => app.value("id:shortcut-target-input") === folder);
     const name = "Example - Shortcut (2).lnk";
     expect(app.value("id:dialog-name-input")).toBe(name);
     await app.press("id:dialog-submit");
     await app.waitFor("id:dialog-name-input", { state: "gone" });
     expect(OsShell.resolveShortcutTarget(root + "\\" + name)?.toLowerCase()).toBe(folder.toLowerCase());
+  } finally {
+    FileSystem.deleteEntries([root]);
+  }
+});
+
+test("file picker for a new shortcut accepts extensionless targets and preserves a custom name", async () => {
+  const root = FileSystem.createDir(FileSystem.currentDir() + "\\.nsh", "picker-shortcut-" + Date.now());
+  try {
+    const target = FileSystem.createFile(root, "LICENSE");
+    const app = await open(APP_ENTRY, DESKTOP);
+    await app.waitFor("App.tsx");
+    await enterFolder(app, root);
+    await app.waitFor("label:LICENSE");
+    await app.rightClick("id:pane-left-row-gutter >> nth=0");
+    await app.waitFor("More options");
+    await app.hover("text:New >> nth=1");
+    await app.waitFor("label:Shortcut");
+    await app.press("label:Shortcut");
+    await app.waitFor("id:dialog-name-input");
+    await app.type("id:dialog-name-input", "My link");
+    const name = app.value("id:dialog-name-input");
+    await app.press("label:Choose file");
+    await app.waitFor("id:file-picker-entry-LICENSE");
+    expect(app.shows("id:file-picker-type")).toBe(false);
+    expect(app.accessibility("id:file-picker-confirm")?.disabled).toBe(true);
+    await app.press("id:file-picker-entry-LICENSE");
+    expect(app.value("id:file-picker-name")).toBe("LICENSE");
+    await app.press("id:file-picker-confirm");
+    await app.waitUntil(() => app.value("id:shortcut-target-input") === target);
+    expect(app.value("id:dialog-name-input")).toBe(name);
+    await app.press("label:Choose file");
+    await app.waitFor("id:file-picker-name");
+    await app.keyboard.press("escape");
+    await app.waitFor("id:shortcut-target-input");
+    expect(app.value("id:shortcut-target-input")).toBe(target);
   } finally {
     FileSystem.deleteEntries([root]);
   }

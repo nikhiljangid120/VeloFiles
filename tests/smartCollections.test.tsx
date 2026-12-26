@@ -3,7 +3,7 @@ import { expect, open, test } from "nsh/test";
 import { FileSystem } from "explorer-fs";
 import { PluginHost } from "plugin-host";
 import { refreshInstalledPlugins } from "../src/store";
-import { APP_ENTRY, approvePluginReview, deletePluginFixture, DESKTOP } from "./testHelpers";
+import { APP_ENTRY, approvePluginReview, chooseFolder, deletePluginFixture, DESKTOP } from "./testHelpers";
 
 function makeTempFixture(tag: string): string {
   const base = FileSystem.currentDir();
@@ -12,6 +12,35 @@ function makeTempFixture(tag: string): string {
     `.smart_e2e_${tag}_${Date.now()}_${Math.floor(Math.random() * 10000)}`,
   );
 }
+
+test("Smart Collection folder picker keeps the draft and distinguishes quick folders from roots", async () => {
+  const fixture = makeTempFixture("picker");
+  try {
+    const dirA = FileSystem.createDir(fixture, "folderA");
+    const dirB = FileSystem.createDir(fixture, "folderB");
+    const app = await open("./fixtures/pluginFolders.tsx", DESKTOP);
+    await app.press("label:Create collection");
+    await app.waitFor("id:smart-dialog-name-input");
+    await app.type("id:smart-dialog-name-input", "Unfinished draft");
+    await app.press("id:smart-dialog-add-cond-btn");
+    await app.press("id:smart-quick-add-custom-btn");
+    await chooseFolder(app, dirA);
+    await app.waitFor("label:Remove folderA from quick add");
+    expect(app.value("id:smart-dialog-name-input")).toBe("Unfinished draft");
+    await app.press("label:Remove folderA from quick add");
+    await app.waitFor("label:Remove folderA from quick add", { state: "gone" });
+    expect(app.value("id:smart-dialog-name-input")).toBe("Unfinished draft");
+    expect(app.shows("label:Remove folderA")).toBe(true);
+    await app.press("id:smart-dialog-add-folder-btn");
+    await chooseFolder(app, dirB);
+    await app.waitFor("label:Remove folderB");
+    expect(app.shows("label:Remove folderB from quick add")).toBe(false);
+    expect(app.value("id:smart-dialog-name-input")).toBe("Unfinished draft");
+    expect(await app.count("label:Remove rule")).toBe(2);
+  } finally {
+    FileSystem.deleteEntries([fixture]);
+  }
+});
 
 test("Smart Collections are opt-in: hidden by default, enabled via Settings, and clean up tabs when disabled", async () => {
   const fixture = makeTempFixture("optin");
@@ -41,7 +70,6 @@ test("Smart Collections are opt-in: hidden by default, enabled via Settings, and
 
     const app = await open(APP_ENTRY, {
       ...DESKTOP,
-      modules: { "os-shell": { "OsShell.pickFolder": () => dirA } },
       storage: {
         "explorer.smartCollections.v1": JSON.stringify(customCollections),
       },
@@ -62,19 +90,8 @@ test("Smart Collections are opt-in: hidden by default, enabled via Settings, and
     await app.press("label:Close Settings tab");
     await app.waitFor("id:sidebar-smart-tab-btn");
     await app.press("id:sidebar-smart-tab-btn");
-    // Changing saved quick folders must not reinitialize the open creation form.
     await app.press("id:sidebar-smart-add-btn");
     await app.waitFor("id:smart-dialog-name-input");
-    await app.type("id:smart-dialog-name-input", "Unfinished draft");
-    await app.press("id:smart-dialog-add-cond-btn");
-    await app.press("id:smart-quick-add-custom-btn");
-    await app.waitFor("label:Remove folderA from quick add");
-    expect(app.value("id:smart-dialog-name-input")).toBe("Unfinished draft");
-    await app.press("label:Remove folderA from quick add");
-    await app.waitFor("label:Remove folderA from quick add", { state: "gone" });
-    expect(app.value("id:smart-dialog-name-input")).toBe("Unfinished draft");
-    expect(app.shows("label:Remove folderA")).toBe(true);
-    expect(await app.count("label:Remove rule")).toBe(2);
     await app.keyboard.press("escape");
     await app.waitFor("id:smart-collection-dialog", { state: "gone" });
     await app.waitFor("id:sidebar-smart-e2e-reports");

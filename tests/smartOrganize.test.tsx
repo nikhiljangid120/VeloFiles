@@ -3,7 +3,7 @@ import { expect, open, test } from "nsh/test";
 import { FileSystem } from "explorer-fs";
 import { PluginHost } from "plugin-host";
 import { refreshInstalledPlugins } from "../src/store";
-import { APP_ENTRY, approvePluginReview, deletePluginFixture, DESKTOP, enterFolder } from "./testHelpers";
+import { APP_ENTRY, approvePluginReview, chooseFolder, deletePluginFixture, DESKTOP, enterFolder } from "./testHelpers";
 
 function makeTempFixture(tag: string): string {
   const base = FileSystem.currentDir();
@@ -26,6 +26,48 @@ async function installOrganizer(app: Awaited<ReturnType<typeof open>>) {
   await app.press("id:official-plugin-manage-btn-official.smart-organize");
   await app.waitFor("id:settings-tidy-new-btn");
 }
+
+test("organizer folder picker preserves the rule and move step across quick add and cancel", async () => {
+  const root = makeTempFixture("picker");
+  try {
+    const source = FileSystem.createDir(root, "Source");
+    const dest = FileSystem.createDir(root, "Destination");
+    const app = await open("./fixtures/organizer.tsx", { ...DESKTOP, height: 1060 });
+    await app.waitFor("id:settings-tidy-new-btn");
+    await app.press("id:settings-tidy-new-btn");
+    await app.waitFor("id:tidy-rule-name-input");
+    await app.type("id:tidy-rule-name-input", "Rule draft");
+    await app.press("id:tidy-rule-browse-btn");
+    await chooseFolder(app, root);
+    await app.waitUntil(() => app.value("id:tidy-rule-folder-input") === root);
+    await app.press("id:tidy-quick-add-custom-btn");
+    await chooseFolder(app, source);
+    await app.waitFor("label:Remove Source from quick add");
+    expect(app.value("id:tidy-rule-folder-input")).toBe(source);
+    expect(app.value("id:tidy-rule-name-input")).toBe("Rule draft");
+
+    await app.press("id:tidy-edit-step-btn-0");
+    await app.waitFor("id:tidy-action-browse-btn");
+    await app.press("id:tidy-action-browse-btn");
+    await chooseFolder(app, root);
+    await app.waitUntil(() => app.value("id:tidy-action-dest-input") === root);
+    await app.press("id:tidy-dest-quick-add-custom-btn");
+    await app.waitFor("id:folder-picker-entry-Destination");
+    await app.keyboard.press("escape");
+    await app.waitFor("id:tidy-step-editor-dialog");
+    expect(app.value("id:tidy-action-dest-input")).toBe(root);
+    expect(app.shows("label:Remove Destination from quick add")).toBe(false);
+    await app.press("id:tidy-dest-quick-add-custom-btn");
+    await chooseFolder(app, dest);
+    await app.waitFor("label:Remove Destination from quick add");
+    expect(app.value("id:tidy-action-dest-input")).toBe(dest);
+    await app.press("id:tidy-step-editor-save-btn");
+    await app.waitFor("id:tidy-step-editor-dialog", { state: "gone" });
+    expect(app.value("id:tidy-rule-folder-input")).toBe(source);
+  } finally {
+    FileSystem.deleteEntries([root]);
+  }
+});
 
 test("organizer drags reorder rules and action steps on drop only", async () => {
   const key = "explorer.tidyRules.v1";

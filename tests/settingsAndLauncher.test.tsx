@@ -32,7 +32,7 @@ import {
   isAccentColor,
   normalizeHexColor,
 } from "../src/ui";
-import { APP_ENTRY, approvePluginReview, DESKTOP } from "./testHelpers";
+import { APP_ENTRY, approvePluginReview, DESKTOP, enterPickerPath } from "./testHelpers";
 
 test("opens Settings tab, searches settings, and switches file icon style, theme, and accent color", async () => {
   const app = await open(APP_ENTRY, DESKTOP);
@@ -1547,6 +1547,37 @@ test("stages window backdrop transitions so surface turns opaque before DWM disa
 
   // Restore default "window"
   setWindowBackdrop("window");
+});
+
+test("terminal file picker accepts a pasted executable path and filters other files", async () => {
+  const root = FileSystem.createDir(FileSystem.currentDir() + "\\.nsh", "picker-terminal-" + Date.now());
+  try {
+    const exe = FileSystem.createFile(root, "Terminal.EXE");
+    FileSystem.createFile(root, "notes.txt");
+    const app = await open(APP_ENTRY, DESKTOP);
+    await app.waitFor("App.tsx");
+    await app.press("label:Settings");
+    await app.waitFor("id:terminal-app-trigger");
+    await app.press("id:terminal-app-trigger");
+    await app.waitFor("Custom executable…");
+    await app.press("label:Custom executable…");
+    await app.waitFor("id:terminal-custom-browse-btn");
+    await app.press("id:terminal-custom-browse-btn");
+    await enterPickerPath(app, '"' + exe + '"');
+    await app.waitFor("id:file-picker-entry-Terminal.EXE");
+    expect(app.shows("id:file-picker-entry-notes.txt")).toBe(false);
+    expect(app.value("id:file-picker-name")).toBe("Terminal.EXE");
+    expect(app.value("id:file-picker-path")).toBe(root);
+    await app.press("id:file-picker-type");
+    await app.waitFor("label:Executable files (*.exe)");
+    await app.press("label:All files (*.*)");
+    await app.waitFor("id:file-picker-entry-notes.txt");
+    await app.press("id:file-picker-confirm");
+    await app.waitFor("id:terminal-custom-row", { state: "gone" });
+    await app.waitUntil(() => JSON.parse(app.storage()["explorer.prefs.v1"] ?? "{}").terminalCustomPath === exe);
+  } finally {
+    FileSystem.deleteEntries([root]);
+  }
 });
 
 test("scans installed terminals, switches default terminal in Settings, and persists custom executable path", async () => {

@@ -11,7 +11,7 @@ import {
   OFFICIAL_PREVIEW_PACK_PLUGIN_ID,
   refreshInstalledPlugins,
 } from "../src/store";
-import { APP_ENTRY, approvePluginReview, DESKTOP, enterFolder } from "./testHelpers";
+import { APP_ENTRY, approvePluginReview, chooseFolder, DESKTOP, enterFolder, enterPickerPath } from "./testHelpers";
 
 test("bundled catalog only selects native packages for the current platform", () => {
   const catalog = JSON.parse(PluginHost.bundledCatalog()) as OfficialPluginCatalogItem[];
@@ -462,6 +462,65 @@ test("browses the official plugin catalog by category and search, inspects detai
     await refreshInstalledPlugins();
     FileSystem.deleteEntries([root]);
   }
+});
+
+test("wallpaper file picker filters images, checks typed names and reopens the chosen file", async () => {
+  const root = FileSystem.createDir(FileSystem.currentDir() + "\\.nsh", "picker-images-" + Date.now());
+  try {
+    FileSystem.createDir(root, "Album");
+    FileSystem.createFile(root, "notes.txt");
+    const photo = FileSystem.createFile(root, "Photo.PNG");
+    const app = await open("./fixtures/pluginFolders.tsx", DESKTOP);
+    await app.waitFor("id:wallpaper-pick-image-btn");
+    await app.press("id:wallpaper-pick-image-btn");
+    await enterPickerPath(app, root);
+    await app.waitFor("id:file-picker-entry-Photo.PNG");
+    await app.press("id:file-picker-type");
+    const supported = "Supported files (*.png, *.jpg, *.jpeg, *.webp, *.bmp, *.gif, *.avif)";
+    await app.waitFor("label:" + supported);
+    expect(app.shows("label:All files (*.*)")).toBe(false);
+    await app.press("label:" + supported);
+    expect(app.shows("id:file-picker-entry-Album")).toBe(true);
+    expect(app.shows("id:file-picker-entry-notes.txt")).toBe(false);
+    await app.type("id:file-picker-name", "notes.txt");
+    await app.press("id:file-picker-confirm");
+    await app.waitFor("Choose a PNG, JPG, JPEG, WebP, BMP, GIF or AVIF image.");
+    await app.press("id:file-picker-entry-Photo.PNG");
+    await app.press("id:file-picker-entry-Photo.PNG");
+    await app.waitFor("id:file-picker", { state: "gone" });
+    await app.waitFor(photo);
+
+    await app.press("id:wallpaper-pick-image-btn");
+    await app.waitUntil(() => app.value("id:file-picker-name") === "Photo.PNG");
+    expect(app.value("id:file-picker-path")).toBe(root);
+    expect(app.shows("id:file-picker-entry-notes.txt")).toBe(false);
+    FileSystem.deleteEntries([photo]);
+    await app.press("id:file-picker-confirm");
+    await app.waitFor("File not found. Check the name or path.");
+    await app.press("id:file-picker-cancel");
+    await app.waitFor(photo);
+  } finally {
+    FileSystem.deleteEntries([root]);
+  }
+});
+
+test("wallpaper folder picker starts at home and preserves the selected folder on cancel", async () => {
+  const app = await open("./fixtures/pluginFolders.tsx", DESKTOP);
+  await app.waitFor("id:wallpaper-mode-folder");
+  await app.press("id:wallpaper-mode-folder");
+  await app.press("id:wallpaper-pick-folder-btn");
+  await app.waitFor("id:folder-picker-path");
+  expect(app.value("id:folder-picker-path")).toBe(FileSystem.homeDir());
+  const wallDir = FileSystem.currentDir() + "\\assets";
+  await chooseFolder(app, wallDir);
+  await app.waitUntil(() => app.texts().some((text) => text.includes(wallDir)));
+  await app.press("id:wallpaper-pick-folder-btn");
+  await app.waitFor("id:folder-picker-path");
+  expect(app.value("id:folder-picker-path")).toBe(wallDir);
+  await app.press("id:folder-picker-up");
+  await app.press("id:folder-picker-cancel");
+  await app.waitFor("id:folder-picker", { state: "gone" });
+  expect(app.texts().some((text) => text.includes(wallDir))).toBe(true);
 });
 
 test("installs official Ambient Wallpaper plugin, sets wallpaper via right-click action, configures settings, and unmounts on disable", async () => {

@@ -21,7 +21,7 @@ export const DEFAULT_WALLPAPER_SURFACE_OPACITY = 18;
 export const DEFAULT_WALLPAPER_ROTATE_MINUTES = 15;
 export const WALLPAPER_ROTATE_INTERVAL_OPTIONS: readonly number[] = [5, 15, 30, 60] as const;
 
-const WALLPAPER_IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "webp", "bmp", "gif", "avif"]);
+export const WALLPAPER_IMAGE_EXTS: ReadonlySet<string> = new Set(["png", "jpg", "jpeg", "webp", "bmp", "gif", "avif"]);
 
 const _folderImages = signal<string[]>([]);
 const _folderActivePath = signal<string>("");

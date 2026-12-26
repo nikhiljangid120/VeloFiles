@@ -17,6 +17,7 @@ import {
   launchAtLoginBusy,
   loadDetectedTerminals,
   minimizeToTray,
+  pickFile,
   refreshLaunchAtLogin,
   restoreTabsOnStartup,
   setAutostartOpenWindow,
@@ -177,11 +178,12 @@ export function SettingsGeneralSection(props: { showCard: ShowCardFn }) {
     terminalBrowseError.set(null);
     terminalBrowsing.set(true);
     try {
-      const picked = await OsShell.pickFile(
+      const picked = await pickFile(
         terminalCustomPath().trim(),
         t("settings.terminal.browseTitle"),
-        t("settings.terminal.exeFilterName"),
-        platform.os === "windows" ? "*.exe" : "*.*",
+        platform.os === "windows"
+          ? { allowAll: true, label: t("settings.terminal.exeFilterName"), extensions: new Set(["exe"]) }
+          : undefined,
       );
       if (picked && picked.trim().length > 0) {
         setTerminalCustomPath(picked.trim());

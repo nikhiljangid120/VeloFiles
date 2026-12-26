@@ -18,6 +18,7 @@ import {
   askConflictResolution,
   createWindowActionUi,
   dismissToast,
+  pickFolder,
   registerWindowActionUi,
   removeActiveTransfer,
   resolveConflictPrompt,
@@ -40,7 +41,7 @@ import { createTaskScheduler, MAX_TASKS } from "./taskScheduler";
 import { createJobChannels } from "./jobChannels";
 import { refreshWatchedPanes } from "./directoryWatch";
 import { reversiblePairs } from "./actionsHistory";
-import { openExplorerWindow, openWindows, removeExplorerWindow } from "./windows";
+import { openExplorerWindow, openWindows, removeExplorerWindow, setFocusedWindowId } from "./windows";
 import {
   archiveViewPath,
   createListingRefreshFilter,
@@ -83,6 +84,32 @@ function sampleEntry(name: string): FileEntry {
     kind: "document",
   };
 }
+
+test("folder picker resolves only its own window and cancels on window close", async () => {
+  const main = createWindowActionUi();
+  const other = createWindowActionUi();
+  const id = openExplorerWindow();
+  registerWindowActionUi("main", main);
+  registerWindowActionUi(id, other);
+  try {
+    setFocusedWindowId("main");
+    const first = pickFolder("C:\\First", "First");
+    expect(await pickFolder("C:\\Duplicate", "Duplicate")).toBeNull();
+    setFocusedWindowId(id);
+    const second = pickFolder("C:\\Second", "Second");
+    expect(other.pathPicker()?.title).toBe("Second");
+    expect(main.pathPicker()?.title).toBe("First");
+    main.pathPicker()?.finish("C:\\Chosen");
+    expect(await first).toBe("C:\\Chosen");
+    unregisterWindowActionUi(id, other);
+    expect(await second).toBeNull();
+    expect(other.pathPicker()).toBeNull();
+  } finally {
+    unregisterWindowActionUi("main", main);
+    unregisterWindowActionUi(id, other);
+    removeExplorerWindow(id);
+  }
+});
 
 test("isolates per-window notices, conflict prompts, and concurrent transfer queues with orphan fallback", async () => {
   const uiA = createWindowActionUi();

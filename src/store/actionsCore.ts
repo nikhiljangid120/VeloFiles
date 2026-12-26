@@ -131,7 +131,21 @@ export interface ActiveTransferProgress {
   cancelling: boolean;
 }
 
+type FileFilter = { label: string; extensions: ReadonlySet<string> } & (
+  | { allowAll: true }
+  | { allowAll: false; mismatchMessage: string }
+);
+
+export interface PathPickerRequest {
+  mode: "file" | "folder";
+  filter?: FileFilter;
+  initialPath: string;
+  title: string;
+  finish: (path?: string) => void;
+}
+
 export interface WindowActionUi {
+  pathPicker: Signal<PathPickerRequest | null>;
   dialog: Signal<ExplorerDialog | null>;
   inlineRename: Signal<InlineRenameState | null>;
   inlineRenameDraft: Signal<string>;
@@ -158,6 +172,7 @@ export const WindowActionUiProvider = _windowActionUiCtx.Provider;
 
 export function createWindowActionUi(): WindowActionUi {
   return {
+    pathPicker: signal<PathPickerRequest | null>(null),
     dialog: signal<ExplorerDialog | null>(null),
     inlineRename: signal<InlineRenameState | null>(null),
     inlineRenameDraft: signal(""),
@@ -182,6 +197,7 @@ export function unregisterWindowActionUi(windowId: string, ui?: WindowActionUi) 
   if (ui && existing && existing !== ui) return;
   if (existing) {
     _closedActionUis.add(existing);
+    existing.pathPicker()?.finish();
     for (const timer of existing.toastTimers.values()) {
       clearTimeout(timer);
     }
@@ -711,6 +727,33 @@ export const systemClipboardFiles = () => _systemClipboardFiles();
 export const hasPasteableFiles = () =>
   (_clipboard()?.paths.length ?? 0) > 0 || _systemClipboardFiles().length > 0;
 export const activeDialog = () => currentUi().dialog();
+export const activePathPicker = () => currentUi().pathPicker();
+
+export function pickFolder(initialPath: string, title: string): Promise<string | null> {
+  return pickPath({ mode: "folder", initialPath, title });
+}
+
+export function pickFile(initialPath: string, title: string, filter?: FileFilter): Promise<string | null> {
+  return pickPath({ mode: "file", initialPath, title, filter });
+}
+
+/** Keep the caller's draft alive and resolve only the request in its own window. */
+function pickPath(options: Omit<PathPickerRequest, "finish">): Promise<string | null> {
+  const picker = currentUi().pathPicker;
+  if (picker()) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const request: PathPickerRequest = {
+      ...options,
+      finish(path) {
+        if (picker() !== request) return;
+        picker.set(null);
+        resolve(path ?? null);
+      },
+    };
+    picker.set(request);
+  });
+}
+
 export const inlineRename = () => currentUi().inlineRename();
 export const inlineRenameDraft = () => currentUi().inlineRenameDraft();
 export const setInlineRenameDraft = (value: string) => currentUi().inlineRenameDraft.set(value);

@@ -15,11 +15,12 @@ import {
   sizePatch,
   type SmartMatchMode,
 } from "../store/smartCollections";
-import { OsShell } from "os-shell";
 import { folderTitleFromPath } from "../format";
 import { localizedQuickAccessLabel, t } from "../i18n";
 import {
   addSmartQuickFolder,
+  activePathPicker,
+  pickFolder,
   cancelDeleteSmartCollection,
   closeSmartCollectionDialog,
   createDefaultCondition,
@@ -96,7 +97,6 @@ export function SmartCollectionDialog() {
   const selectConditions = signal(false);
   const conditions = signal<SmartCondition[]>([]);
   const error = signal<string | null>(null);
-  const pickingFolder = signal(false);
   let nameInput: InputRef | undefined;
 
   const quickFolders = () => {
@@ -117,7 +117,6 @@ export function SmartCollectionDialog() {
   effect(() => {
     const dlg = smartCollectionDialog();
     error.set(null);
-    pickingFolder.set(false);
     if (!dlg) return;
 
     if (dlg.mode === "edit") {
@@ -180,38 +179,15 @@ export function SmartCollectionDialog() {
     roots.update((list) => list.filter((r) => r !== dir));
   };
 
-  const pickRootFolder = async () => {
-    if (pickingFolder()) return;
-    pickingFolder.set(true);
-    try {
-      const initialDir = roots()[roots().length - 1] ?? FileSystem.homeDir();
-      const picked = await OsShell.pickFolder(initialDir, t("smartCollections.editor.pickFolderTitle"));
-      if (picked) addRootPath(picked);
-    } catch (err) {
-      error.set(err instanceof Error ? err.message : String(err));
-    } finally {
-      pickingFolder.set(false);
-    }
-  };
-
-  const pickCustomQuickFolder = async () => {
-    if (pickingFolder()) return;
-    pickingFolder.set(true);
-    try {
-      const initialDir = roots()[roots().length - 1] ?? FileSystem.homeDir();
-      const picked = await OsShell.pickFolder(
-        initialDir,
-        t("smartCollections.editor.pickQuickFolderTitle"),
-      );
-      if (picked) {
-        addSmartQuickFolder(picked);
-        addRootPath(picked);
-      }
-    } catch (err) {
-      error.set(err instanceof Error ? err.message : String(err));
-    } finally {
-      pickingFolder.set(false);
-    }
+  const pickRootFolder = async (saveQuick = false) => {
+    const dialog = smartCollectionDialog();
+    const picked = await pickFolder(
+      roots()[roots().length - 1] ?? FileSystem.homeDir(),
+      saveQuick ? t("smartCollections.editor.pickQuickFolderTitle") : t("smartCollections.editor.pickFolderTitle"),
+    );
+    if (!picked || smartCollectionDialog() !== dialog) return;
+    if (saveQuick) addSmartQuickFolder(picked);
+    addRootPath(picked);
   };
 
   const updateCondition = (id: string, patch: Partial<SmartCondition>) => {
@@ -309,7 +285,7 @@ export function SmartCollectionDialog() {
   return (
     <>
     <Dialog
-      open={Boolean(smartCollectionDialog())}
+      open={Boolean(smartCollectionDialog()) && !activePathPicker()}
       onOpenChange={(open) => {
         if (!open) closeSmartCollectionDialog();
       }}
@@ -394,7 +370,6 @@ export function SmartCollectionDialog() {
               icon="folder-plus"
               variant="outline"
               size="xs"
-              disabled={pickingFolder()}
               onPress={() => void pickRootFolder()}
             />
           </View>
@@ -490,9 +465,8 @@ export function SmartCollectionDialog() {
               </Each>
               <CompactButton
                 testID="smart-quick-add-custom-btn"
-                disabled={pickingFolder()}
                 accessibilityLabel={t("smartCollections.editor.pickQuickFolderTitle")}
-                onPress={() => void pickCustomQuickFolder()}
+                onPress={() => void pickRootFolder(true)}
                 class="h-6 flex-row items-center gap-1 border border-dashed px-2"
               >
                 <Icon name="folder-plus" size={10} tone="muted" />

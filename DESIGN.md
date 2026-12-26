@@ -65,6 +65,7 @@ All presentation colors resolve from semantic tokens in light and dark appearanc
 
 | State Change | Tool & Tokens | Reduced Motion |
 | --- | --- | --- |
+| Choose a file or folder in an Explorer window | Share one picker across extraction, shortcuts, Smart Collections, organizer rules, wallpaper and terminal settings. Keep the originating draft intact. Update the path and list together with sidebar and file list icons in fixed slots. In file mode, highlight the selected file and update the name field immediately. Show the file type beside the name and reveal the complete extension list in its menu, even for a single filter. Keep folders visible when filtering. Cancel or Escape returns without applying changes. | Instant navigation and selection with the shared dialog reduced-motion preset |
 | Windows integration in Settings and onboarding | Keep the existing Switch feedback and focus. Show taskbar guidance with an info icon, foreground text and a theme-tinted background. Update it immediately when either setting changes. | Instant text update and the shared Switch reduced-motion preset |
 | Toolbar / command button hover | Library button hover or list wash | Instant feedback |
 | File drag over a breadcrumb | Highlight the valid destination with the theme drop feedback and a primary outline. The drag badge shows the action and folder. Both update immediately with the pointer. | Instant |

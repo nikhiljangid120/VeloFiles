@@ -408,43 +408,6 @@ impl OsShell {
         open::show_system_properties(&path)
     }
 
-    /// Opens the native OS folder picker dialog rooted at `initial_dir` (falling back to the
-    /// nearest existing ancestor directory) and returns the selected folder path, or `null` when
-    /// cancelled.
-    pub async fn pick_folder(initial_dir: String, title: String) -> Result<Option<String>, String> {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            blocking(move || open::pick_folder(&initial_dir, &title))
-                .await
-                .map_err(|e| format!("Folder picker worker failed: {e}"))?
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            open::pick_folder(&initial_dir, &title)
-        }
-    }
-
-    /// Opens the native OS file picker dialog rooted at `initial_dir` (falling back to the nearest
-    /// existing ancestor directory) with an optional file filter and returns the selected file path,
-    /// or `null` when cancelled.
-    pub async fn pick_file(
-        initial_dir: String,
-        title: String,
-        filter_name: String,
-        filter_spec: String,
-    ) -> Result<Option<String>, String> {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            blocking(move || open::pick_file(&initial_dir, &title, &filter_name, &filter_spec))
-                .await
-                .map_err(|e| format!("File picker worker failed: {e}"))?
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            open::pick_file(&initial_dir, &title, &filter_name, &filter_spec)
-        }
-    }
-
     /// Prewarms the Windows shell STA thread and packaged app context-menu manifest/DLL caches
     /// asynchronously in the background so the first right-click opens instantaneously.
     pub fn prewarm_shell_menu() {

@@ -8,6 +8,7 @@ const SELECT_WIDTH = 160;
 export function SelectField<T extends string>(props: {
   testID?: string;
   width?: number | "fill";
+  popupMinWidth?: number;
   compact?: boolean;
   /** Show a custom value on the closed trigger without renaming its menu item. */
   selectedLabel?: string;
@@ -39,7 +40,7 @@ export function SelectField<T extends string>(props: {
       />
       <SelectContent
         align={props.compact ? "start" : "end"}
-        minWidth={typeof props.width === "number" ? Math.max(props.width, SELECT_WIDTH) : SELECT_WIDTH}
+        minWidth={Math.max(SELECT_WIDTH, typeof props.width === "number" ? props.width : 0, props.popupMinWidth ?? 0)}
         popupStyle={menuSurface({})}
         listAccessibilityLabel={props.accessibilityLabel}
         renderItem={(item) => (

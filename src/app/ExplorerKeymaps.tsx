@@ -7,6 +7,7 @@ import { abortTabGesture } from "../components/tabDrag";
 import { cancelPendingRename } from "../components/file-list/fileListInteractions";
 import {
   activeDialog,
+  activePathPicker,
   activeFileDrag,
   activePane,
   activePaneDrag,
@@ -423,6 +424,8 @@ export function bindExplorerWindowKeymaps(options: {
   effect(() => {
     // Suspend all Explorer shortcuts while the user is recording a new keybinding in Settings.
     if (shortcutRecording() !== null) return;
+    // The path picker owns navigation even after replacing the focused folder row.
+    if (activePathPicker()) return;
 
     const unbinds: (() => void)[] = [];
     if (paneTextFocus()?.composing) return;

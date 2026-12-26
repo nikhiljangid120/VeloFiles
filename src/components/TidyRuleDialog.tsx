@@ -21,11 +21,12 @@ import {
   type ConflictPolicy,
   type FileEntry,
 } from "explorer-fs";
-import { OsShell } from "os-shell";
 import { folderTitleFromPath } from "../format";
 import { t } from "../i18n";
 import {
   addTidySourceQuickFolder,
+  activePathPicker,
+  pickFolder,
   addTidyDestQuickFolder,
   cancelDeleteTidyRule,
   closeTidyRuleDialog,
@@ -199,7 +200,6 @@ export function TidyRuleDialog() {
   }
   const stepEditor = resetOnOpen<StepEditorModalState>(null);
   const error = resetOnOpen<string | null>(null);
-  const pickingFolder = resetOnOpen(false);
   let nameInput: InputRef | undefined;
 
   const quickFolders = () => {
@@ -217,49 +217,22 @@ export function TidyRuleDialog() {
   const customDestQuickFolders = () =>
     tidyDestQuickFolders().map((path) => ({ path, label: folderTitleFromPath(path) || path }));
 
-  const pickCustomQuickFolder = async () => {
-    if (pickingFolder()) return;
-    pickingFolder.set(true);
-    try {
-      const picked = await OsShell.pickFolder(
-        targetFolder().trim() || FileSystem.homeDir(),
-        t("smartCollections.editor.pickQuickFolderTitle"),
-      );
-      if (picked) {
-        addTidySourceQuickFolder(picked);
-        targetFolder.set(picked);
-        if (error()) error.set(null);
-      }
-    } catch (err) {
-      error.set(err instanceof Error ? err.message : String(err));
-    } finally {
-      pickingFolder.set(false);
-    }
-  };
-
   effect(() => {
     if (tidyRuleDialog()) setTimeout(() => nameInput?.focus(), 0);
   });
 
   const isEdit = () => tidyRuleDialog()?.mode === "edit";
 
-  const pickTargetFolder = async () => {
-    if (pickingFolder()) return;
-    pickingFolder.set(true);
-    try {
-      const picked = await OsShell.pickFolder(
-        targetFolder().trim() || FileSystem.homeDir(),
-        t("tidyRules.editor.pickFolderTitle"),
-      );
-      if (picked) {
-        targetFolder.set(picked);
-        if (error()) error.set(null);
-      }
-    } catch (err) {
-      error.set(err instanceof Error ? err.message : String(err));
-    } finally {
-      pickingFolder.set(false);
-    }
+  const pickTargetFolder = async (saveQuick = false) => {
+    const rule = tidyRuleDialog();
+    const picked = await pickFolder(
+      targetFolder(),
+      saveQuick ? t("smartCollections.editor.pickQuickFolderTitle") : t("tidyRules.editor.pickFolderTitle"),
+    );
+    if (!picked || tidyRuleDialog() !== rule) return;
+    if (saveQuick) addTidySourceQuickFolder(picked);
+    targetFolder.set(picked);
+    error.set(null);
   };
 
   const openAddActionStepModal = () => {
@@ -355,47 +328,16 @@ export function TidyRuleDialog() {
     if (error()) error.set(null);
   };
 
-  const pickDestFolderForEditingStep = async () => {
-    const cur = stepEditor();
-    if (!cur || pickingFolder()) return;
-    pickingFolder.set(true);
-    try {
-      const picked = await OsShell.pickFolder(
-        cur.draft.moveBaseDir.trim() || targetFolder().trim() || FileSystem.homeDir(),
-        t("tidyRules.editor.pickDestFolderTitle"),
-      );
-      if (picked) {
-        updateEditingStepMoveBaseDir(picked);
-      }
-    } catch (err) {
-      stepEditor.update((s) =>
-        s ? { ...s, error: err instanceof Error ? err.message : String(err) } : s,
-      );
-    } finally {
-      pickingFolder.set(false);
-    }
-  };
-
-  const pickCustomDestQuickFolderForEditingStep = async () => {
-    const cur = stepEditor();
-    if (!cur || pickingFolder()) return;
-    pickingFolder.set(true);
-    try {
-      const picked = await OsShell.pickFolder(
-        cur.draft.moveBaseDir.trim() || targetFolder().trim() || FileSystem.homeDir(),
-        t("smartCollections.editor.pickQuickFolderTitle"),
-      );
-      if (picked) {
-        addTidyDestQuickFolder(picked);
-        updateEditingStepMoveBaseDir(picked);
-      }
-    } catch (err) {
-      stepEditor.update((s) =>
-        s ? { ...s, error: err instanceof Error ? err.message : String(err) } : s,
-      );
-    } finally {
-      pickingFolder.set(false);
-    }
+  const pickDestFolderForEditingStep = async (saveQuick = false) => {
+    const step = stepEditor();
+    if (!step) return;
+    const picked = await pickFolder(
+      step.draft.moveBaseDir.trim() || targetFolder(),
+      saveQuick ? t("smartCollections.editor.pickQuickFolderTitle") : t("tidyRules.editor.pickDestFolderTitle"),
+    );
+    if (!picked || stepEditor() !== step) return;
+    if (saveQuick) addTidyDestQuickFolder(picked);
+    updateEditingStepMoveBaseDir(picked);
   };
 
   const previewPipelineSteps = (steps: readonly ActionStepDraft[]) => {
@@ -561,7 +503,7 @@ export function TidyRuleDialog() {
   return (
     <>
     <Dialog
-      open={Boolean(tidyRuleDialog())}
+      open={Boolean(tidyRuleDialog()) && !activePathPicker()}
       onOpenChange={(open) => {
         if (!open) closeTidyRuleDialog();
       }}
@@ -641,7 +583,7 @@ export function TidyRuleDialog() {
               icon="folder-open"
               variant="outline"
               size="xs"
-              disabled={pickingFolder()}
+              testID="tidy-rule-browse-btn"
               onPress={() => void pickTargetFolder()}
             />
           </View>
@@ -701,9 +643,8 @@ export function TidyRuleDialog() {
               </Each>
               <CompactButton
                 testID="tidy-quick-add-custom-btn"
-                disabled={pickingFolder()}
                 accessibilityLabel={t("smartCollections.editor.pickQuickFolderTitle")}
-                onPress={() => void pickCustomQuickFolder()}
+                onPress={() => void pickTargetFolder(true)}
                 class="h-6 flex-row items-center gap-1 border border-dashed px-2"
               >
                 <Icon name="folder-plus" size={10} tone="muted" />
@@ -1141,7 +1082,7 @@ export function TidyRuleDialog() {
 
     {/* Sub-dialog: Focused action step detail editor */}
     <Dialog
-      open={Boolean(stepEditor())}
+      open={Boolean(stepEditor()) && !activePathPicker()}
       onOpenChange={(open) => {
         if (!open) closeStepEditorModal();
       }}
@@ -1234,7 +1175,7 @@ export function TidyRuleDialog() {
                         icon="folder-open"
                         variant="outline"
                         size="xs"
-                        disabled={pickingFolder()}
+                        testID="tidy-action-browse-btn"
                         onPress={() => void pickDestFolderForEditingStep()}
                       />
                     </View>
@@ -1279,9 +1220,8 @@ export function TidyRuleDialog() {
                       </Each>
                       <CompactButton
                         testID="tidy-dest-quick-add-custom-btn"
-                        disabled={pickingFolder()}
                         accessibilityLabel={t("smartCollections.editor.pickQuickFolderTitle")}
-                        onPress={() => void pickCustomDestQuickFolderForEditingStep()}
+                        onPress={() => void pickDestFolderForEditingStep(true)}
                         class="h-6 flex-row items-center gap-1 border border-dashed px-2"
                       >
                         <Icon name="folder-plus" size={10} tone="muted" />

@@ -3,11 +3,12 @@ import { containerShape, panelStyle, rowShape, segmentTrack } from "../../ui/chr
 // Dedicated rich settings sub-page for the official `official.ambient-wallpaper` plugin,
 // rendered inside Settings -> Plugins -> Ambient Wallpaper settings.
 import { Image, signal, View } from "nsh";
-import { OsShell } from "os-shell";
 import { t } from "../../i18n";
 import {
   clearWallpaperImage,
   nextRandomWallpaperImage,
+  pickFile,
+  pickFolder,
   resetWallpaperDefaults,
   setWallpaperAutoRotate,
   setWallpaperFolderPath,
@@ -19,6 +20,7 @@ import {
   setWallpaperSourceMode,
   setWallpaperSurfaceOpacity,
   showNotice,
+  WALLPAPER_IMAGE_EXTS,
   WALLPAPER_ROTATE_INTERVAL_OPTIONS,
   wallpaperActiveImagePath,
   wallpaperActiveImageUri,
@@ -64,11 +66,15 @@ export function AmbientWallpaperPluginSettings() {
     if (picking()) return;
     picking.set(true);
     try {
-      const picked = await OsShell.pickFile(
+      const picked = await pickFile(
         wallpaperImagePath(),
         t("settings.ambientWallpaper.pickImageTitle"),
-        t("settings.ambientWallpaper.imageFilterName"),
-        "*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif;*.avif",
+        {
+          label: t("dialogs.supportedFiles"),
+          extensions: WALLPAPER_IMAGE_EXTS,
+          allowAll: false,
+          mismatchMessage: t("settings.ambientWallpaper.unsupportedImage"),
+        },
       );
       if (picked && picked.trim()) {
         setWallpaperImagePath(picked.trim());
@@ -84,7 +90,7 @@ export function AmbientWallpaperPluginSettings() {
     if (picking()) return;
     picking.set(true);
     try {
-      const picked = await OsShell.pickFolder(
+      const picked = await pickFolder(
         wallpaperFolderPath(),
         t("settings.ambientWallpaper.pickFolderTitle"),
       );

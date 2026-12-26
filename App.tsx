@@ -24,6 +24,7 @@ import { CommandBar } from "./src/components/CommandBar";
 import { DetailsPane } from "./src/components/DetailsPane";
 import { DiskTreeView } from "./src/components/DiskTreeView";
 import { ExplorerDialogs } from "./src/components/ExplorerDialogs";
+import { PathPickerDialog } from "./src/components/PathPickerDialog";
 import { PaneDropSurface } from "./src/components/PaneDrag";
 import { prewarmCommonSystemIcons } from "./src/components/FileEntryIcon";
 import { FileListView } from "./src/components/FileListView";
@@ -479,6 +480,7 @@ function App(props: { windowId: string; onCloseWindow: () => void }) {
       <ReleaseNotesModal />
       <OnboardingModal />
       <PluginAccessDialog windowId={props.windowId} />
+      <PathPickerDialog />
       <ToastStack transferHeight={transferHeight()} />
       <FileDragPreview pointer={filePointer} />
     </View>
