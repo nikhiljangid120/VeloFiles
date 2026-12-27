@@ -1,3 +1,4 @@
+import registry from "../../../plugin-registry.json";
 import { batch, signal, Storage } from "nsh";
 import { PluginHost } from "plugin-host";
 import { logWarn } from "../../logger";
@@ -6,19 +7,19 @@ import { type InstalledPlugin, type PluginManifest } from "./types";
 interface PersistedPluginPrefs {
   disabledIds?: string[];
   settings?: Record<string, Record<string, string | number | boolean>>;
-  legacyPreviewReplaced?: boolean;
+  migratedIds?: string[];
 }
 
 const PLUGINS_STORAGE_KEY = "explorer.plugins.v1";
 const _disabledPluginIds = signal<string[]>([]);
 const _pluginSettings = signal<Record<string, Record<string, string | number | boolean>>>({});
-const _legacyPreviewReplaced = signal(false);
+const _migratedIds = signal<string[]>([]);
 
 export const disabledPluginIds = () => _disabledPluginIds();
-export const legacyPreviewReplaced = () => _legacyPreviewReplaced();
+export const migratedIds = () => _migratedIds();
 
-export function markPreviewReplaced(replacement: string, previous?: { id: string; enabled: boolean }) {
-  _legacyPreviewReplaced.set(true);
+export function markReplaced(replacement: string, sources: string[], previous?: { id: string; enabled: boolean }) {
+  _migratedIds.update((old) => [...new Set([...old, ...sources])]);
   if (previous) {
     _pluginSettings.update((prev) => ({
       ...prev,
@@ -34,7 +35,9 @@ function persistPluginPrefs(): void {
   const payload: PersistedPluginPrefs = {
     disabledIds: _disabledPluginIds(),
     settings: _pluginSettings(),
-    legacyPreviewReplaced: _legacyPreviewReplaced(),
+    migratedIds: migratedIds(),
+    ...Object.fromEntries(registry.migrations.filter((m) => m.legacyFlag && migratedIds().includes(m.from))
+      .map((m) => [m.legacyFlag, true])),
   };
   void Storage.setItem(PLUGINS_STORAGE_KEY, JSON.stringify(payload)).catch((err) => {
     logWarn("plugins", "Failed to persist plugin preferences", err);
@@ -47,7 +50,10 @@ export const settingsHydrated: Promise<void> = Storage.getItem(PLUGINS_STORAGE_K
       try {
         const saved = JSON.parse(raw) as PersistedPluginPrefs;
         batch(() => {
-          _legacyPreviewReplaced.set(saved.legacyPreviewReplaced === true);
+          const old = registry.migrations.filter((m) => m.legacyFlag &&
+            (saved as Record<string, unknown>)[m.legacyFlag] === true).map((m) => m.from);
+          _migratedIds.set(Array.from(new Set([...old, ...(Array.isArray(saved.migratedIds)
+            ? saved.migratedIds.filter((id) => typeof id === "string") : [])])));
           if (Array.isArray(saved.disabledIds)) {
             _disabledPluginIds.set(
               saved.disabledIds.filter((id): id is string => typeof id === "string"),

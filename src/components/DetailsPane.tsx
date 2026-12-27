@@ -1,3 +1,4 @@
+import { PluginViews } from "./ExtensionSlots";
 import { rendererFor } from "../store/plugins/extensions/kernel";
 import { panelStyle, rowShape } from "../ui/chrome";
 import { computed, Image, Scroll, signal, View } from "nsh";
@@ -392,6 +393,7 @@ export function DetailsPane() {
           );
         }}
       </If>
+    <PluginViews slot="details.sections" />
     </Scroll>
   );
 }

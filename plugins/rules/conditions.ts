@@ -1,5 +1,5 @@
-import { FileSystem } from "../../sdk/host";
-import { folderTitleFromPath, formatBytes, allTaggedRecords, isTagColor } from "../../sdk/host";
+import { FileSystem } from "../compat/host";
+import { folderTitleFromPath, formatBytes, allTaggedRecords, isTagColor } from "../compat/host";
 import { t } from "./i18n";
 import type { TagColor } from "../../sdk/types";
 export type SmartCollectionIcon =

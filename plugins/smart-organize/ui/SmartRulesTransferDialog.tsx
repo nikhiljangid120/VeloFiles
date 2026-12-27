@@ -14,7 +14,7 @@ import {
   Input,
   Text,
   TruncatedText,
-} from "../../../sdk/host";
+} from "../../compat/host";
 import { t } from "./i18n";
 import {
   closeSmartRulesTransferDialog,

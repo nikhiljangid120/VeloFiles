@@ -46,6 +46,9 @@ if (Test-Path -LiteralPath $map) {
   }
 }
 
+foreach ($file in Get-ChildItem "$repo/sdk/*.ts" -File) {
+  Assert-Imports $file @($plugins, $src)
+}
 Assert-Imports (Get-Item "$repo/App.tsx") @($plugins)
 foreach ($file in Get-ChildItem $src -Recurse -File -Include *.ts,*.tsx -Exclude *.test.ts,*.test.tsx) {
   Assert-Imports $file @($plugins)

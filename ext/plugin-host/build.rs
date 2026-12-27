@@ -9,6 +9,11 @@ fn main() {
     let app = root.join("nsh.json");
     println!("cargo:rerun-if-changed={}", app.display());
     let app: Value = serde_json::from_slice(&fs::read(app).unwrap()).unwrap();
+    println!("cargo:rustc-env=VELOFILES_APP_ID={}", app["id"].as_str().unwrap());
+    let config = root.join("plugin-registry.json");
+    println!("cargo:rerun-if-changed={}", config.display());
+    let registry: Value = serde_json::from_slice(&fs::read(config).unwrap()).unwrap();
+    let repo = registry["repository"].as_str().unwrap();
     let version = app["version"].as_str().unwrap();
     semver::Version::parse(version).expect("Invalid VeloFiles version");
     println!("cargo:rustc-env=VELOFILES_APP_VERSION={version}");
@@ -95,7 +100,7 @@ fn main() {
             let asset = format!("{id}-{platform}.vfplugin");
             item["packages"][platform] = json!({
                 "assetName":asset,
-                "url":format!("https://github.com/shixiaozhong/VeloFiles/releases/download/{tag}/{asset}")
+                "url":format!("https://github.com/{repo}/releases/download/{tag}/{asset}")
             });
         }
         catalog.push(item);

@@ -1,3 +1,4 @@
+import type { ViewSlot } from "../../sdk/platform";
 import type { FileEntry } from "explorer-fs";
 import { type PaneId, isNonDirectoryPath } from "../store";
 import { effect } from "nsh";
@@ -5,7 +6,7 @@ import { t } from "../i18n";
 import { showNotice } from "../store/actionsCore";
 import type { PluginActionContext } from "../store/plugins/types";
 import {
-  activeExtensions, closeExtensionDialog, extensionDialog, visibleCommands,
+  activeExtensions, closeExtensionDialog, extensionDialog, visibleCommands, viewsFor,
 } from "../store/plugins/extensions/registry";
 import { Button, Dialog, Menu, MenuItem } from "../ui";
 
@@ -82,9 +83,12 @@ export function ExtensionSlot(props: { name: "dialogs" | "background" | "search"
 
 export function EntryOverlay(props: { path: string; iconSize?: number }) {
   return (
+    <>
+    <PluginViews slot="explorer.overlay" path={props.path} iconSize={props.iconSize} />
     <Each of={activeExtensions().filter((e) => e.features.overlay)} key={(e) => e.generation}>
       {(owner) => owner().features.overlay!(props)}
     </Each>
+    </>
   );
 }
 
@@ -96,6 +100,14 @@ export function FolderBanners(props: { path: string; pane: PaneId; entries: File
       {(owner) => owner().features.folder
         ? owner().features.folder!.banner(props)
         : owner().features.banner!(props)}
+    </Each>
+  );
+}
+
+export function PluginViews(props: { slot: ViewSlot; path?: string; iconSize?: number }) {
+  return (
+    <Each of={viewsFor(props.slot)} key={(item) => item.key}>
+      {(item) => item().render(props)}
     </Each>
   );
 }

@@ -1,3 +1,4 @@
+import { resources, satisfied, resolveProvider } from "../src/store/plugins/extensions/platform";
 import { t as gitText } from "../plugins/git-integration/ui/i18n";
 import { t as organizerText } from "../plugins/smart-organize/ui/i18n";
 import { setLocale } from "nsh/i18n";
@@ -41,10 +42,17 @@ for (const colorScheme of ["light", "dark"] as const) {
     expect(app.texts()).toContain("Extension status");
     await app.waitFor("Injected");
     await app.waitFor("Lifecycle 1/0");
+    await app.press("Signal");
+    await app.waitFor("Count 1");
     await app.press("Toolbar demo");
+    await app.waitFor("Stored 1 events 1");
     await app.press("Disable");
     await app.waitFor("Slots ready", { state: "gone" });
     await app.waitFor("Lifecycle 1/1");
+    await app.press("Signal");
+    await app.press("Check stale");
+    await app.waitFor("Blocked events 1");
+    expect(app.shows("Count 1")).toBe(false);
     expect(app.shows("Injected")).toBe(false);
     await app.press("Enable");
     await app.waitFor("Slots ready");
@@ -63,4 +71,19 @@ test("plugin catalogs resolve local and shared translations after language chang
   setLocale("en");
   expect(gitText("settings.git.notDetected")).toBe("Git not detected");
   expect(organizerText("smartCollections.fields.name")).toBe("Name");
+});
+
+test("required services are ordered, versioned and cannot form a self-sustaining cycle", () => {
+  const a = resources("a", 1);
+  const b = resources("b", 2);
+  const c = resources("c", 3);
+  a.provides.push({ name: "one", version: "1.2.0", implementation: {} });
+  b.requires.push({ name: "one", range: "^1.1.0" });
+  b.provides.push({ name: "two", version: "0.1.3", implementation: {} });
+  c.requires.push({ name: "two", range: "^0.1.0" });
+  expect(satisfied([c, b, a]).map((o) => o.id).join("")).toBe("abc");
+  expect(resolveProvider([b], "two", "^0.2.0")).toBeUndefined();
+  expect(satisfied([b, c]).length).toBe(0);
+  a.requires.push({ name: "two", range: "0.1.3" });
+  expect(satisfied([a, b, c]).length).toBe(0);
 });

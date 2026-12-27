@@ -6,7 +6,7 @@ import {
   Text,
   TooltipBubble,
   SettingGroupRow,
-} from "../../../sdk/host";
+} from "../../compat/host";
 import { t } from "./i18n";
 import {
   previewDetailsPane3d,

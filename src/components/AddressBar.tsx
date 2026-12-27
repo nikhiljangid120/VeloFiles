@@ -1,3 +1,4 @@
+import { PluginViews } from "./ExtensionSlots";
 import { ExtensionSlot } from "./ExtensionSlots";
 import { CompactButton } from "../ui/Button";
 import { addressStyle, focusRing, panelStyle, rowFeedback, rowShape } from "../ui/chrome";
@@ -478,6 +479,7 @@ export function AddressBar(props: {
           : "h-11 flex-row items-center gap-2 border-b border-border bg-background px-2.5"
       }
     >
+      <PluginViews slot="addressbar.leading" />
       <Toolbar accessibilityLabel={t("addressBar.navigation")} class="flex-row items-center gap-0.5">
         <IconButton
           icon="arrow-left"
@@ -827,6 +829,7 @@ export function AddressBar(props: {
         </If>
       </View>
 
+      <PluginViews slot="addressbar.trailing" />
       <View class="flex-row items-center gap-0.5">
         <IconButton
           icon="columns-2"

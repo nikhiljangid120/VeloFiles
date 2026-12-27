@@ -1,3 +1,4 @@
+import { PluginViews } from "./ExtensionSlots";
 import { activeModal } from "../store/plugins/extensions/kernel";
 import { ExtensionButtons } from "./ExtensionSlots";
 import { compactPress, focusRing, navigationStyle, rowFeedback } from "../ui/chrome";
@@ -122,6 +123,7 @@ export function Sidebar() {
 
         {/* Draggable Favorites / Tags / Smart Collections Tabbed Section */}
         <ExtensionButtons slot="sidebar" />
+        <PluginViews slot="sidebar.sections" />
         <SidebarFavoritesSection
           favoritesOpen={() => favoritesOpen()}
           setFavoritesOpen={(open) => favoritesOpen.set(open)}
@@ -184,6 +186,7 @@ export function Sidebar() {
           </View>
         </View>
       </Scroll>
+      <PluginViews slot="sidebar.footer" />
 
 
       <SidebarFooter />

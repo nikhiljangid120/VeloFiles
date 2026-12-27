@@ -9,7 +9,6 @@ import {
   getCatalogPackageForCurrentPlatform,
   type OfficialPluginCatalogItem,
   installPluginFromArchive,
-  OFFICIAL_PREVIEW_PACK_PLUGIN_ID,
   refreshInstalledPlugins,
 } from "../src/store";
 import { APP_ENTRY, approvePluginReview, chooseFolder, DESKTOP, enterFolder, enterPickerPath } from "./testHelpers";
@@ -836,3 +835,5 @@ test("signed native workers can be reused and stopped, and tampering prevents fu
     FileSystem.deleteEntries([root]);
   }
 });
+
+const OFFICIAL_PREVIEW_PACK_PLUGIN_ID = "official.file-preview-pack";

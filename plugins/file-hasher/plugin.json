@@ -36,6 +36,7 @@
       },
       {
         "id": "verify-clipboard-hash",
+        "readClipboard": true,
         "title": "Verify Against Clipboard Hash",
         "titleZh": "与剪贴板哈希值比对",
         "icon": "check",

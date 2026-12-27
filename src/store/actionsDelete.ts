@@ -1,3 +1,4 @@
+import { emit } from "./plugins/extensions/registry";
 // Recycle Bin and permanent delete background job workflows.
 import { pathConflict, withPaths } from "./pathConflicts";
 import { runFileJob } from "./fileJobs";
@@ -220,6 +221,7 @@ export async function confirmDelete(overrideEntries?: FileEntry[], permanent = f
       invalidateFolderSizesForPaths(removedPaths.length > 0 ? removedPaths : paths);
       batch(() => {
         if (removedPaths.length > 0) {
+          emit("file.deleted", [...removedPaths]);
           origin.tabs.removePathsFromSelection(removedPaths);
           if (deletedPermanently) {
             clearTagsUnderPaths(removedPaths);

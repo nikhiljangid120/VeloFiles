@@ -5,7 +5,7 @@ import {
   numberedCopyVariant,
   normalizePathKey,
   hasTag,
-} from "../../../sdk/host";
+} from "../../compat/host";
 import type { FileEntry } from "explorer-fs";
 import { t } from "./i18n";
 import { inSmartScope } from "../../rules/smartScope";

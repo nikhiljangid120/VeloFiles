@@ -31,7 +31,7 @@ import {
   hasTag,
   isTagColor,
   migrateMovedTags,
-} from "../../../sdk/host";
+} from "../../compat/host";
 import type { ConflictPolicy, FileEntry, TransferPair } from "explorer-fs";
 import { t } from "./i18n";
 import { rememberTidyOutput } from "./tidyWatch";

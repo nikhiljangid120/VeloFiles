@@ -1,14 +1,14 @@
 import type { JSX } from "nsh";
-import type { DirListing, FileEntry } from "explorer-fs";
-import type { FilePreviewResult } from "file-preview";
+import type { DirListing, FileEntry } from "./types";
+import type { FilePreviewResult } from "./preview";
 import type { InstalledPlugin, PaneId } from "./types";
-import type { PluginActionContribution } from "../src/store/plugins/types";
+import type { PluginActionContribution } from "./manifest";
 import type { Render } from "./velofiles";
 
 export interface FolderProvider {
   prefix: string;
   describe(path: string): {
-    title: string; icon: import("../src/ui").IconName; version: number; usesTags: boolean;
+    title: string; icon: import("./types").IconName; version: number; usesTags: boolean;
     roots: string[]; recursive: boolean;
   };
   list(id: string, hidden: boolean, current: () => boolean): Promise<DirListing>;

@@ -1,4 +1,4 @@
-import { FileSystem } from "../../../sdk/host";
+import { FileSystem } from "../../compat/host";
 import { t } from "./i18n";
 import { tidyTagsMatch } from "./tidyQuery";
 export interface TidySnapshot {

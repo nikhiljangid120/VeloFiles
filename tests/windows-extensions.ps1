@@ -22,10 +22,13 @@ try {
   }
   $config | ConvertTo-Json -Depth 8 | Set-Content nsh.json -Encoding utf8NoBOM
   $source = Get-Content "$PSScriptRoot/fixtures/windowsExtensionHost.tsx" -Raw
+  $entries = Get-ChildItem -Path "$repo/plugins/*/ui/Extension.tsx","$repo/examples/selection-info/ui/Extension.tsx"
+  $names = @($entries | ForEach-Object { $_.Directory.Parent.Name })
+  $source = $source.Replace('["__PLUGINS__"]', (ConvertTo-Json -InputObject $names -Compress))
   $source.Replace('result.log', "$token-result.log").Replace('__TEST_ROOT__', $stage.Replace('\','/')) | Set-Content App.tsx -Encoding utf8NoBOM
   'export default function activate() { throw new Error("expected activation failure"); }' |
     Set-Content Broken.tsx -Encoding utf8NoBOM
-  foreach ($dir in Get-ChildItem -Path "$repo/plugins/*/ui/Extension.tsx","$repo/examples/selection-info/ui/Extension.tsx") {
+  foreach ($dir in $entries) {
     $name = $dir.Directory.Parent.Name
     $id = "io.github.shixiaozhong.velofiles.official.$name"
     $common = @('--extension','--host',$hostId,'--api','1.0','--key',"$token-release.secret",'--cert',"$token-release.cert",'--id',$id,'--app-version','1.0.0')

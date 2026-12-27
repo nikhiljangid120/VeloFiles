@@ -6,6 +6,7 @@ $root = Join-Path $repo ('.nsh/release-test-' + [guid]::NewGuid().ToString('N'))
 $dir = Join-Path $root 'plugins/smart-collections'
 $null = New-Item -ItemType Directory -Path $dir
 $null = New-Item -ItemType Directory -Path "$root/scripts"
+Copy-Item -LiteralPath "$repo/plugin-registry.json" -Destination $root
 foreach ($file in 'Cargo.toml','Cargo.lock','plugin.json') {
   Copy-Item -LiteralPath "$repo/plugins/smart-collections/$file" -Destination $dir
 }

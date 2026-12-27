@@ -21,7 +21,7 @@ import { SidebarSmartList } from "./SidebarSmartSection";
 import { SaveFilter, CollectionEmpty } from "./Views";
 import { t } from "./i18n";
 import { createPanel } from "./Settings";
-import { bindHost } from "../../../sdk/host";
+import { bindHost } from "../../compat/host";
 
 import type { VeloFilesAPI } from "../../../sdk/velofiles";
 
@@ -29,6 +29,7 @@ export default function activate(api: VeloFilesAPI) {
   bindHost(api.services);
   return api.register("official.smart-collections", (plugin) => {
     plugin.registerSettings(createPanel());
+    plugin.services.provide("collections", "1.0.0", { smartCollections, importSmartCollectionsData });
     plugin.contribute({
       available: smartCollectionsEnabled,
       start: loadSmartCollections,
@@ -36,7 +37,6 @@ export default function activate(api: VeloFilesAPI) {
       modals: [[pendingDeleteSmartCollection, cancelDeleteSmartCollection], [smartCollectionDialog, closeSmartCollectionDialog]],
       dialogs: () => <SmartCollectionDialog />,
       search: SaveFilter,
-      services: { collections: { smartCollections, importSmartCollectionsData } },
       folder: {
         prefix: SMART_VIEW_PREFIX,
         describe(path) {

@@ -7,7 +7,7 @@ import {
   Icon,
   Text,
   TruncatedText,
-} from "../../../sdk/host";
+} from "../../compat/host";
 import { t } from "./i18n";
 import { activeSmartConditions, formatSmartConditionSummary, smartCollectionDisplayName } from "../../rules/conditions";
 import {

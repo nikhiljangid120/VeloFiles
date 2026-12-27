@@ -1,0 +1,8 @@
+{
+  "repository": "shixiaozhong/VeloFiles",
+  "branch": "plugin-registry",
+  "migrations": [
+    { "from": "official.model3d-preview", "to": "official.file-preview-pack", "legacyFlag": "legacyPreviewReplaced" }
+  ],
+  "legacyClipboardActions": ["official.file-hasher:verify-clipboard-hash"]
+}

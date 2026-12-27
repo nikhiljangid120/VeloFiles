@@ -1,5 +1,5 @@
 import type { FileEntry } from "explorer-fs";
-import { PluginHost, createJobChannels } from "../../../sdk/host";
+import { PluginHost, createJobChannels } from "../../compat/host";
 import {
   type GitEntryStatus,
   type GitEnvironment,

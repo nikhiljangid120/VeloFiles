@@ -8,7 +8,7 @@ import {
   OptionChip,
   SettingCard,
   SettingGroupRow,
-} from "../../../sdk/host";
+} from "../../compat/host";
 import { t } from "./i18n";
 import { applyGitExecutablePath, clearGitStatusCache, gitEnvironment, refreshGitEnvironment } from "./gitStatus";
 import {

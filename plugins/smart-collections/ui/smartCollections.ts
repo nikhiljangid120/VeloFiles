@@ -22,7 +22,7 @@ import {
   setPluginSettingValue,
   allTaggedRecords,
   isTagColor,
-} from "../../../sdk/host";
+} from "../../compat/host";
 import type { DirListing } from "explorer-fs";
 import { t } from "./i18n";
 import { callProvider, queryCollection } from "../../rules/smartQueryService";

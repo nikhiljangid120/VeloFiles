@@ -27,7 +27,7 @@ import {
   Text,
   TooltipBubble,
   TruncatedText,
-} from "../../../sdk/host";
+} from "../../compat/host";
 import {
   type SmartConditionField,
   SMART_OPS_BY_FIELD,

@@ -197,3 +197,8 @@ export function panelServices() {
 }
 
 export type PanelServices = ReturnType<typeof panelServices>;
+
+// Keep the old call sites type checked without shipping store imports in the public SDK.
+declare module "../../../../sdk/velofiles" {
+  interface LegacyBindings extends PanelServices {}
+}

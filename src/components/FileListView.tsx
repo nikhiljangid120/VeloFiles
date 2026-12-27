@@ -1,3 +1,4 @@
+import { PluginViews } from "./ExtensionSlots";
 import { observeDirectory, folderFor } from "../store/plugins/extensions/kernel";
 import { FolderBanners } from "./ExtensionSlots";
 import { containerShape, panelStyle } from "../ui/chrome";
@@ -960,6 +961,7 @@ export function FileListView(props: {
           <If when={isArchiveView(state().path) && !paneIsGlobalSearch(pane())}>
             <ArchiveHeaderBanner path={state().path} pane={pane()} />
           </If>
+          <PluginViews slot="explorer.header" />
           <If when={!paneIsGlobalSearch(pane())}>
             <FolderBanners path={state().path} pane={pane()} entries={entries()} />
           </If>
@@ -1310,6 +1312,7 @@ export function FileListView(props: {
           </If>
         </View>
       </If>
+        <PluginViews slot="explorer.footer" />
         </View>
       )}
     >

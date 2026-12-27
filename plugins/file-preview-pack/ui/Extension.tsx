@@ -7,7 +7,7 @@ import {
 import { is3dModelEntry, CompactPreview, metadata } from "./Preview";
 import { Model3dViewer } from "./Model3dViewer";
 import { createPanel } from "./Settings";
-import { bindHost } from "../../../sdk/host";
+import { bindHost } from "../../compat/host";
 
 import type { VeloFilesAPI } from "../../../sdk/velofiles";
 

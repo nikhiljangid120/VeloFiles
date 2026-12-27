@@ -6,10 +6,10 @@ import {
   wallpaperSurfaceOpacity,
   cleanupAmbientWallpaperTimers,
 } from "./ambientWallpaper";
-import { setPluginSettingValue } from "../../../sdk/host";
+import { setPluginSettingValue } from "../../compat/host";
 import { createPanel } from "./Settings";
 import { batch } from "nsh";
-import { bindHost } from "../../../sdk/host";
+import { bindHost } from "../../compat/host";
 
 import type { VeloFilesAPI } from "../../../sdk/velofiles";
 

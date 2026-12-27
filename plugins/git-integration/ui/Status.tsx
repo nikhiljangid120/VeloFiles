@@ -10,7 +10,7 @@ import {
   Separator,
   Text,
   TooltipBubble,
-} from "../../../sdk/host";
+} from "../../compat/host";
 import { isGitStatusActive, gitRepoSummaryFor, triggerGitStatusRefresh } from "./gitStatus";
 import { gitShowStatusBarBranch } from "./preferences";
 import { Button as BaseButton } from "nsh/base";

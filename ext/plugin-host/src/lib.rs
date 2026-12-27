@@ -18,6 +18,7 @@ use sha2::{Digest, Sha256};
 
 mod trust;
 mod extension;
+mod rpc;
 mod files;
 pub use trust::payload as signing_payload;
 #[cfg(any(windows, test))]
@@ -26,7 +27,7 @@ mod service;
 
 pub const BUNDLED_CATALOG: &str = include_str!(concat!(env!("OUT_DIR"), "/catalog.json"));
 
-const APP_ID: &str = "io.github.shixiaozhong.velofiles";
+const APP_ID: &str = env!("VELOFILES_APP_ID");
 const MAX_PLUGIN_ARCHIVE_BYTES: u64 = 128 * 1024 * 1024;
 const MAX_PLUGIN_FILES: usize = 512;
 
@@ -197,6 +198,9 @@ fn validate_plugin_dir(dir: &Path) -> Result<(MinimalManifest, String), String> 
         return Err("plugin.json `version` cannot be empty.".to_owned());
     }
     extension::validate(&parsed)?;
+    if parsed.contributes.get("rpc").is_some() && parsed.sandbox.as_deref() != Some("rpc-v1") {
+        return Err("RPC methods require the rpc-v1 sandbox".into());
+    }
     if !matches!(parsed.runtime.as_str(), "script" | "sidecar" | "nsh-extension") {
         return Err(format!(
             "Unsupported plugin runtime “{}” (expected script, sidecar or nsh-extension).",
@@ -242,6 +246,8 @@ fn validate_plugin_dir(dir: &Path) -> Result<(MinimalManifest, String), String> 
             {
                 return Err("Unexpected sandbox permissions".into());
             }
+        } else if policy == "rpc-v1" {
+            rpc::methods(&parsed)?;
         } else if policy == "metadata-v1" {
             if parsed.runtime != "sidecar"
                 || parsed
@@ -885,7 +891,27 @@ impl PluginHost {
         service::stop_all_services();
     }
 
-    /// Executes an installed `"sidecar"` plugin for a context-menu action and returns its JSON stdout.
+    /// Invokes a declared JSON method on a verified compute-only worker.
+    pub async fn invoke_plugin_rpc(
+        plugin_id: String,
+        entry_rel: String,
+        request_json: String,
+        timeout_ms: u32,
+    ) -> Result<String, String> {
+        #[cfg(windows)]
+        {
+            blocking(move || rpc::invoke(&plugin_id, &entry_rel, &request_json, timeout_ms))
+                .await
+                .map_err(|e| e.to_string())?
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = (plugin_id, entry_rel, request_json, timeout_ms);
+            Err("RPC requires AppContainer".into())
+        }
+    }
+
+    /// Run an approved action with its declared sandbox policy.
     pub async fn run_sidecar_action(
         plugin_id: String,
         entry_rel: String,

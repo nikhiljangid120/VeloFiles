@@ -7,7 +7,7 @@ import {
   searchScope,
   searchQuery,
   isNonDirectoryPath,
-} from "../../../sdk/host";
+} from "../../compat/host";
 import {
   openCreateSmartCollectionDialog,
   smartCollectionsDefaultRecursive,

@@ -1,5 +1,5 @@
 import { locale } from "nsh";
-import { t as hostText } from "./host";
+import { t as hostText } from "nsh/i18n";
 
 type Catalog = Record<string, string>;
 export function translator(en: Catalog, zh: Catalog, fallback = hostTextProxy) {

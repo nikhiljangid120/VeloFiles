@@ -1,3 +1,4 @@
+import { emit } from "./plugins/extensions/registry";
 // Undo/Redo history stack, two-phase transactional batch rename, and file/folder creation actions.
 import { childPath, copyVariant, pathConflict, reservePaths } from "./pathConflicts";
 import { batch, signal } from "nsh";
@@ -174,6 +175,7 @@ function executeTwoPhaseRenames(items: { from: string; toName: string }[]): Tran
       const finalPath = FileSystem.renameEntry(s.tempPath, s.toName);
       finished.push({ originalFrom: s.originalFrom, tempPath: s.tempPath, finalPath });
     }
+    for (const f of finished) emit("file.renamed", { from: f.originalFrom, to: f.finalPath });
     return finished.map((f) => ({ from: f.originalFrom, to: f.finalPath }));
   } catch (err) {
     for (let i = finished.length - 1; i >= 0; i--) {
@@ -540,6 +542,7 @@ export function createFolder(name: string): string | null {
     const conflict = pathConflict({ write: [childPath(curPath, name.trim())] });
     if (conflict) return conflict;
     const created = FileSystem.createDir(curPath, name);
+    emit("file.created", created);
     invalidateFolderSizesForPaths([created]);
     batch(() => {
       setDialogState(null);
@@ -567,6 +570,7 @@ export function createFile(name: string, ext: NewFileType = "txt", shortcutTarge
     const created = ext === "txt" || ext === "md"
       ? FileSystem.createFile(parent, name)
       : FileSystem.createDocument(parent, name, shortcutTarget);
+    emit("file.created", created);
     invalidateFolderSizesForPaths([created]);
     batch(() => {
       setDialogState(null);
@@ -596,6 +600,7 @@ export function renameEntry(
     const conflict = pathConflict({ write: renamePaths(entry, newName) });
     if (conflict) return conflict;
     const renamed = FileSystem.renameEntry(entry.path, newName);
+    emit("file.renamed", { from: entry.path, to: renamed });
     batch(() => {
       if (renamed !== entry.path) {
         const pairs = [{ from: entry.path, to: renamed }];

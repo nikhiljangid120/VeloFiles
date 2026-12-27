@@ -147,3 +147,33 @@ test("falls back to the app registry on a broken index and keeps the last good l
   await app.waitFor("text:Snippets 92.0.0");
   expect(fallbackChecks).toBe(2);
 });
+
+test("discovers a new RPC plugin outside the built-in catalog and offers local installation", async () => {
+  const id = "official.word-counter";
+  const assetName = id + "-" + platform + ".vfplugin";
+  const item: OfficialPluginCatalogItem = {
+    ...release("1.0.0"), id, name: "Standalone counter", sandbox: "rpc-v1", permissions: [],
+    ui: { runtime: "nsh-extension", entry: "ui.nshpkg", api: "1.0", build: 1 },
+    packages: { [platform]: {
+      assetName, sha256: "a".repeat(64),
+      url: pluginRepo + "/releases/download/plugin-word-counter-v1.0.0/" + assetName,
+    } },
+  };
+  const app = await open(APP_ENTRY, {
+    ...DESKTOP,
+    storage: { "explorer.prefs.v1": JSON.stringify({ updateRouteMode: "github" }) },
+    network: { [PLUGIN_INDEX_URL]: { body: { schemaVersion: 1, plugins: [item] } } },
+    modules: { "plugin-host": {
+      "PluginHost.scanPluginInventory": { installed: [], legacyOfficialIds: [] },
+    } },
+  });
+  await app.waitFor("App.tsx");
+  await app.press("label:Settings");
+  await app.press("id:settings-nav-plugins");
+  await app.waitFor("id:official-plugin-install-btn-" + id);
+  await app.press("id:plugins-install-local-btn");
+  await app.waitFor("id:file-picker-cancel");
+  await app.press("id:file-picker-cancel");
+  await app.waitFor("id:file-picker-cancel", { state: "gone" });
+  expect(app.shows("id:plugin-review-approve")).toBe(false);
+});

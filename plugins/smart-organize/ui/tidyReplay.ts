@@ -6,7 +6,7 @@ import {
   hasTag,
   migrateMovedTags,
   removeTagFromPaths,
-} from "../../../sdk/host";
+} from "../../compat/host";
 import { t } from "./i18n";
 import type { TagColor } from "../../../sdk/types";
 import type { TidyRunLogEntry } from "./tidyRules";

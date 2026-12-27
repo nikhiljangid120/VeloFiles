@@ -1,0 +1,28 @@
+import { Text, signal } from "nsh";
+import { translator, type VeloFilesAPI } from "./sdk";
+import en from "./messages/en.json";
+import zh from "./messages/zh.json";
+
+const t = translator(en, zh);
+
+export default function activate(api: VeloFilesAPI) {
+  return api.register("official.__NAME__", (plugin) => {
+    const total = signal(0);
+    const label = () => t("words") + " " + plugin.settings.read().prefix + " " + total();
+    plugin.events.on("workspace.directoryChanged", () => total.set(0));
+    plugin.ui.registerView({ id: "total", slot: "statusbar.right", render: () => <Text>{label()}</Text> });
+    plugin.ui.registerSettings(() => <Text>{t("description")}</Text>, []);
+    plugin.commands.register({
+      id: "count",
+      label: () => t("count"),
+      async run() {
+        const text = plugin.workspace.getSelection().map((entry) => entry.name).join(" ") || "Hello world";
+        const value = await plugin.native.invoke("count", { text });
+        if (typeof value !== "number") throw new Error("Invalid word count");
+        const next = Number(await plugin.storage.get("last") ?? 0) + value;
+        await plugin.storage.set("last", next);
+        total.set(next);
+      },
+    });
+  });
+}

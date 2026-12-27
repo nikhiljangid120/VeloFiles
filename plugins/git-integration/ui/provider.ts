@@ -1,4 +1,4 @@
-import { getInstalledPlugin, activeVirtualFolderProvider } from "../../../sdk/host";
+import { getInstalledPlugin, activeVirtualFolderProvider } from "../../compat/host";
 import type { InstalledPlugin } from "../../../sdk/types";
 export const OFFICIAL_GIT_PLUGIN_ID = "official.git-integration";
 /** Returns the active `official.git-integration` plugin record when installed and enabled. */

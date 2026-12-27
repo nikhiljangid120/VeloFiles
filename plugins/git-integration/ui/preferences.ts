@@ -1,4 +1,4 @@
-import { adoptPluginSettings, getSavedPluginSettingValue, setPluginSettingValue, legacyPreference } from "../../../sdk/host";
+import { adoptPluginSettings, getSavedPluginSettingValue, setPluginSettingValue, legacyPreference } from "../../compat/host";
 import { signal } from "nsh";
 
 const ID = "official.git-integration";

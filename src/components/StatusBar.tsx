@@ -1,3 +1,4 @@
+import { PluginViews } from "./ExtensionSlots";
 import { ExtensionStatus } from "./ExtensionSlots";
 import { dropFeedback, focusRing, rowFeedback, rowShape, rowState } from "../ui/chrome";
 import { signal, View } from "nsh";
@@ -73,6 +74,7 @@ export function StatusBar() {
         </If>
 
         <ExtensionStatus />
+        <PluginViews slot="statusbar.left" />
         <If when={clipboard()}>
           {(clip) => (
             <>
@@ -87,6 +89,7 @@ export function StatusBar() {
         </If>
       </View>
 
+      <PluginViews slot="statusbar.right" />
       {/* Right: Shelf toggle + compact view & details toggles */}
       <View class="shrink-0 flex-row items-center gap-1">
         <View

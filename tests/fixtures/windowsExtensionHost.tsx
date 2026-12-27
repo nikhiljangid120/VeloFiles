@@ -39,12 +39,11 @@ async function check() {
         }
         mark();
       }
-      setup({ contribute, registerSettings: mark, registerToolbar: mark, registerContextMenu: mark, registerStatusBar: mark });
+      setup({ services: { provide() {} }, contribute, registerSettings: mark, registerToolbar: mark, registerContextMenu: mark, registerStatusBar: mark });
       return () => { if (active.get(id) === current) active.delete(id); };
     },
   });
-  const names = ["batch-number", "image-tools", "git-integration", "file-preview-pack", "smart-collections",
-    "smart-organize", "ambient-wallpaper", "selection-info"];
+  const names: string[] = ["__PLUGINS__"];
   for (const name of names) {
     const id = "official." + name;
     const result = await Extensions.install(await readFile(root + name + ".nshpkg"));

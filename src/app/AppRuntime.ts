@@ -1,3 +1,5 @@
+import { observeWorkspace } from "../store/plugins/extensions/platform";
+import { activeExtensions, emit } from "../store/plugins/extensions/registry";
 import { features, reconcileFeatures, stopFeatures } from "../store/plugins/extensions/kernel";
 // App-level desktop runtime setup: lifecycle watchers, idle memory trim, system tray, and CLI/relaunch handling.
 import { accentColor as systemAccentColor, cleanup, effect, lifecycle, Notifications, platform } from "nsh";
@@ -162,6 +164,7 @@ export function setupAppRuntime(options: {
     prevLifecycle = cur;
   });
 
+  observeWorkspace(activeExtensions, emit);
   effect(() => { void reconcileFeatures(closeProviderTabs); });
   effect(() => {
     const paused = lifecycle() === "background";

@@ -1,4 +1,4 @@
-# VeloFiles 界面扩展 API 1.0
+# VeloFiles 插件 SDK 1.1
 
 VeloFiles 0.6.2 开始支持 NSH 扩展。文件管理器仍然只展示、安装和卸载一个 `.vfplugin`。应用负责选择文件、授权、设置存储以及插件启停。扩展负责注册界面，Rust Sidecar 负责原生计算和文件处理。
 
@@ -31,11 +31,49 @@ VeloFiles 0.6.2 开始支持 NSH 扩展。文件管理器仍然只展示、安�
 
 **依赖**　两个智能插件把 [共享规则库](../plugins/rules) 分别编入包中，插件之间不直接导入界面和存储。跨插件导入导出通过活动服务查询，合集插件停用后仍可单独整理。生产包不引用测试入口。NSH 无界面运行器使用 [测试注入](../tests/fixtures/plugins.ts)，独立 Windows 测试使用真正的签名包。
 
-## 开发
+## 独立开发和发布
+
+开发者使用导出的 SDK 目录、PowerShell 7、NSH 和 Rust MSVC 工具链。导出时编译签名校验器并复制宿主 ID、扩展 API、公钥和市场配置。导出包不包含宿主源码、私钥或已安装插件。以下示例路径必须尚未存在。
+
+```powershell
+# 在宿主仓库中做一次
+./scripts/export-plugin-sdk.ps1 -Destination D:/VeloFilesSDK
+
+# 以下步骤可在独立插件仓库之外执行
+$cli = 'D:/VeloFilesSDK/sdk/velofiles.ps1'
+$dir = 'D:/word-counter'
+& $cli create $dir -Name word-counter
+& $cli check $dir
+& $cli build $dir -Arch x64
+& $cli pack $dir -Arch x64 -KeyFile $publisherKey -UiKey $uiKey -Certificate $uiCert
+```
+
+`create` 生成独立的清单、TSX 界面、SDK 源码、设置、双语词典和 Rust worker。首次检查生成 Cargo.lock，应随插件源码提交。`check` 运行 NSH 类型检查和 Rust 测试。`build` 还构建目标平台的 worker。`pack` 编译并签名 UI、签名外层归档，然后验证两层签名。仅对审核过的本地代码使用 `dev` 合并上述三步。发布流水线应将不持有密钥的构建和签名分开。
+
+在设置 → 插件 → 从本地安装中选择 `dist/official.word-counter-windows-x64.vfplugin` 并确认权限。新版本需同时增加 `version` 和 `ui.build`。要生成市场索引片段，安装 arm64 工具链，重复 build 和 pack 并指定 `-Arch arm64`，然后执行 `& $cli publish $dir`。它验证两个归档并写入 `dist/plugins-registry.json`，不会上传或推送任何内容。正式发布时按 `plugin-word-counter-v1.0.0` 的格式发布两个资产，由市场仓库的发布流程合并索引。受信任的仓库和索引分支由 [配置文件](../plugin-registry.json) 指定。换源需要随宿主发布，同一源新增插件无需改宿主。
+
+### SDK 1.1
+
+`api.version` 是宿主提供的 SDK 版本。清单中的 `ui.api` 是 NSH 加载协议版本，仍为 `1.0`。新插件使用 [Platform](../sdk/platform.ts)，仅在同步注册阶段声明贡献，在激活后的回调中访问宿主。既有官方插件可继续使用兼容层，独立 SDK 不导出其内部服务类型。
+
+| 接口 | 行为 |
+| --- | --- |
+| `ui.registerView` | 见 `VIEW_SLOTS` 的 18 个位置。先按优先级降序，再按插件 ID 和视图 ID 排序。支持响应式 `when` |
+| `commands.register / execute` | 用本地命令 ID 或 `official.example:command` 调用可用命令 |
+| `events.on` | 订阅工作区、标签页、焦点、主题、语言、文件事件，返回取消函数。停用后停止派发 |
+| `storage / settings` | 按插件 ID 保存 JSON 和清单设置，升级保留数据。键长度上限 128，单值最多 1,048,576 个 UTF-16 代码单元 |
+| `services.provide / require / resolve` | 提供服务、声明必需依赖、查询可选服务。支持三段数字版本和 ^ 范围。优先最高兼容版本，缺失必需依赖和循环依赖不激活。提供方变更后重新查询 |
+| `workspace / window / i18n` | 选择快照、目录、打开标签、通知、当前语言与文案 |
+| `tasks / history / fs` | 调度后台任务、查询撤销和重做可用性、凭清单授权的 `fs:read` 列目录 |
+| `native.invoke` | 仅适用于 `rpc-v1`。在 `contributes.rpc` 中列出方法。独立 AppContainer 进程从标准输入读取 `{"method":"count","params":{"text":"Hello world"}}`，标准输出返回单个 JSON 值。每次请求和响应各限 1 MiB，超时 100 至 30000 毫秒，默认 5000。无文件句柄、网络权限或隐式选区 |
+
+`./tests/standalone-plugin.ps1` 在隔离的 Windows 宿主中验证独立开发流程。测试先打包宿主，再随机创建插件，安装两版并验证原生计算、状态保留、停用、启用和卸载。测试使用临时签名身份，不需要正式签名密钥。仓库内新增 UI 插件时，执行 `./scripts/sync-plugin-fixtures.ps1` 更新无界面测试入口。正式宿主不依赖该入口。
+
+## 仓库内维护
 
 1. 参考 [纯界面示例](../examples/selection-info) 或 [图片工具](../plugins/image-tools/ui/Extension.tsx)，在 `plugins/<name>/ui/` 添加 `Extension.tsx` 和 `nsh.json`。纯界面示例可复制到 `plugins/selection-info`，默认不进入正式目录。
 2. 在外层 `plugin.json` 设置 `minAppVersion` 为支持该 API 的版本。嵌套包 ID 是宿主 ID、点和完整插件 ID，例如 `io.github.shixiaozhong.velofiles.official.image-tools`。外层清单保存版本号和正整数 `ui.build`。使用 `./scripts/bump-plugin.ps1 image-tools patch` 同步版本并递增构建号。
-3. 使用 [SDK 类型](../sdk/velofiles.ts)。用 `import type` 引入类型。通过 `api.services` 使用宿主控件和通用系统能力，避免把第二份 store、主题或窗口状态打入插件。导出默认激活函数并返回注册清理函数。
+3. 使用 [SDK 类型](../sdk/velofiles.ts)。用 `import type` 引入类型。新插件通过分组接口使用宿主能力，避免把第二份 store、主题或窗口状态打入插件。导出默认激活函数并返回注册清理函数。
 
 ```tsx
 import type { VeloFilesAPI } from "../../../sdk/velofiles";
@@ -44,7 +82,7 @@ export default function activate(api: VeloFilesAPI) {
   return api.register("official.image-tools", (plugin) => {
     plugin.registerCommand({
       id: "webp",
-      label: () => api.services.localizedPluginText("Convert to WebP", "转换为 WebP"),
+      label: () => plugin.i18n.text("Convert to WebP", "转换为 WebP"),
       when: () => plugin.getSelection().length > 0,
       run: () => plugin.invokeAction("convert-webp"),
     });

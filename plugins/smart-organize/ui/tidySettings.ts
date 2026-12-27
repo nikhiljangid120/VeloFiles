@@ -1,4 +1,4 @@
-import { getSavedPluginSettingValue, setPluginSettingValue } from "../../../sdk/host";
+import { getSavedPluginSettingValue, setPluginSettingValue } from "../../compat/host";
 import { OFFICIAL_SMART_ORGANIZE_PLUGIN_ID as PLUGIN_ID } from "./provider";
 export const tidyAutoWatchEnabled = () =>
   getSavedPluginSettingValue(PLUGIN_ID, "autoWatchEnabled") === true;

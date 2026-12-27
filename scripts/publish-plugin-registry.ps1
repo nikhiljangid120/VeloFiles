@@ -11,7 +11,8 @@ param(
   [switch]$CheckOnly
 )
 $ErrorActionPreference = 'Stop'
-$ref = 'refs/heads/plugin-registry'
+$config = Get-Content -LiteralPath "$PSScriptRoot/../plugin-registry.json" -Raw | ConvertFrom-Json
+$ref = "refs/heads/$($config.branch)"
 $leaf = 'plugins-registry.json'
 $incoming = Get-Content -LiteralPath $Registry -Raw | ConvertFrom-Json -AsHashtable
 if ($incoming.schemaVersion -ne 1 -or !$incoming.plugins.Count) { throw 'Empty or unsupported plugin registry.' }
@@ -24,7 +25,7 @@ foreach ($arch in 'windows-x64','windows-arm64') {
   $asset = $item.packages[$arch]
   $name = "$($item.id)-$arch.vfplugin"
   if ($asset.sha256 -cnotmatch '^[a-f0-9]{64}$' -or $asset.assetName -cne $name -or
-      $asset.url -cne "https://github.com/shixiaozhong/VeloFiles/releases/download/$tag/$name") {
+      $asset.url -cne "https://github.com/$($config.repository)/releases/download/$tag/$name") {
     throw "Missing or invalid $arch package for $tag."
   }
 }

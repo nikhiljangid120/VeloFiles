@@ -1,3 +1,4 @@
+import { PluginViews } from "./src/components/ExtensionSlots";
 import { features, extensionTint } from "./src/store/plugins/extensions/kernel";
 import { ExtensionSlot } from "./src/components/ExtensionSlots";
 import { ExtensionDialog } from "./src/components/ExtensionSlots";
@@ -249,6 +250,7 @@ function App(props: { windowId: string; onCloseWindow: () => void }) {
         onDrop={windowTabDrop.drop}
       />
       <ExtensionSlot name="background" />
+      <PluginViews slot="window.background" />
 
       {/* One continuous tint over the wallpaper or DWM material. A separate
           workspace tint creates a seam at the sidebar and below the toolbar. */}
@@ -430,6 +432,7 @@ function App(props: { windowId: string; onCloseWindow: () => void }) {
       <ExplorerDialogs />
       <BatchRenameDialog />
       <ExtensionSlot name="dialogs" />
+      <PluginViews slot="window.dialogs" />
       <TransferConflictDialog />
       <PropertiesDialog />
       <AppErrorBoundary scope="quick-look">

@@ -18,7 +18,7 @@ import {
   Icon,
   Text,
   TruncatedText,
-} from "../../../sdk/host";
+} from "../../compat/host";
 import { OFFICIAL_SMART_ORGANIZE_PLUGIN_ID, tidyEnabled } from "./provider";
 import { tidyBannerEnabled } from "./tidySettings";
 // Non-intrusive top banner shown inside folders that have matching Auto-Tidy rules.

@@ -2,8 +2,11 @@ import { PluginHost } from "plugin-host";
 import app from "../../../nsh.json";
 import { PLUGIN_SANDBOXES, inferPluginCategory, type OfficialPluginCatalogItem } from "./types";
 
-export const pluginRepo = "https://github.com/shixiaozhong/VeloFiles";
-export const PLUGIN_INDEX_URL = "https://raw.githubusercontent.com/shixiaozhong/VeloFiles/plugin-registry/plugins-registry.json";
+import registry from "../../../plugin-registry.json";
+
+export const pluginRepo = "https://github.com/" + registry.repository;
+export const PLUGIN_INDEX_URL = "https://raw.githubusercontent.com/" + registry.repository
+  + "/" + registry.branch + "/plugins-registry.json";
 
 export function isCompatiblePlugin(plugin: { version: string; minAppVersion?: string }, current = app.version) {
   if (typeof plugin.version !== "string" || PluginHost.compareVersions(plugin.version, plugin.version) !== 0) return false;

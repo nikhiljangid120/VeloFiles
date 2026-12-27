@@ -1,0 +1,23 @@
+use serde_json::Value;
+
+fn dispatch(request: Value) -> Result<usize, &'static str> {
+    match request["method"].as_str() {
+        Some("count") => request["params"]["text"]
+            .as_str()
+            .map(|text| text.split_whitespace().count())
+            .ok_or("Expected text"),
+        _ => Err("Unknown method"),
+    }
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let request = serde_json::from_reader(std::io::stdin().lock())?;
+    println!("{}", dispatch(request)?);
+    Ok(())
+}
+
+#[test]
+fn counts_words() {
+    assert_eq!(dispatch(serde_json::json!({"method":"count","params":{"text":"one two"}})), Ok(2));
+    assert!(dispatch(serde_json::json!({"method":"other"})).is_err());
+}

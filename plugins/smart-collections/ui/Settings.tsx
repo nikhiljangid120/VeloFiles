@@ -9,7 +9,7 @@ import {
   TruncatedText,
   OptionChip,
   SettingCard,
-} from "../../../sdk/host";
+} from "../../compat/host";
 import { t } from "./i18n";
 import {
   activeSmartConditions,

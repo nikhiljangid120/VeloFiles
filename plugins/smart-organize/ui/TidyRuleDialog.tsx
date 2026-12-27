@@ -26,7 +26,7 @@ import {
   Text,
   TooltipBubble,
   TruncatedText,
-} from "../../../sdk/host";
+} from "../../compat/host";
 import {
   MOVE_SUBFOLDER_OPTIONS,
   type ActionStepDraft,

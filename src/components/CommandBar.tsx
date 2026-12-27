@@ -1,3 +1,4 @@
+import { PluginViews } from "./ExtensionSlots";
 import { ExtensionButtons, ExtensionCommands } from "./ExtensionSlots";
 import { View } from "nsh";
 import { Toolbar, ToolbarGroup, ToolbarSeparator } from "nsh/base";
@@ -108,6 +109,7 @@ export function CommandBar() {
       }
     >
       <View class="flex-row items-center gap-1">
+      <PluginViews slot="toolbar.leading" />
         <If
           when={inArchive()}
           else={
@@ -470,6 +472,7 @@ export function CommandBar() {
 
       <View class="flex-row items-center gap-1.5">
         <ExtensionButtons slot="toolbar" />
+        <PluginViews slot="toolbar.trailing" />
         <ExtensionCommands />
         <If when={!inArchive()}>
           <>

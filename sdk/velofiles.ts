@@ -1,8 +1,8 @@
 import type { Features } from "./features";
 import type { JSX } from "nsh";
-import type { FileEntry } from "explorer-fs";
-import type { PanelServices } from "../src/store/plugins/extensions/services";
-import type { PluginActionContext, PluginSettingSchema } from "../src/store/plugins/types";
+import type { FileEntry } from "./types";
+import type { Platform } from "./platform";
+import type { PluginActionContext, PluginSettingSchema } from "./manifest";
 
 export type Render = () => JSX.Element;
 export interface SettingsPanel {
@@ -18,7 +18,7 @@ export interface Command {
   when?: () => boolean;
 }
 
-export interface PluginAPI {
+export interface PluginAPI extends Platform {
   contribute(features: Features): void;
   registerSettings(render: Render, replaces?: string[]): void;
   registerToolbar(command: Command): void;
@@ -35,8 +35,11 @@ export interface PluginAPI {
   invokeAction(id: string): Promise<void>;
 }
 
+/** Only the app project augments the legacy v1 bindings. New extensions use PluginAPI. */
+export interface LegacyBindings {}
 export interface VeloFilesAPI {
-  readonly services: PanelServices;
+  readonly version: "1.1";
+  readonly services: LegacyBindings;
   /** Register once, synchronously. Return the disposer from the default export. */
   register(id: string, setup: (api: PluginAPI) => void): () => void;
 }

@@ -1,4 +1,4 @@
-import { FileSystem, folderTitleFromPath, logWarn, showNotice, normalizePathKey } from "../../../sdk/host";
+import { FileSystem, folderTitleFromPath, logWarn, showNotice, normalizePathKey } from "../../compat/host";
 import { t } from "./i18n";
 import { tidyEnabled } from "./provider";
 import { activeSmartConditions } from "../../rules/conditions";

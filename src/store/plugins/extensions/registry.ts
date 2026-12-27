@@ -1,3 +1,5 @@
+import { dispatch, platform, resources, satisfied, type Resources } from "./platform";
+import type { Events, Platform, ViewSlot } from "../../../../sdk";
 import type { Features } from "../../../../sdk/features";
 import { computed, signal, type JSX } from "nsh";
 import type { FileEntry } from "explorer-fs";
@@ -11,10 +13,8 @@ import type { PluginActionContext } from "../types";
 import { panelServices } from "./services";
 
 export type Slot = "toolbar" | "sidebar" | "command" | "context";
-interface Contributions {
+interface Contributions extends Resources {
   features: Features;
-  id: string;
-  generation: number;
   commands: (Command & { slot: Slot; contexts?: PluginActionContext[] })[];
   previews: { extensions: string[]; render: (file: FileEntry) => JSX.Element }[];
   status?: Render;
@@ -34,11 +34,23 @@ export const closeExtensionDialog = () => extensionDialog.set(null);
 export function setReady(id: string, build?: number) {
   ready.update((old) => ({ ...old, [id]: build ?? 0 }));
 }
-export const activeExtensions = computed(() => registered().filter((owner) => {
+export const activeExtensions = computed(() => satisfied(registered().filter((owner) => {
   const plugin = getInstalledPlugin(owner.id);
   return plugin?.enabled && plugin.manifest.official && plugin.manifest.ui?.build === ready()[owner.id]
     && !!ready()[owner.id] && (owner.features.available?.() ?? true);
-}));
+})));
+
+export function emit<K extends keyof Events>(name: K, data: Events[K]) {
+  dispatch(activeExtensions(), name, data);
+}
+
+export function viewsFor(slot: ViewSlot) {
+  return activeExtensions().flatMap((owner) => owner.views
+    .filter((view) => view.slot === slot && (view.when?.() ?? true))
+    .map((view) => ({ ...view, key: owner.generation + ":" + view.id, ownerId: owner.id })))
+    .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0) || a.ownerId.localeCompare(b.ownerId)
+      || a.id.localeCompare(b.id));
+}
 
 export function visibleCommands(slot: Slot, context?: PluginActionContext) {
   return activeExtensions().flatMap((owner) => owner.commands.filter((item) =>
@@ -68,7 +80,7 @@ export function restoreRegistration(id: string, previous?: Contributions) {
 
 function register(id: string, setup: (api: PluginAPI) => void) {
   if (!/^official\.[a-z0-9-]+$/.test(id)) throw new Error("Invalid extension owner");
-  const owner: Contributions = { id, generation: ++generation, features: {}, commands: [], previews: [] };
+  const owner: Contributions = { ...resources(id, ++generation), features: {}, commands: [], previews: [] };
   const requireActive = () => {
     const plugin = getInstalledPlugin(id);
     if (!plugin || !activeExtensions().includes(owner)) throw new Error("Inactive extension: " + id);
@@ -83,7 +95,7 @@ function register(id: string, setup: (api: PluginAPI) => void) {
       return command.run();
     } });
   }
-  setup({
+  const api: Omit<PluginAPI, keyof Platform> = {
     contribute(features) { owner.features = features; },
     registerSettings(render, replaces) { owner.settings = { render, replaces, generation: owner.generation }; },
     registerCommand: (c) => add("command", c),
@@ -119,7 +131,16 @@ function register(id: string, setup: (api: PluginAPI) => void) {
       if (!match) throw new Error("Action unavailable for this selection");
       await invokePluginAction(match, context, entries, currentPath());
     },
-  });
+  };
+  const execute = async (key: string) => {
+    requireActive();
+    const [idPart, commandId] = key.includes(":") ? key.split(":") : [id, key];
+    const target = activeExtensions().find((item) => item.id === idPart);
+    const command = target?.commands.find((item) => item.slot === "command" && item.id === commandId);
+    if (!command || !(command.when?.() ?? true)) throw new Error("Command unavailable: " + key);
+    await command.run();
+  };
+  setup({ ...api, ...platform(owner, requireActive, activeExtensions, api, execute) });
   restoreRegistration(id, owner);
   return () => {
     if (registration(id) === owner) restoreRegistration(id);
@@ -128,5 +149,5 @@ function register(id: string, setup: (api: PluginAPI) => void) {
 }
 
 export function createAPI(): VeloFilesAPI {
-  return { services: panelServices(), register };
+  return { version: "1.1", services: panelServices(), register };
 }

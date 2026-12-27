@@ -1,3 +1,4 @@
+import { currentWindowId } from "../../store/windows";
 import { activeModal } from "../../store/plugins/extensions/kernel";
 import { settingsPanel } from "../../store/plugins/extensions/registry";
 import { SearchField } from "../../ui/SearchField";
@@ -19,6 +20,8 @@ import {
   inferPluginCategory,
   installedPlugins,
   installOfficialPlugin,
+  installPluginFromArchive,
+  pickFile,
   isInstallingPlugin,
   localizedPluginText,
   needsPluginMigration,
@@ -545,6 +548,24 @@ export function SettingsPluginsSection(props: {
     if (notice) queueMicrotask(() => dismissToast(notice.id));
   });
 
+  const handleInstallLocal = async () => {
+    const windowId = currentWindowId();
+    const label = t("settings.plugins.installLocal");
+    try {
+      const path = await pickFile("", label, { label, allowAll: false, mismatchMessage: t("settings.plugins.packageFilter"), extensions: new Set(["vfplugin"]) });
+      if (!path) return;
+      const installed = await installPluginFromArchive(path, null, windowId);
+      activeTab.set("installed");
+      showNotice(t("settings.plugins.installSuccess", {
+        name: localizedPluginText(installed.manifest.name, installed.manifest.nameZh),
+      }));
+    } catch (error) {
+      if (!(error instanceof PluginReviewCancelled)) {
+        showNotice(error instanceof Error ? error.message : String(error), true);
+      }
+    }
+  };
+
   const handleInstallOfficial = async (item: OfficialPluginCatalogItem) => {
     const migrating = needsPluginMigration(item.id);
     try {
@@ -679,18 +700,27 @@ export function SettingsPluginsSection(props: {
             </Tab>
           </Tabs>
 
-          <Button
-            testID="plugins-refresh-catalog-btn"
-            label={t(catalogRefreshing() ? "settings.plugins.checkingUpdates" : "settings.plugins.refreshCatalog")}
-            icon="refresh-cw"
-            variant="outline"
-            size="sm"
-            disabled={catalogRefreshing()}
-            onPress={() => {
-              void refreshInstalledPlugins();
-              void refreshOfficialPluginCatalog();
-            }}
-          />
+          <View class="flex-row items-center gap-2">
+            <Button
+              testID="plugins-install-local-btn"
+              label={t("settings.plugins.installLocal")}
+              variant="outline"
+              size="sm"
+              onPress={() => void handleInstallLocal()}
+            />
+            <Button
+              testID="plugins-refresh-catalog-btn"
+              label={t(catalogRefreshing() ? "settings.plugins.checkingUpdates" : "settings.plugins.refreshCatalog")}
+              icon="refresh-cw"
+              variant="outline"
+              size="sm"
+              disabled={catalogRefreshing()}
+              onPress={() => {
+                void refreshInstalledPlugins();
+                void refreshOfficialPluginCatalog();
+              }}
+            />
+          </View>
         </View>
 
         <If when={catalogUnavailable() && !catalogRefreshing() && activeTab() !== "runtime"}>

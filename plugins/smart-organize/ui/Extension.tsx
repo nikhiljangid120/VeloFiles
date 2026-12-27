@@ -1,3 +1,4 @@
+import { connectCollections } from "./collectionTransfer";
 import { tidyEnabled } from "./provider";
 import {
   loadTidyRules,
@@ -24,9 +25,9 @@ import { TidyDryRunDialog } from "./TidyDryRunDialog";
 import { SmartRulesTransferDialog } from "./SmartRulesTransferDialog";
 import { TidyFolderBanner } from "./TidyFolderBanner";
 import { tidyAutoWatchEnabled } from "./tidySettings";
-import { discardPluginHistory } from "../../../sdk/host";
+import { discardPluginHistory } from "../../compat/host";
 import { createPanel } from "./Settings";
-import { bindHost } from "../../../sdk/host";
+import { bindHost } from "../../compat/host";
 
 import type { VeloFilesAPI } from "../../../sdk/velofiles";
 
@@ -34,10 +35,12 @@ export default function activate(api: VeloFilesAPI) {
   bindHost(api.services);
   return api.register("official.smart-organize", (plugin) => {
     plugin.registerSettings(createPanel(), []);
+    connectCollections(plugin.services);
     plugin.contribute({
       available: tidyEnabled,
-      start: loadTidyRules,
+      start() { connectCollections(plugin.services); return loadTidyRules(); },
       stop() {
+        connectCollections(undefined);
         stopTidyAutoWatch();
         closeTidyRuleDialog();
         closeTidyDryRunDialog();

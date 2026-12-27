@@ -1,6 +1,6 @@
 import type { FileEntry } from "explorer-fs";
 import { t } from "./i18n";
-import { folderTitleFromPath, allTaggedRecords, tagsForPath, normalizePathKey } from "../../../sdk/host";
+import { folderTitleFromPath, allTaggedRecords, tagsForPath, normalizePathKey } from "../../compat/host";
 import { activeOrganizerPlugin } from "./provider";
 import { activeSmartConditions, smartConditionError, toRustCondition } from "../../rules/conditions";
 import { queryCollection } from "../../rules/smartQueryService";

@@ -1,6 +1,6 @@
 import type { FileEntry } from "explorer-fs";
 import type { FilePreviewResult } from "file-preview";
-import { panelStyle, Text } from "../../../sdk/host";
+import { panelStyle, Text } from "../../compat/host";
 import { t } from "./i18n";
 import { Model3dViewer } from "./Model3dViewer";
 import { View } from "nsh";

@@ -1,22 +1,21 @@
-import { View } from "nsh";
+import { Text, View } from "nsh";
 import type { VeloFilesAPI } from "../../../sdk/velofiles";
 
 export default function activate(api: VeloFilesAPI) {
-  const { Text, localizedPluginText } = api.services;
   return api.register("official.selection-info", (plugin) => {
-    const title = () => localizedPluginText("Selection info", "选择信息");
+    const title = () => plugin.i18n.text("Selection info", "选择信息");
     const summary = () => {
-      const count = plugin.getSelection().length;
-      return localizedPluginText(count + " selected", "已选 " + count + " 项");
+      const count = plugin.workspace.getSelection().length;
+      return plugin.i18n.text(count + " selected", "已选 " + count + " 项");
     };
     const command = {
       id: "selection-info",
       label: title,
       run() {
-        plugin.openDialog(title, () => (
+        plugin.ui.openDialog(title, () => (
           <View class="gap-2">
-            <Text variant="setting" class="text-foreground">{summary()}</Text>
-            <Each of={plugin.getSelection().slice(0, 10)} key={(file) => file.path}>
+            <Text class="text-foreground">{summary()}</Text>
+            <Each of={plugin.workspace.getSelection().slice(0, 10)} key={(file) => file.path}>
               {(file) => <Text class="text-muted-foreground">{file().name}</Text>}
             </Each>
           </View>
@@ -25,6 +24,6 @@ export default function activate(api: VeloFilesAPI) {
     };
     plugin.registerToolbar(command);
     plugin.registerContextMenu(command, ["file", "dir"]);
-    plugin.registerStatusBar(() => <Text variant="detail" class="text-muted-foreground">{summary()}</Text>);
+    plugin.registerStatusBar(() => <Text class="text-muted-foreground">{summary()}</Text>);
   });
 }

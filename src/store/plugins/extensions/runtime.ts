@@ -1,3 +1,4 @@
+import app from "../../../../nsh.json";
 import { prefsHydrated } from "../../prefs";
 import { appInfo } from "nsh";
 import { Extensions } from "nsh/extensions";
@@ -13,7 +14,7 @@ export function provideTestSources(sources: Record<string, Factory>) {
   if (appInfo().development) testSources = sources;
 }
 
-const prefix = "io.github.shixiaozhong.velofiles.";
+const prefix = app.id + ".";
 const extensionId = (id: string) => prefix + id;
 let starting: Promise<void> | undefined;
 

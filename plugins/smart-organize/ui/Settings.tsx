@@ -13,7 +13,7 @@ import {
   TruncatedText,
   OptionChip,
   SettingCard,
-} from "../../../sdk/host";
+} from "../../compat/host";
 import { TidyDragHandle } from "./TidyDragHandle";
 import { t } from "./i18n";
 import {

@@ -15,7 +15,7 @@ import {
   IconButton,
   Text,
   SettingGroupRow,
-} from "../../../sdk/host";
+} from "../../compat/host";
 import { t } from "./i18n";
 import {
   clearWallpaperImage,

@@ -1,4 +1,4 @@
-import { NshIcon } from "../../../sdk/host";
+import { NshIcon } from "../../compat/host";
 import { t } from "./i18n";
 import { gitVisibleBadgeFor } from "./gitStatus";
 import type { GitStatusKind } from "./gitTypes";

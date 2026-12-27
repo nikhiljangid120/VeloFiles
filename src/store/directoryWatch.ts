@@ -1,3 +1,4 @@
+import { emit } from "./plugins/extensions/registry";
 import { features, folderInfo, isProviderPath } from "./plugins/extensions/kernel";
 import { batch } from "nsh";
 import { FileSystem } from "explorer-fs";
@@ -193,6 +194,7 @@ export function syncDirWatchers(paused = false) {
       }
       if (!changed.length && !rebound.length && !pendingRefreshes.size) return;
       const dirty = new Set([...changed, ...rebound]);
+      if (dirty.size) emit("workspace.directoriesDirty", [...dirty]);
       refreshWatchedPanes(dirty);
       if (!dirty.size) return;
       for (const key of rebound) dirty.delete(key);

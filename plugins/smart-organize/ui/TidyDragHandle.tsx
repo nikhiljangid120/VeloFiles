@@ -1,4 +1,4 @@
-import { rowShape, panelStyle, Icon, Text } from "../../../sdk/host";
+import { rowShape, panelStyle, Icon, Text } from "../../compat/host";
 import { View } from "nsh";
 
 type TidyDrag = { kind: "tidy-rule" | "tidy-step"; id: string };

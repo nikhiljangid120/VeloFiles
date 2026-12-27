@@ -1,5 +1,5 @@
 import type { DirListing } from "explorer-fs";
-import { PluginHost } from "../../sdk/host";
+import { PluginHost } from "../compat/host";
 import { t } from "./i18n";
 import type { InstalledPlugin } from "../../sdk/types";
 type Provider = () => InstalledPlugin | null;

@@ -9,7 +9,7 @@ import {
 } from "./gitStatus";
 import { isGitPluginActive } from "./provider";
 import { gitLiveWatchEnabled, gitScanChildRepos } from "./preferences";
-import { getAllTabsStores, isNonDirectoryPath } from "../../../sdk/host";
+import { getAllTabsStores, isNonDirectoryPath } from "../../compat/host";
 // Live debounced recursive watcher coordinator for active Git repositories across open windows,
 // routed through the optional `official.git-integration` sidecar service plugin.
 

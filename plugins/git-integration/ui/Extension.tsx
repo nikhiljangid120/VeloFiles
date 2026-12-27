@@ -20,7 +20,7 @@ import {
 } from "./gitStatus";
 import { stopGitWatchers, syncGitWatchers, unwatchGitPaths } from "./gitWatch";
 import { createPanel } from "./Settings";
-import { bindHost } from "../../../sdk/host";
+import { bindHost } from "../../compat/host";
 
 import type { VeloFilesAPI } from "../../../sdk/velofiles";
 

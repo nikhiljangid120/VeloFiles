@@ -29,6 +29,7 @@ export function PluginNameWithVersion(props: {
 export function sandboxLabel(policy?: PluginSandbox): string {
   switch (policy) {
     case "selected-files-v1": return t("settings.plugins.sandboxFiles");
+    case "rpc-v1": return t("settings.plugins.sandboxRpc");
     case "metadata-v1": return t("settings.plugins.sandboxMetadata");
     case "preview-v1": return t("settings.plugins.sandboxPreview");
     case "transform-v1": return t("settings.plugins.sandboxTransform");

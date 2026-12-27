@@ -1,5 +1,5 @@
 // Each independently bundled extension gets its own bindings. No host module is evaluated here.
-import type { PanelServices } from "../src/store/plugins/extensions/services";
+import type { LegacyBindings as PanelServices } from "../../sdk/velofiles";
 
 export let adoptPluginSettings: PanelServices["adoptPluginSettings"];
 export let Badge: PanelServices["Badge"];

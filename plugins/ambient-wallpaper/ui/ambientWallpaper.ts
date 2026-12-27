@@ -3,7 +3,7 @@ import {
   pathToFileUrl,
   getSavedPluginSettingValue,
   setPluginSettingValue,
-} from "../../../sdk/host";
+} from "../../compat/host";
 import { isAmbientWallpaperPluginEnabled, OFFICIAL_AMBIENT_WALLPAPER_PLUGIN_ID } from "./provider";
 // Reactive store for the optional `official.ambient-wallpaper` plugin.
 // Zero work, zero timers, and zero wallpaper layers run when the plugin is not installed or disabled.

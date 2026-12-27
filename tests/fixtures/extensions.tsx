@@ -1,13 +1,16 @@
 import { effect, mount, signal, View } from "nsh";
 import { Button, Text } from "../../src/ui";
 import { reconcileFeatures, extensionService } from "../../src/store/plugins/extensions/kernel";
-import { ExtensionButtons, ExtensionStatus, ExtensionSlot } from "../../src/components/ExtensionSlots";
+import { ExtensionButtons, ExtensionStatus, ExtensionSlot, PluginViews } from "../../src/components/ExtensionSlots";
 import { pluginsHydrated, setPluginEnabled } from "../../src/store/plugins";
 import {
-  createAPI, previewFor, setReady, settingsPanel, visibleCommands,
+  emit, createAPI, previewFor, setReady, settingsPanel, visibleCommands,
 } from "../../src/store/plugins/extensions/registry";
 import imageTools from "../../plugins/image-tools/ui/Extension";
 
+const events = signal(0);
+const result = signal("");
+let stale: (() => number) | undefined;
 const starts = signal(0);
 const stops = signal(0);
 const id = "official.image-tools";
@@ -16,7 +19,16 @@ let dispose = () => {};
 function update() {
   const previous = dispose;
   dispose = api.register(id, (plugin) => {
-    const command = { id: "demo", label: () => "Toolbar demo", run() {} };
+    plugin.services.provide("counter", "1.2.0", { read: () => events() });
+    plugin.events.on("file.created", () => events.update((v) => v + 1));
+    plugin.ui.registerView({ id: "counter", slot: "statusbar.right", render: () => <Text>{"Count " + events()}</Text> });
+    const command = { id: "demo", label: () => "Toolbar demo", async run() {
+      const service = plugin.services.resolve<{ read(): number }>("counter", "^1.1.0")!;
+      stale = service.read;
+      if (plugin.services.resolve("counter", "^2.0.0")) throw new Error("Wrong version");
+      await plugin.storage.set("count", service.read());
+      result.set("Stored " + await plugin.storage.get("count"));
+    } };
     plugin.contribute({
       start() { starts.update((value) => value + 1); },
       stop() { stops.update((value) => value + 1); },
@@ -24,7 +36,7 @@ function update() {
       search: () => <Text>{extensionService<string>(id, "greeting")}</Text>,
     });
     plugin.registerToolbar(command);
-    plugin.registerCommand(command);
+    plugin.commands.register(command);
     plugin.registerSidebar(command);
     plugin.registerContextMenu(command, ["file"]);
     plugin.registerStatusBar(() => <Text>Extension status</Text>);
@@ -50,6 +62,12 @@ mount(() => {
       <If when={settingsPanel(id)}>{(panel) => panel().render()}</If>
       <ExtensionButtons slot="toolbar" />
       <ExtensionStatus />
+      <PluginViews slot="statusbar.right" />
+      <Text>{result() + " events " + events()}</Text>
+      <Button label="Signal" onPress={() => emit("file.created", "demo")} />
+      <Button label="Check stale" onPress={() => {
+        try { stale?.(); result.set("Leak"); } catch { result.set("Blocked"); }
+      }} />
       <ExtensionSlot name="search" />
       <Text>{"Lifecycle " + starts() + "/" + stops()}</Text>
       <If when={previewFor("demo") && visibleCommands("context", "file").length === 1 &&

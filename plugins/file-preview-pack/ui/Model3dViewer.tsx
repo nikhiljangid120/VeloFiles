@@ -1,4 +1,4 @@
-import { colors, parseCssColorToRgba, Badge, Button, Text } from "../../../sdk/host";
+import { colors, parseCssColorToRgba, Badge, Button, Text } from "../../compat/host";
 import type { Model3dPreview } from "file-preview";
 import { t } from "./i18n";
 import {

@@ -1,4 +1,4 @@
-import { getInstalledPlugin, activeVirtualFolderProvider } from "../../../sdk/host";
+import { getInstalledPlugin, activeVirtualFolderProvider } from "../../compat/host";
 import type { InstalledPlugin } from "../../../sdk/types";
 export const OFFICIAL_SMART_ORGANIZE_PLUGIN_ID = "official.smart-organize";
 export function activeOrganizerPlugin() {
