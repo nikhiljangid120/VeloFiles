@@ -42,7 +42,6 @@ export type {
 export {
   BUNDLED_FONT_FAMILY,
   DEFAULT_FONT_SIZE,
-  FONT_SIZE_PRESETS,
   MAX_FONT_SIZE,
   MIN_FONT_SIZE,
 } from "./preferences/model";

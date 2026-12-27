@@ -9,6 +9,7 @@ WinUI is the default. VeloFiles Classic uses the original neutral surfaces, 6pt 
 | Change design, appearance or accent | Update surfaces and the selected preview together, without remounting the shell | Immediate |
 | Choose a design preview | Focus ring, hover wash and pressed feedback | No scale |
 | Standard controls and dialogs | Active shadcn-nsh control and surface presets | Use the library's reduced motion settings |
+| Adjust interface text size | The thumb grows on hover and press. It snaps to seven stops and updates the sample immediately. Release applies the new size across the app. | Keep the thumb at its resting size and update the sample immediately. |
 
 ## Desktop typography
 

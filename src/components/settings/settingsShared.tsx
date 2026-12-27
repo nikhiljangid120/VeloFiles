@@ -260,6 +260,7 @@ export function matchesFilter(query: string, keywords: string): boolean {
 export function OptionChip(props: {
   label: string;
   selected: boolean;
+  fitLabel?: boolean;
   icon?: IconName;
   a11y?: string;
   testID?: string;
@@ -271,13 +272,13 @@ export function OptionChip(props: {
       testID={props.testID}
       accessibilityLabel={props.a11y ?? props.label}
       onPress={props.onPress}
-      class="h-8 flex-1 flex-row items-center justify-center gap-1.5 border px-3"
+      class={`h-8 flex-row items-center justify-center gap-1.5 border px-3 ${props.fitLabel ? "grow shrink min-w-0" : "flex-1"}`}
     >
       <If when={props.icon}>
         {(ic) => <Icon name={ic()} size={13} tone={props.selected ? "primary" : "muted"} />}
       </If>
       <Text
-        variant="control" class={`truncate ${
+        variant="control" class={`min-w-0 shrink truncate ${
           props.selected ? "font-semibold text-foreground" : "text-muted-foreground"
         }`}
       >

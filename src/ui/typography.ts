@@ -14,7 +14,6 @@ export type FontSizePreference = "system" | number;
 export const DEFAULT_FONT_SIZE = 14;
 export const MIN_FONT_SIZE = 12;
 export const MAX_FONT_SIZE = 18;
-export const FONT_SIZE_PRESETS = [12, 13, 14, 15, 16, 18] as const;
 
 // Desktop sizes before native font scaling. Each role borrows the active
 // preset's weight and tracking, including on a live design switch.

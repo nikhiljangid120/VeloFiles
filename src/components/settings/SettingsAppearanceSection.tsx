@@ -20,7 +20,6 @@ import {
   colorStyle,
   customAccentColor,
   DEFAULT_FONT_SIZE,
-  FONT_SIZE_PRESETS,
   fontFamilyPref,
   fontSizePref,
   iconStyle,
@@ -64,6 +63,7 @@ import {
   Input,
   normalizeHexColor,
   quoteFontFamily,
+  ScaleSlider,
   Separator,
   Text,
   type ColorStyle,
@@ -148,6 +148,115 @@ function colorStyleDesc(style: ColorStyle): string {
   }
 }
 
+function FontSizeSetting(props: { previewHeading: string }) {
+  const preview = signal<number | null>(null);
+  const followsSystem = () => fontSizePref() === "system";
+  const size = () => {
+    const current = preview() ?? fontSizePref();
+    return current === "system" ? clampFontSize(DEFAULT_FONT_SIZE * fontScale()) : current;
+  };
+  const canDecrease = () => !followsSystem() && size() > MIN_FONT_SIZE;
+  const canIncrease = () => !followsSystem() && size() < MAX_FONT_SIZE;
+  const valueLabel = () => {
+    if (followsSystem()) return `${Math.round(fontScale() * 100)}%`;
+    return size() === DEFAULT_FONT_SIZE
+      ? `${size()}px · ${t("settings.typography.sizeDefaultBadge")}`
+      : `${size()}px`;
+  };
+  // Keep the track under the pointer. Only the sample changes until release.
+  const previewStyle = (variant: "section" | "detail") => {
+    const value = preview();
+    if (value === null) return;
+    const ratio = value / (DEFAULT_FONT_SIZE * fontScale());
+    const metrics = textMetrics(variant);
+    return { fontSize: metrics.fontSize * ratio, lineHeight: Number(metrics.lineHeight) * ratio };
+  };
+  let manualSize: number | undefined;
+
+  return (
+    <View testID="font-size-selector" class="gap-2">
+      <View class="flex-row flex-wrap items-center justify-between gap-2">
+        <View class="flex-row items-center gap-2">
+          <Text variant="detail" class="font-medium text-muted-foreground">
+            {t("settings.typography.fontSize")}
+          </Text>
+          <Badge label={valueLabel()} />
+        </View>
+        <View class="flex-row items-center gap-2">
+          <Text variant="detail" class="text-muted-foreground">{t("settings.typography.sizeSystem")}</Text>
+          <Switch
+            testID="font-size-option-system"
+            accessibilityLabel={t("settings.typography.sizeSystemA11y")}
+            checked={followsSystem()}
+            onCheckedChange={(checked) => {
+              if (checked) manualSize = size();
+              setFontSizePreference(checked ? "system" : (manualSize ?? size()));
+            }}
+          />
+        </View>
+      </View>
+      <ScaleSlider
+        testID="font-size-slider"
+        accessibilityLabel={t("settings.typography.fontSize")}
+        value={size()}
+        min={MIN_FONT_SIZE}
+        max={MAX_FONT_SIZE}
+        step={1}
+        tickCount={MAX_FONT_SIZE - MIN_FONT_SIZE + 1}
+        disabled={followsSystem()}
+        onValueChange={(value) => preview.set(value)}
+        onValueCommit={(value) => {
+          setFontSizePreference(value);
+          preview.set(null);
+        }}
+        start={
+          <Button
+            class="size-8 p-0"
+            testID="font-size-dec"
+            tooltip={t("settings.typography.decreaseSize")}
+            accessibilityLabel={t("settings.typography.decreaseSize")}
+            disabled={!canDecrease()}
+            onPress={() => setFontSizePreference(size() - 1)}
+          >
+            <Text variant="body" class={canDecrease() ? "text-muted-foreground" : "text-muted-foreground/50"}>
+              A
+            </Text>
+          </Button>
+        }
+        end={
+          <Button
+            class="size-8 p-0"
+            testID="font-size-inc"
+            tooltip={t("settings.typography.increaseSize")}
+            accessibilityLabel={t("settings.typography.increaseSize")}
+            disabled={!canIncrease()}
+            onPress={() => setFontSizePreference(size() + 1)}
+          >
+            <Text
+              variant="display"
+              class={`font-semibold ${canIncrease() ? "text-foreground" : "text-muted-foreground/50"}`}
+            >
+              A
+            </Text>
+          </Button>
+        }
+      />
+      <View
+        testID="typography-preview"
+        style={rowShape()}
+        class="mt-1 gap-0.5 border border-border/80 bg-card px-3 py-2"
+      >
+        <Text variant="section" style={previewStyle("section")} class="text-foreground">
+          {props.previewHeading}
+        </Text>
+        <Text variant="detail" style={previewStyle("detail")} class="text-muted-foreground">
+          {t("settings.typography.previewSample")}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 export function SettingsAppearanceSection(props: { showCard: ShowCardFn }) {
   const isDark = () => colorScheme() === "dark";
   const systemAccentHex = () => normalizeHexColor(systemAccentColor());
@@ -180,21 +289,6 @@ export function SettingsAppearanceSection(props: { showCard: ShowCardFn }) {
     if (next) {
       void loadSystemFonts();
     }
-  };
-  const effectiveNumericFontSize = () => {
-    const pref = fontSizePref();
-    return typeof pref === "number"
-      ? pref
-      : clampFontSize(Math.round(DEFAULT_FONT_SIZE * fontScale()));
-  };
-  const fontSizeBadgeLabel = () => {
-    const pref = fontSizePref();
-    if (pref === "system") {
-      return `${Math.round(fontScale() * 100)}% · ${t("settings.typography.sizeSystemBadge")}`;
-    }
-    return pref === DEFAULT_FONT_SIZE
-      ? `${pref}px · ${t("settings.typography.sizeDefaultBadge")}`
-      : `${pref}px`;
   };
   const liveTypographyPreviewHeading = () => {
     const themeOpt = APPEARANCE_OPTIONS.find((opt) => opt.id === themePref());
@@ -571,8 +665,9 @@ export function SettingsAppearanceSection(props: { showCard: ShowCardFn }) {
               <Text variant="detail" class="font-medium text-muted-foreground">
                 {t("settings.typography.fontFamily")}
               </Text>
-              <View testID="font-family-selector" class="flex-row gap-2">
+              <View testID="font-family-selector" class="flex-row flex-wrap gap-2">
                 <OptionChip
+                  fitLabel
                   label={t("settings.typography.bundled")}
                   a11y={t("settings.typography.bundledA11y")}
                   testID="font-option-bundled"
@@ -580,6 +675,7 @@ export function SettingsAppearanceSection(props: { showCard: ShowCardFn }) {
                   onPress={() => setFontFamilyPreference("bundled")}
                 />
                 <OptionChip
+                  fitLabel
                   label={t("settings.typography.systemDefault")}
                   a11y={t("settings.typography.systemDefaultA11y")}
                   testID="font-option-system"
@@ -587,6 +683,7 @@ export function SettingsAppearanceSection(props: { showCard: ShowCardFn }) {
                   onPress={() => setFontFamilyPreference("system")}
                 />
                 <OptionChip
+                  fitLabel
                   label={
                     isCustomSystemFont()
                       ? fontFamilyPref()
@@ -707,69 +804,7 @@ export function SettingsAppearanceSection(props: { showCard: ShowCardFn }) {
 
             <Separator class="my-0" />
 
-            {/* Font Size selector + fine stepper */}
-            <View class="gap-2">
-              <View class="flex-row items-center justify-between gap-2">
-                <Text variant="detail" class="font-medium text-muted-foreground">
-                  {t("settings.typography.fontSize")}
-                </Text>
-                <View class="flex-row items-center gap-1.5">
-                  <IconButton
-                    icon="minus"
-                    size="xs"
-                    testID="font-size-dec"
-                    tooltip={t("settings.typography.decreaseSize")}
-                    accessibilityLabel={t("settings.typography.decreaseSize")}
-                    disabled={effectiveNumericFontSize() <= MIN_FONT_SIZE}
-                    onPress={() => setFontSizePreference(effectiveNumericFontSize() - 1)}
-                  />
-                  <Badge label={fontSizeBadgeLabel()} />
-                  <IconButton
-                    icon="plus"
-                    size="xs"
-                    testID="font-size-inc"
-                    tooltip={t("settings.typography.increaseSize")}
-                    accessibilityLabel={t("settings.typography.increaseSize")}
-                    disabled={effectiveNumericFontSize() >= MAX_FONT_SIZE}
-                    onPress={() => setFontSizePreference(effectiveNumericFontSize() + 1)}
-                  />
-                </View>
-              </View>
-              <View testID="font-size-selector" class="flex-row flex-wrap gap-1.5">
-                <OptionChip
-                  label={t("settings.typography.sizeSystem")}
-                  a11y={t("settings.typography.sizeSystemA11y")}
-                  testID="font-size-option-system"
-                  selected={fontSizePref() === "system"}
-                  onPress={() => setFontSizePreference("system")}
-                />
-                <Each of={FONT_SIZE_PRESETS} key={(s) => String(s)}>
-                  {(size) => (
-                    <OptionChip
-                      label={`${size()}px`}
-                      a11y={t("settings.typography.sizePresetA11y", { size: size() })}
-                      testID={`font-size-option-${size()}`}
-                      selected={fontSizePref() === size()}
-                      onPress={() => setFontSizePreference(size())}
-                    />
-                  )}
-                </Each>
-              </View>
-            </View>
-
-            {/* Live Typography Preview */}
-            <View
-              testID="typography-preview"
-              style={rowShape()}
-              class="gap-0.5 border border-border/80 bg-card px-3 py-2"
-            >
-              <Text variant="section" class="text-foreground">
-                {liveTypographyPreviewHeading()}
-              </Text>
-              <Text variant="detail" class="text-muted-foreground">
-                {t("settings.typography.previewSample")}
-              </Text>
-            </View>
+            <FontSizeSetting previewHeading={liveTypographyPreviewHeading()} />
           </View>
         </SettingCard>
       </If>

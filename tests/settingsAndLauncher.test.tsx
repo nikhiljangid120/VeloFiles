@@ -358,8 +358,24 @@ test("uses bundled Noto Sans SC by default, enumerates system fonts, and scales 
   // Bundled Noto Sans SC remains as CJK fallback behind the selected system font
   expect(app.spanStyle("text:Home").fontFamily ?? "").toContain("Noto Sans SC");
 
-  // Switch font size via preset pill and fine + stepper and verify live native setFontScale() scaling
-  await app.press("id:font-size-option-16");
+  // The scale has seven stops, from 12px through 18px.
+  const slider = "id:font-size-slider";
+  const thumb = "label:Font size";
+  const canvas = app.layout("id:settings-scroll-canvas")!;
+  const savedSize = () => JSON.parse(app.storage()["explorer.prefs.v1"] ?? "{}").fontSize;
+  expect(app.accessibility(thumb)?.role).toBe("adjustable");
+  await app.wheel("id:settings-scroll-canvas", { y: app.layout(slider)!.y - canvas.y - canvas.height / 2 });
+  const rail = app.layout(slider)!;
+  const travel = rail.width - app.layout(thumb)!.width;
+  await app.dragAndHold(thumb, { x: travel / 3, y: 0 });
+  expect(app.texts()).toContain("16px");
+  expect(app.layout(slider)!.y).toBe(rail.y);
+  expect(app.spanStyle("id:typography-preview >> text:VeloFiles").fontSize).toBe(16);
+  expect(app.spanStyle("text:Home").fontSize).toBe(13);
+  expect(savedSize()).toBe(14);
+  await app.drop();
+  await app.waitUntil(() => savedSize() === 16);
+  expect(app.accessibility(thumb)?.value).toBe("16");
   expect(Math.abs(app.spanStyle("text:Home").fontSize - (13 * 16) / 14)).toBeLessThan(0.05);
   const page = app.spanStyle("id:settings-content-column >> text:Appearance");
   expect(Math.abs(page.fontSize - (18 * 16) / 14)).toBeLessThan(0.05);
@@ -368,13 +384,22 @@ test("uses bundled Noto Sans SC by default, enumerates system fonts, and scales 
 
   await app.press("id:font-size-inc");
   expect(Math.abs(app.spanStyle("text:Home").fontSize - (13 * 17) / 14)).toBeLessThan(0.05);
+  await app.press("id:font-size-inc");
+  await app.waitUntil(() => savedSize() === 18);
+  expect(app.enabled("id:font-size-inc")).toBe(false);
+  await app.press("id:font-size-dec");
 
   // Switch to Follow system font scale and verify persistence
   await app.press("id:font-size-option-system");
-  await app.waitUntil(() => {
-    const raw = app.storage()["explorer.prefs.v1"];
-    return typeof raw === "string" && JSON.parse(raw).fontSize === "system";
-  });
+  await app.waitUntil(() => savedSize() === "system");
+  expect(app.enabled("id:font-size-inc")).toBe(false);
+  expect(app.enabled("id:font-size-dec")).toBe(false);
+  expect(app.accessibility(thumb)?.disabled).toBe(true);
+  await app.press("id:font-size-option-system");
+  await app.waitUntil(() => savedSize() === 17);
+  await app.drag(thumb, { x: -travel, y: 0 });
+  await app.waitUntil(() => savedSize() === 12);
+  expect(app.enabled("id:font-size-dec")).toBe(false);
 
   // Reset restores bundled Noto Sans SC + 13px default sidebar nav size
   await app.press("id:typography-reset-btn");
