@@ -4,7 +4,7 @@ Builds VeloFiles for Windows with the indexing service.
 
 .DESCRIPTION
 Builds `VeloFilesIndexService.exe` in release mode, runs `nsh package --target windows`,
-copies the service alongside `VeloFiles.exe`, refreshes `VeloFiles.zip`,
+verifies the service in the NSH portable and update archives,
 compiles the Inno Setup installer (`VeloFiles-setup.exe`) when `ISCC.exe` is available,
 and generates the NSH whole-app update manifest (`latest.json`) for GitHub Releases.
 #>
@@ -456,7 +456,8 @@ try {
     Write-Host "[1/5] Skipping VeloFilesIndexService build (-SkipServiceBuild)."
   }
 
-  $serviceSrc = Join-Path $repoRoot "ext\quick-search\target\release\VeloFilesIndexService.exe"
+  $serviceAsset = "ext/quick-search/target/release/VeloFilesIndexService.exe"
+  $serviceSrc = Join-Path $repoRoot $serviceAsset
   if (-not (Test-Path -LiteralPath $serviceSrc -PathType Leaf)) {
     throw "Missing service binary at '$serviceSrc'. Run without -SkipServiceBuild first."
   }
@@ -479,39 +480,38 @@ try {
     throw "Expected packaged directory at '$stageDir'."
   }
 
-  Write-Host "[3/5] Bundling the indexing service..."
-  $bundledService = Join-Path $stageDir "VeloFilesIndexService.exe"
-  Copy-Item -LiteralPath $serviceSrc -Destination $bundledService -Force
-
-  Write-Host "[4/5] Rebuilding portable ZIP with bundled service binary..."
-  $zipPath = Join-Path $resolvedOutDir "VeloFiles.zip"
-  if (Test-Path -LiteralPath $zipPath) {
-    Remove-Item -LiteralPath $zipPath -Force
-  }
-  Add-Type -AssemblyName "System.IO.Compression.FileSystem"
-  [System.IO.Compression.ZipFile]::CreateFromDirectory(
-    $stageDir,
-    $zipPath,
-    [System.IO.Compression.CompressionLevel]::Optimal,
-    $true
-  )
-
-  $zipArchive = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
-  try {
-    $entries = $zipArchive.Entries.FullName -replace '\\', '/'
-    if ($entries -notcontains "VeloFiles/VeloFilesIndexService.exe") {
-      throw "Verification failed: missing indexing service in '$zipPath'."
-    }
-  } finally {
-    $zipArchive.Dispose()
+  Write-Host "[3/5] Verifying the staged indexing service..."
+  $servicePath = "nsh/assets/$serviceAsset"
+  $bundledService = Join-Path $stageDir $servicePath
+  $serviceHash = (Get-FileHash -LiteralPath $serviceSrc -Algorithm SHA256).Hash
+  if ((Get-FileHash -LiteralPath $bundledService -Algorithm SHA256).Hash -ne $serviceHash) {
+    throw "The staged indexing service differs from '$serviceSrc'."
   }
 
+  Write-Host "[4/5] Verifying the portable and update ZIPs..."
   $manifest = Get-Content -LiteralPath (Join-Path $repoRoot "nsh.json") -Raw | ConvertFrom-Json
   $appId = [string]$manifest.id
-  # NSH also writes an update ZIP before the helper executables are staged.
+  $zipPath = Join-Path $resolvedOutDir "VeloFiles.zip"
   $nshArchive = Join-Path $resolvedOutDir "VeloFiles-$($manifest.version)-windows-${updaterArch}.zip"
-  if (Test-Path -LiteralPath $nshArchive -PathType Leaf) {
-    Copy-Item -LiteralPath $zipPath -Destination $nshArchive -Force
+  Add-Type -AssemblyName "System.IO.Compression.FileSystem"
+  foreach ($archivePath in @($zipPath, $nshArchive)) {
+    $zipArchive = [System.IO.Compression.ZipFile]::OpenRead($archivePath)
+    try {
+      $entry = $zipArchive.GetEntry("VeloFiles/$servicePath")
+      if ($null -eq $entry) {
+        throw "Missing indexing service in '$archivePath'."
+      }
+      $stream = $entry.Open()
+      try {
+        if ((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $serviceHash) {
+          throw "Incorrect indexing service in '$archivePath'."
+        }
+      } finally {
+        $stream.Dispose()
+      }
+    } finally {
+      $zipArchive.Dispose()
+    }
   }
 
   $issPath = Join-Path $resolvedOutDir "VeloFiles.iss"
@@ -520,8 +520,7 @@ try {
   }
 
   $setupPath = Join-Path $resolvedOutDir "VeloFiles-setup.exe"
-  # The initial NSH installer lacks both helper executables. Only distribute
-  # an installer compiled from the final staging directory, even with -SkipInstaller.
+  # Only distribute the installer with our custom Explorer and uninstall hooks.
   if (Test-Path -LiteralPath $setupPath -PathType Leaf) {
     Remove-Item -LiteralPath $setupPath -Force
   }
@@ -557,7 +556,7 @@ try {
   # Canonical `<name>-<version>-<os>-<arch>.zip` name required by `nsh update-manifest`
   # (`windows-x86_64` on x64, `windows-aarch64` on ARM64).
   $versionedZip = Join-Path $releaseDir "VeloFiles-${appVersion}-windows-${updaterArch}.zip"
-  Copy-Item -LiteralPath $zipPath -Destination $versionedZip -Force
+  Copy-Item -LiteralPath $nshArchive -Destination $versionedZip -Force
   $releaseAssets.Add($versionedZip)
 
   if (Test-Path -LiteralPath $setupPath -PathType Leaf) {

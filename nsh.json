@@ -6,6 +6,9 @@
   "icon": "assets/icon.png",
   "singleInstance": true,
   "windows": {
+    "assets": [
+      "ext/quick-search/target/release/VeloFilesIndexService.exe"
+    ],
     "removeOnUninstall": [
       "updates",
       "logs"
