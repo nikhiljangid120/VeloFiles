@@ -276,8 +276,8 @@ export function SettingsAboutSection(props: { showCard: ShowCardFn; cpuCount: nu
           >
             {/* Row 1: Update Status + Check / Download / Install Controls */}
             <View class="gap-2.5 border-b border-border/60 px-4 py-3.5">
-              <View class="flex-row items-center justify-between gap-4">
-                <View class="flex-1 min-w-0 flex-row items-start gap-3">
+              <View class="flex-row flex-wrap items-center justify-end gap-x-4 gap-y-2.5">
+                <View class="grow shrink basis-[184px] min-w-0 flex-row items-start gap-3">
                   <View class="mt-0.5 w-5 shrink-0 items-center justify-center">
                     <Icon
                       name={statusIcon()}
@@ -512,7 +512,7 @@ export function SettingsAboutSection(props: { showCard: ShowCardFn; cpuCount: nu
               title={t("settings.about.updateShowNotesTitle")}
               description={t("settings.about.updateShowNotesDesc")}
               right={
-                <View class="flex-row items-center gap-3">
+                <View class="flex-row flex-wrap items-center justify-end gap-3">
                   <Button
                     label={t("settings.about.updateViewCurrentNotes")}
                     variant="outline"
@@ -550,37 +550,26 @@ export function SettingsAboutSection(props: { showCard: ShowCardFn; cpuCount: nu
 
             {/* Row 7: Acceleration Proxy (shown when route is Auto or Proxy only) */}
             <If when={updateRouteMode() !== "github"}>
-              <View class="gap-2.5 px-4 py-3.5">
-                <View class="flex-row items-center justify-between gap-4">
-                  <View class="flex-1 min-w-0 flex-row items-center gap-3">
-                    <View class="w-5 shrink-0 items-center justify-center">
-                      <Icon name="arrow-up-down" size={15} tone="muted" />
-                    </View>
-                    <View class="flex-1 min-w-0 gap-0.5">
-                      <Text variant="setting" class="text-foreground">
-                        {t("settings.about.updateProxyTitle")}
-                      </Text>
-                      <Text variant="detail" class="text-muted-foreground">
-                        {updateRouteMode() === "proxy"
-                          ? t("settings.about.updateProxyDescOnly")
-                          : t("settings.about.updateProxyDesc")}
-                      </Text>
-                    </View>
-                  </View>
-                  <View class="shrink-0">
-                    <SettingSelect
-                      testID="about-update-proxy-trigger"
-                      accessibilityLabel={t("settings.about.updateProxyA11y")}
-                      value={updateProxyPreset()}
-                      options={UPDATE_PROXY_OPTIONS}
-                      onChange={setUpdateProxyPreset}
-                      selectedLabel={proxyLabel()}
-                    />
-                  </View>
-                </View>
-
+              <SettingGroupRow
+                icon="arrow-up-down"
+                title={t("settings.about.updateProxyTitle")}
+                description={updateRouteMode() === "proxy"
+                  ? t("settings.about.updateProxyDescOnly")
+                  : t("settings.about.updateProxyDesc")}
+                last
+                right={
+                  <SettingSelect
+                    testID="about-update-proxy-trigger"
+                    accessibilityLabel={t("settings.about.updateProxyA11y")}
+                    value={updateProxyPreset()}
+                    options={UPDATE_PROXY_OPTIONS}
+                    onChange={setUpdateProxyPreset}
+                    selectedLabel={proxyLabel()}
+                  />
+                }
+              >
                 <If when={updateProxyPreset() === "custom"}>
-                  <View class="gap-1 pl-8">
+                  <View class="gap-1 pl-8 pt-1">
                     <Input
                       testID="about-custom-proxy-input"
                       value={updateCustomProxyUrl()}
@@ -596,7 +585,7 @@ export function SettingsAboutSection(props: { showCard: ShowCardFn; cpuCount: nu
                     </If>
                   </View>
                 </If>
-              </View>
+              </SettingGroupRow>
             </If>
           </View>
         </View>

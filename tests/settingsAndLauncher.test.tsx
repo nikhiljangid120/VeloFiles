@@ -1490,6 +1490,46 @@ test("exposes grouped update preferences in About, records last checked time, an
   await app.waitFor("Enter a valid HTTPS proxy URL (e.g. https://gh-proxy.com).");
 });
 
+test("About keeps update descriptions readable when the controls no longer fit beside them", async () => {
+  const app = await open(APP_ENTRY, {
+    ...DESKTOP,
+    width: 952,
+    locale: "zh-CN",
+    storage: { "explorer.prefs.v1": JSON.stringify({ sidebarWidth: 340, designTheme: "heroui" }) },
+  });
+  await app.waitFor("App.tsx");
+  await app.keyboard.press("mod+,");
+  await app.waitFor("id:settings-nav-about");
+  await app.press("id:settings-nav-about");
+  await app.waitFor("id:about-update-route-trigger");
+  const rows = [
+    ["更新后显示更新内容", "about-changelog-btn"],
+    ["下载线路", "about-update-route-trigger"],
+    ["加速代理", "about-update-proxy-trigger"],
+  ];
+  // With a wide sidebar these give the settings group 322, 760 and 190 points.
+  for (const width of [952, 1400, 820]) {
+    await app.setViewport(width, 800);
+    const group = app.layout("id:about-updates-group")!;
+    for (const [title, control] of rows) {
+      const label = app.layout("text:" + title)!;
+      const field = app.layout("id:" + control)!;
+      expect(field.x).toBeGreaterThan(group.x);
+      expect(field.x + field.width).toBeLessThan(group.x + group.width);
+      if (width === 1400) {
+        expect(field.x).toBeGreaterThan(label.x + label.width);
+      } else {
+        expect(label.width).toBeGreaterThan(group.width * 0.6);
+        expect(field.y).toBeGreaterThan(label.y + label.height);
+      }
+    }
+  }
+  await app.scroll("id:settings-scroll-canvas", 5000);
+  await app.press("id:about-update-route-trigger");
+  await app.press("仅 GitHub");
+  await app.waitFor("id:about-update-proxy-trigger", { state: "gone" });
+});
+
 test("restores Settings scroll on tab return and resets it on section change", async () => {
   const app = await open(APP_ENTRY, { ...DESKTOP, height: 540 });
   await app.waitFor("App.tsx");

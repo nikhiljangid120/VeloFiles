@@ -332,11 +332,13 @@ export function SettingGroupRow(props: {
   info?: string | null;
   last?: boolean;
   right?: JSX.Element;
+  children?: JSX.Element;
 }) {
   return (
     <View class={`gap-1.5 px-4 py-3.5 ${props.last ? "" : "border-b border-border/60"}`}>
-      <View class="flex-row items-center justify-between gap-4">
-        <View class="flex-1 min-w-0 flex-row items-center gap-3">
+      {/* Reserve a readable label column before placing the control on the same line. */}
+      <View class="flex-row flex-wrap items-center justify-end gap-x-4 gap-y-2.5">
+        <View class="grow shrink basis-[184px] min-w-0 flex-row items-center gap-3">
           <View class="w-5 shrink-0 items-center justify-center">
             <Icon name={props.icon} size={15} tone="muted" />
           </View>
@@ -347,8 +349,9 @@ export function SettingGroupRow(props: {
             </If>
           </View>
         </View>
-        <View class="shrink-0">{props.right}</View>
+        <View class="shrink-0 max-w-full">{props.right}</View>
       </View>
+      {props.children}
       <If when={props.note}>
         {(note) => <Text variant="detail" class="pl-8 text-muted-foreground">{note()}</Text>}
       </If>

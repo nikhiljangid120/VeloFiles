@@ -34,7 +34,8 @@ export function SelectField<T extends string>(props: {
         leading={props.leading}
         size="md"
         style={{
-          ...(props.width === "fill" ? { flex: 1, minWidth: 0 } : { width: props.width ?? SELECT_WIDTH }),
+          ...(props.width === "fill" ? { flex: 1 } : { width: props.width ?? SELECT_WIDTH, maxWidth: "100%" }),
+          minWidth: 0,
           height: height(), minHeight: height(),
         }}
       />
