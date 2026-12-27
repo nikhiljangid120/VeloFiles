@@ -17,6 +17,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 mod trust;
+mod extension;
 mod files;
 pub use trust::payload as signing_payload;
 #[cfg(any(windows, test))]
@@ -57,6 +58,7 @@ struct MinimalManifest {
     pub version: String,
     min_app_version: Option<String>,
     pub runtime: String,
+    ui: Option<extension::UiPackage>,
     pub entry: String,
     #[serde(default)]
     permissions: Vec<String>,
@@ -194,9 +196,10 @@ fn validate_plugin_dir(dir: &Path) -> Result<(MinimalManifest, String), String> 
     if parsed.version.trim().is_empty() {
         return Err("plugin.json `version` cannot be empty.".to_owned());
     }
-    if !matches!(parsed.runtime.as_str(), "script" | "sidecar") {
+    extension::validate(&parsed)?;
+    if !matches!(parsed.runtime.as_str(), "script" | "sidecar" | "nsh-extension") {
         return Err(format!(
-            "Unsupported plugin runtime “{}” (expected \"script\" or \"sidecar\").",
+            "Unsupported plugin runtime “{}” (expected script, sidecar or nsh-extension).",
             parsed.runtime
         ));
     }
@@ -330,15 +333,18 @@ fn rename_dir_with_retry(src: &Path, dst: &Path) -> std::io::Result<()> {
 fn commit_staged_plugin(staging_content_dir: &Path, plugins_root: &Path, approval: Option<&str>) -> Result<InstalledPluginRecord, String> {
     let (minimal, manifest_json) = validate_plugin_dir(staging_content_dir)?;
     let identity = trust::inspect(staging_content_dir, &minimal, false)?;
-    if minimal.runtime != "sidecar" || minimal.sandbox.is_none() {
+    if minimal.runtime != "nsh-extension" && (minimal.runtime != "sidecar" || minimal.sandbox.is_none()) {
         return Err("An updated AppContainer plugin is required".into());
+    }
+    if minimal.ui.is_some() {
+        extension::package(staging_content_dir, &minimal)?;
     }
     let final_dir = plugins_root.join(&minimal.id);
     // Only a verified installed release can block replacement. Legacy migrations
     // (including same-version upgrades) still go through permission review.
     if let Ok((old, _)) = validate_plugin_dir(&final_dir)
         && old.id == minimal.id
-        && old.sandbox.is_some()
+        && (old.sandbox.is_some() || old.runtime == "nsh-extension")
         && PluginHost::compare_versions(old.version.clone(), minimal.version.clone()) == Some(1)
         && trust::inspect(&final_dir, &old, true).is_ok()
     {
@@ -355,9 +361,7 @@ fn commit_staged_plugin(staging_content_dir: &Path, plugins_root: &Path, approva
     fs::write(staging_content_dir.join(trust::RECEIPT), &record.approval).map_err(|e| e.to_string())?;
     service::stop_service(&minimal.id);
     let backup_dir = plugins_root.join(format!("._backup_{}", minimal.id));
-    if backup_dir.exists() {
-        let _ = fs::remove_dir_all(&backup_dir);
-    }
+    extension::discard_backup(plugins_root, &minimal.id)?;
     if final_dir.exists() {
         rename_dir_with_retry(&final_dir, &backup_dir).map_err(|e| {
             format!(
@@ -372,7 +376,8 @@ fn commit_staged_plugin(staging_content_dir: &Path, plugins_root: &Path, approva
         }
         return Err(format!("Could not finalize plugin installation: {e}"));
     }
-    if backup_dir.exists() {
+    // Keep the previous executable until the matching UI has activated.
+    if minimal.ui.is_none() && backup_dir.exists() {
         let _ = fs::remove_dir_all(&backup_dir);
     }
     Ok(record)
@@ -526,7 +531,7 @@ fn scan_inventory(root: &Path) -> PluginInventory {
                 }
                 let Ok(identity) = trust::inspect(&path, &minimal, true) else { continue; };
                 // Scripts and unsandboxed packages are migration hints only. Never expose their entry or contributions.
-                if minimal.runtime == "script" || minimal.sandbox.is_none() {
+                if minimal.runtime == "script" || (minimal.runtime == "sidecar" && minimal.sandbox.is_none()) {
                     inventory.legacy_official_ids.push(minimal.id);
                     continue;
                 }
@@ -788,6 +793,24 @@ impl PluginHost {
         }
     }
 
+    /// Only bytes bound to the reviewed, signed archive can enter the NSH runtime.
+    pub async fn read_plugin_ui(plugin_id: String, approval: String) -> Result<Vec<u8>, String> {
+        let read = move || extension::read(&resolve_plugins_root(), &plugin_id, &approval);
+        #[cfg(not(target_arch = "wasm32"))]
+        { blocking(read).await.map_err(|e| e.to_string())? }
+        #[cfg(target_arch = "wasm32")]
+        { read() }
+    }
+
+    /// Confirm the paired release or restore the previous plugin after activation fails.
+    pub async fn finish_plugin_ui(plugin_id: String, approval: String, success: Option<bool>) -> Result<(), String> {
+        let finish = move || extension::finish(&resolve_plugins_root(), &plugin_id, &approval, success);
+        #[cfg(not(target_arch = "wasm32"))]
+        { blocking(finish).await.map_err(|e| e.to_string())? }
+        #[cfg(target_arch = "wasm32")]
+        { finish() }
+    }
+
     /// Removes an installed plugin directory by `plugin_id`.
     pub async fn uninstall_plugin(plugin_id: String) -> Result<(), String> {
         validate_plugin_id(&plugin_id)?;
@@ -795,6 +818,7 @@ impl PluginHost {
         {
             blocking(move || {
                 service::stop_service(&plugin_id);
+                extension::discard_backup(&resolve_plugins_root(), &plugin_id)?;
                 let target = resolve_plugins_root().join(&plugin_id);
                 if target.exists() {
                     fs::remove_dir_all(&target).map_err(|e| {
@@ -808,6 +832,7 @@ impl PluginHost {
         }
         #[cfg(target_arch = "wasm32")]
         {
+            extension::discard_backup(&resolve_plugins_root(), &plugin_id)?;
             let target = resolve_plugins_root().join(&plugin_id);
             if target.exists() {
                 fs::remove_dir_all(&target)

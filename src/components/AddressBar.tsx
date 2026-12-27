@@ -1,3 +1,4 @@
+import { ExtensionSlot } from "./ExtensionSlots";
 import { CompactButton } from "../ui/Button";
 import { addressStyle, focusRing, panelStyle, rowFeedback, rowShape } from "../ui/chrome";
 import type { InputRef, ViewRef } from "nsh";
@@ -29,25 +30,19 @@ import {
   isLinuxView,
   isNonDirectoryPath,
   isSettingsView,
-  isSmartView,
+  isProviderPath,
   isTagView,
   isTrashView,
   isVirtualView,
   moveSelection,
   navigate,
   openNewTab,
-  nextConditionId,
-  openCreateSmartCollectionDialog,
   parseArchiveViewPath,
   pathSegments,
   primarySelectedEntry,
   chromeTranslucent,
   quickSearchEnabled,
-  smartCollectionDisplayName,
-  smartCollectionForPath,
-  smartCollectionsDefaultRecursive,
-  smartCollectionsEnabled,
-  smartCollectionsMaxDepth,
+  folderInfo,
   recentPaths,
   refresh,
   requestPaneFocus,
@@ -247,7 +242,7 @@ export function AddressBar(props: {
   const pathDraft = linkedSignal(() => {
     const p = currentPath();
     void editingPath();
-    return isVirtualView(p) || isLinuxView(p) || isSmartView(p) ? "" : (parseArchiveViewPath(p)?.archivePath ?? p);
+    return isVirtualView(p) || isLinuxView(p) || isProviderPath(p) ? "" : (parseArchiveViewPath(p)?.archivePath ?? p);
   });
   const searchFocused = signal(false);
   const breadcrumbWidth = signal(0);
@@ -414,7 +409,7 @@ export function AddressBar(props: {
     clearBlurTimer();
     const cur = currentPath();
     pathDraft.set(
-      isVirtualView(cur) || isLinuxView(cur) || isSmartView(cur)
+      isVirtualView(cur) || isLinuxView(cur) || isProviderPath(cur)
         ? ""
         : (parseArchiveViewPath(cur)?.archivePath ?? cur),
     );
@@ -551,7 +546,7 @@ export function AddressBar(props: {
                     isVirtualView(currentPath()) ||
                     isTagView(currentPath()) ||
                     isLinuxView(currentPath()) ||
-                    isSmartView(currentPath())
+                    isProviderPath(currentPath())
                   }
                   else={
                     <View class="flex-row items-center gap-0.5 overflow-hidden">
@@ -599,7 +594,7 @@ export function AddressBar(props: {
                   }
                 >
                   <If
-                    when={isSmartView(currentPath())}
+                    when={isProviderPath(currentPath())}
                     else={
                       <If
                         when={tagColorFromPath(currentPath())}
@@ -665,14 +660,12 @@ export function AddressBar(props: {
                   >
                     <View class="flex-row items-center gap-1.5 px-1.5 min-w-0">
                       <Icon
-                        name={smartCollectionForPath(currentPath())?.icon ?? "sparkles"}
+                        name={folderInfo(currentPath())?.icon ?? "sparkles"}
                         size={12}
                         tone="primary"
                       />
                       <Text variant="control" class="truncate text-foreground">
-                        {smartCollectionForPath(currentPath())
-                          ? smartCollectionDisplayName(smartCollectionForPath(currentPath())!)
-                          : t("smartCollections.title")}
+                      {folderInfo(currentPath())?.title}
                       </Text>
                     </View>
                   </If>
@@ -787,44 +780,7 @@ export function AddressBar(props: {
                 onEscape={escapeSearchInput}
               />
             </If>
-            <If
-              when={
-                smartCollectionsEnabled() &&
-                searchQuery().trim().length > 0 &&
-                searchScope() === "folder" &&
-                !isNonDirectoryPath(currentPath())
-              }
-            >
-              <IconButton
-                testID="save-filter-smart-btn"
-                icon="sparkles"
-                size="xs"
-                tooltip={t("smartCollections.saveFilterTooltip")}
-                accessibilityLabel={t("smartCollections.saveFilterTooltip")}
-                onPress={() => {
-                  const q = searchQuery().trim();
-                  const dir = currentPath();
-                  openCreateSmartCollectionDialog({
-                    name: q,
-                    icon: "sparkles",
-                    roots: [dir],
-                    recursive: smartCollectionsDefaultRecursive(),
-                    maxDepth: smartCollectionsMaxDepth(),
-                    matchMode: "all",
-                    conditions: [
-                      {
-                        id: nextConditionId(),
-                        field: "name",
-                        op: "contains",
-                        value: q,
-                        caseSensitive: false,
-                      },
-                    ],
-                  });
-                }}
-                class="size-5 rounded-full"
-              />
-            </If>
+            <ExtensionSlot name="search" />
             <If when={searchQuery().length > 0}>
               <IconButton
                 icon="x"

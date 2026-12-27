@@ -1,3 +1,4 @@
+import { features, reconcileFeatures, stopFeatures } from "../store/plugins/extensions/kernel";
 // App-level desktop runtime setup: lifecycle watchers, idle memory trim, system tray, and CLI/relaunch handling.
 import { accentColor as systemAccentColor, cleanup, effect, lifecycle, Notifications, platform } from "nsh";
 import { Application, Tray, Window } from "nsh/desktop";
@@ -20,9 +21,7 @@ import {
   bumpRefreshTickAllWindows,
   checkUpdatesManually,
   cleanupActionResources,
-  cleanupAmbientWallpaperTimers,
   cleanupDiskTreeScans,
-  cleanupGitStatusJobs,
   cleanupQuickSearchTimers,
   cleanupUpdaterTimers,
   describeTrayUpdateState,
@@ -58,21 +57,9 @@ import {
   silentTrayActive,
   singleWindowMode,
   stopDirWatchers,
-  stopGitWatchers,
   stopTabSessionTimer,
-  loadSmartCollections,
-  loadTidyRules,
-  closeAllSmartTabs,
-  closeSmartCollectionDialog,
-  cancelDeleteSmartCollection,
-  cancelDeleteTidyRule,
-  closeTidyRuleDialog,
-  closeTidyDryRunDialog,
-  closeSmartRulesTransferDialog,
-  tidyEnabled,
-  smartCollectionsEnabled,
+  closeProviderTabs,
   syncDirWatchers,
-  syncGitWatchers,
   syncQuickSearchLifecycle,
   UPDATE_NOTIFICATION_PREFIX,
   updateProgressPercent,
@@ -175,39 +162,14 @@ export function setupAppRuntime(options: {
     prevLifecycle = cur;
   });
 
-  let organizerWasEnabled = false;
+  effect(() => { void reconcileFeatures(closeProviderTabs); });
   effect(() => {
-    const enabled = tidyEnabled();
-    if (enabled) void loadTidyRules();
-    if (organizerWasEnabled && !enabled) {
-      closeTidyRuleDialog();
-      closeTidyDryRunDialog();
-      closeSmartRulesTransferDialog();
-      cancelDeleteTidyRule();
-    }
-    organizerWasEnabled = enabled;
+    const paused = lifecycle() === "background";
+    for (const f of features()) f.sync?.(paused);
   });
-
-  let smartWasEnabled = false;
-  effect(() => {
-    const enabled = smartCollectionsEnabled();
-    if (enabled) void loadSmartCollections();
-    if (smartWasEnabled && !enabled) {
-      closeSmartCollectionDialog();
-      cancelDeleteSmartCollection();
-      closeAllSmartTabs();
-    }
-    smartWasEnabled = enabled;
-  });
-
   // Watch open pane folder(s) across all windows via ReadDirectoryChangesW for live auto-refresh.
   effect(() => {
     syncDirWatchers(lifecycle() === "background");
-  });
-
-  // Watch active Git repository roots (debounced, ignoring .gitignore churn) for live badge/branch updates.
-  effect(() => {
-    syncGitWatchers(lifecycle() === "background");
   });
 
   // Keep search index & global hotkey synced even if main window is hidden in tray.
@@ -465,10 +427,9 @@ export function setupAppRuntime(options: {
     Tray.set(null);
     flushTabSession();
     stopDirWatchers();
-    stopGitWatchers();
+    stopFeatures();
     cleanupQuickSearchTimers();
     cleanupActionResources();
-    cleanupAmbientWallpaperTimers();
     cleanupDiskTreeScans();
     cleanupUpdaterTimers();
     try {
@@ -489,11 +450,9 @@ export function setupAppRuntime(options: {
     Tray.set(null);
     stopTabSessionTimer();
     stopDirWatchers();
-    stopGitWatchers();
+    stopFeatures();
     cleanupQuickSearchTimers();
-    cleanupAmbientWallpaperTimers();
     cleanupDiskTreeScans();
-    cleanupGitStatusJobs();
     cleanupUpdaterTimers();
     stopReopen?.();
     stopSecondInstance();

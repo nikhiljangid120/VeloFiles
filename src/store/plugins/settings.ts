@@ -1,8 +1,7 @@
 import { batch, signal, Storage } from "nsh";
 import { PluginHost } from "plugin-host";
 import { logWarn } from "../../logger";
-import { previewModel3dDetail, setPreviewModel3dDetail, type PreviewModel3dDetail } from "../prefs";
-import { isOfficialPreviewPackId, type InstalledPlugin, type PluginManifest } from "./types";
+import { type InstalledPlugin, type PluginManifest } from "./types";
 
 interface PersistedPluginPrefs {
   disabledIds?: string[];
@@ -81,6 +80,12 @@ export function setPluginEnabled(pluginId: string, enabled: boolean): void {
   persistPluginPrefs();
 }
 
+export function adoptPluginSettings(id: string, values: Record<string, string | number | boolean>) {
+  if (!Object.keys(values).length) return;
+  _pluginSettings.update((prev) => ({ ...prev, [id]: { ...values, ...prev[id] } }));
+  persistPluginPrefs();
+}
+
 export function getSavedPluginSettingValue(
   pluginId: string,
   key: string,
@@ -93,9 +98,6 @@ export function getPluginSettingValue(
   key: string,
 ): string | number | boolean | undefined {
   const manifest = "manifest" in plugin ? plugin.manifest : plugin;
-  if (isOfficialPreviewPackId(manifest.id) && key === "detail") {
-    return previewModel3dDetail();
-  }
   const saved = _pluginSettings()[manifest.id]?.[key];
   if (saved !== undefined) return saved;
   const schema = manifest.contributes?.settings?.find((s) => s.key === key);
@@ -122,16 +124,6 @@ export function setPluginSettingValue(
   value: string | number | boolean,
   options: { persist?: boolean } = {},
 ): void {
-  if (isOfficialPreviewPackId(pluginId) && key === "detail") {
-    if (
-      value === "fast" ||
-      value === "balanced" ||
-      value === "high" ||
-      value === "original"
-    ) {
-      setPreviewModel3dDetail(value as PreviewModel3dDetail);
-    }
-  }
   _pluginSettings.update((prev) => ({
     ...prev,
     [pluginId]: {

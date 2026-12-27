@@ -3,7 +3,7 @@
   "id": "official.smart-organize",
   "name": "Smart Organizer",
   "nameZh": "自动整理",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "beta": true,
   "author": "VeloFiles Official",
   "description": "Preview and run folder rules, watch for new files, or group selected files by category or extension.",
@@ -21,8 +21,9 @@
     "分类"
   ],
   "official": true,
-  "minAppVersion": "0.5.0",
+  "minAppVersion": "0.6.2",
   "runtime": "sidecar",
+  "ui": { "runtime": "nsh-extension", "entry": "ui.nshpkg", "api": "1.0", "build": 1001 },
   "sandbox": "directory-plan-v1",
   "entry": "velofiles-smart-organize.exe",
   "permissions": [

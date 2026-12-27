@@ -26,7 +26,7 @@ import {
   type TaskOptions,
 } from "./backgroundTasks";
 import { cleanupFolderSizeJobs } from "./folderSizes";
-import { cleanupGitStatusJobs } from "./gitStatus";
+import { features } from "./plugins/extensions/kernel";
 import {
   currentPath,
   currentTabsStore,
@@ -88,9 +88,10 @@ export interface ShowNoticeOptions {
 }
 
 export interface UndoRecord {
-  kind: TransferKind | "rename" | "trash" | "tidy";
-  tidyId?: string;
-  replayTidy?: (undo: boolean) => Promise<boolean>;
+  kind: TransferKind | "rename" | "trash" | "plugin";
+  owner?: string;
+  historyId?: string;
+  replayPlugin?: (undo: boolean) => Promise<boolean>;
   pairs: TransferPair[];
   label: string;
   /** Epoch timestamp captured right before moving entries to the Recycle Bin. */
@@ -456,7 +457,7 @@ export function cleanupActionResources() {
   FileSystem.cancelAllDeleteJobs();
   OsShell.cancelAllTrashJobs();
   cleanupFolderSizeJobs();
-  cleanupGitStatusJobs();
+  for (const f of features()) f.cancelJobs?.();
   _activeTransfers.set([]);
   if (progressErrorTimer) {
     clearTimeout(progressErrorTimer);

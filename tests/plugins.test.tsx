@@ -1,3 +1,4 @@
+import "./fixtures/plugins";
 // Official plugin installation, execution, migration and trust boundaries.
 import { expect, open, test } from "nsh/test";
 import { FileSystem } from "explorer-fs";
@@ -129,7 +130,7 @@ test("migrates the retired 3D plugin once, preferring an existing preview pack",
       expect(app.accessibility(`id:plugin-enable-switch-${id}`)?.checked).toBe(String(both));
       const saved = JSON.parse(app.storage()[key]);
       expect(saved.settings[id].detail).toBe(both ? "high" : "fast");
-      expect(JSON.parse(app.storage()["explorer.prefs.v1"]).previewModel3dDetail).toBe(both ? "original" : "fast");
+      expect(JSON.parse(app.storage()["explorer.prefs.v1"]).previewModel3dDetail).toBe(both ? "original" : undefined);
       expect(saved.legacyPreviewReplaced).toBe(true);
       await app.press(`id:plugin-uninstall-btn-${id}`);
       await app.waitFor("id:plugins-empty-installed");

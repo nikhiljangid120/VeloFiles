@@ -2,7 +2,7 @@ import { logWarn } from "../logger";
 import { registerTask, type BackgroundTask, type TaskResult } from "./backgroundTasks";
 
 /** A channel owns one native reader and its timer. Replacing it invalidates queued polls. */
-export function createJobChannels(kind: "gitStatus" | "folderSize", interval: number) {
+export function createJobChannels(kind: "extension" | "folderSize", interval: number) {
   const channels = new Map<string, BackgroundTask>();
 
   function stop(channel: string) {

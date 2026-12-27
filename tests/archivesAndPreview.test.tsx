@@ -1,3 +1,4 @@
+import "./fixtures/plugins";
 // E2E tests for Quick Look previews, DiskTree storage analyzer, and multi-format archive operations.
 import type { MediaSessionAction, MediaSessionModule } from "nsh";
 import { expect, open, test } from "nsh/test";
@@ -1080,6 +1081,10 @@ test("3D model preview plugin applies persisted File Preview 3D defaults on open
     await app.waitFor("id:quick-look-modal");
     await app.waitFor("id:quick-look-modal >> id:model3d-gpu-canvas");
 
+    const migrated = JSON.parse(app.storage()["explorer.plugins.v1"]).settings["official.file-preview-pack"];
+    expect(migrated.detail).toBe("original");
+    expect(migrated.previewModel3dCamera).toBe("top");
+    expect(migrated.previewModel3dGrid).toBe(false);
     expect(app.accessibility("label:Ortho")?.selected).toBe(true);
     expect(app.accessibility("label:Wireframe")?.selected).toBe(true);
     expect(app.accessibility("label:Grid")?.selected).toBe(false);

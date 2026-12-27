@@ -1,12 +1,11 @@
-import { computed, Storage } from "nsh";
+import { computed } from "nsh";
 import type { PluginHost } from "plugin-host";
 import { logWarn } from "../../logger";
-import { PREFS_KEY } from "../preferences/persistence";
 import { seedCatalog, officialCatalog } from "./catalog";
 import { getInstalledPlugin, legacyOfficialIds, refreshInstalledPlugins } from "./registry";
 import {
   disabledPluginIds, legacyPreviewReplaced, markPreviewReplaced,
-  getSavedPluginSettingValue, setPluginEnabled, setPluginSettingValue,
+  setPluginEnabled,
 } from "./settings";
 import { LEGACY_MODEL3D_ID, OFFICIAL_PREVIEW_PACK_PLUGIN_ID, type InstalledPlugin } from "./types";
 
@@ -32,20 +31,6 @@ export function needsPluginMigration(id: string): boolean {
   return pendingPluginMigrations().some(({ item }) => item.id === id);
 }
 
-async function restoreLegacyPreviewDetail() {
-  // Newer builds store detail globally. Only fill the gap in older profiles.
-  const detail = getSavedPluginSettingValue(OFFICIAL_PREVIEW_PACK_PLUGIN_ID, "detail");
-  if (detail === undefined) return;
-  try {
-    const raw = await Storage.getItem(PREFS_KEY);
-    if (!raw || JSON.parse(raw)?.previewModel3dDetail === undefined) {
-      setPluginSettingValue(OFFICIAL_PREVIEW_PACK_PLUGIN_ID, "detail", detail, { persist: false });
-    }
-  } catch (err) {
-    logWarn("plugins", "Failed to read the existing 3D preview preference", err);
-  }
-}
-
 export async function commitPluginInstall(
   id: string,
   commit: () => ReturnType<typeof PluginHost.installPluginArchive>,
@@ -59,7 +44,6 @@ export async function commitPluginInstall(
   if (rec.verifiedOfficial && replaces3d) {
     if (migration?.sourceId === LEGACY_MODEL3D_ID) {
       markPreviewReplaced(id, { id: migration.sourceId, enabled: migration.wasEnabled });
-      await restoreLegacyPreviewDetail();
     } else {
       markPreviewReplaced(id);
     }

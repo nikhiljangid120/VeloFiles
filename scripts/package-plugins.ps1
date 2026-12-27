@@ -8,6 +8,8 @@ param(
   [string]$Plugin = "",
   [string]$Arch = "",
   [string]$KeyFile = $env:VELOFILES_PLUGIN_KEY_FILE,
+  [string]$UiKey = $env:VELOFILES_UI_KEY_FILE,
+  [string]$UiCert = $env:VELOFILES_UI_CERT_FILE,
   [switch]$RegistryOnly
 )
 
@@ -17,6 +19,9 @@ $ErrorActionPreference = "Stop"
 $signingSeed = $env:VELOFILES_PLUGIN_SIGNING_SEED
 $env:VELOFILES_PLUGIN_SIGNING_SEED = $null
 $env:VELOFILES_PLUGIN_KEY_FILE = $null
+$env:VELOFILES_UI_KEY_FILE = $null
+$env:VELOFILES_UI_CERT_FILE = $null
+. "$PSScriptRoot/plugin-ui.ps1"
 . "$PSScriptRoot/plugin-version.ps1"
 $pluginsRoot = Join-Path $PSScriptRoot "../plugins"
 if ($Plugin) {
@@ -108,32 +113,39 @@ foreach ($dir in $pluginDirs) {
   $pluginId = [string]$manifest.id
   $runtime = [string]$manifest.runtime
   $entryFile = [string]$manifest.entry
-  if ($pluginId -cne "official.$($dir.Name)" -or $runtime -cne "sidecar" -or
+  if ($pluginId -cne "official.$($dir.Name)" -or $runtime -cnotin "sidecar","nsh-extension" -or
       !$entryFile -or [IO.Path]::GetFileName($entryFile) -cne $entryFile) {
     throw "Invalid official plugin manifest in $($dir.Name)."
   }
 
   if (-not $RegistryOnly) {
-    $cargoToml = Join-Path $dir.FullName "Cargo.toml"
-    if (-not (Test-Path -LiteralPath $cargoToml -PathType Leaf)) {
-      throw "Sidecar plugin '$pluginId' is missing Cargo.toml in $($dir.FullName)"
-    }
-    Write-Host "Building $pluginId ($rustTarget)..."
-    & cargo build --locked --release --manifest-path $cargoToml --target $rustTarget
-    if ($LASTEXITCODE -ne 0) {
-      throw "cargo build failed for $pluginId ($rustTarget)."
-    }
+    if ($runtime -ceq "sidecar") {
+      $cargoToml = Join-Path $dir.FullName "Cargo.toml"
+      if (-not (Test-Path -LiteralPath $cargoToml -PathType Leaf)) {
+        throw "Sidecar plugin '$pluginId' is missing Cargo.toml in $($dir.FullName)"
+      }
+      Write-Host "Building $pluginId ($rustTarget)..."
+      & cargo build --locked --release --manifest-path $cargoToml --target $rustTarget
+      if ($LASTEXITCODE -ne 0) {
+        throw "cargo build failed for $pluginId ($rustTarget)."
+      }
 
-    $exePath = Join-Path $dir.FullName "target\$rustTarget\release\$entryFile"
-    if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) {
-      throw "Expected sidecar binary not found at $exePath"
+      $exePath = Join-Path $dir.FullName "target\$rustTarget\release\$entryFile"
+      if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) {
+        throw "Expected sidecar binary not found at $exePath"
+      }
     }
 
     $stageDir = Join-Path $resolvedOutDir "_stage_$($dir.Name)_$shortArch"
     if (Test-Path -LiteralPath $stageDir) { Remove-Item -LiteralPath $stageDir -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
     Copy-Item -LiteralPath $pluginManifestPath -Destination (Join-Path $stageDir "plugin.json") -Force
-    Copy-Item -LiteralPath $exePath -Destination (Join-Path $stageDir $entryFile) -Force
+    if ($runtime -ceq "sidecar") {
+      Copy-Item -LiteralPath $exePath -Destination (Join-Path $stageDir $entryFile) -Force
+    }
+    if ($manifest.ui) {
+      New-PluginUiPackage -Directory $dir.FullName -Destination (Join-Path $stageDir 'ui.nshpkg') -Key $UiKey -Certificate $UiCert
+    }
 
     $assetName = "$pluginId-windows-$shortArch.vfplugin"
     New-VfPluginZip $stageDir (Join-Path $resolvedOutDir $assetName)

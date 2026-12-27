@@ -1,10 +1,10 @@
 # VeloFiles 官方插件开发协议指南 (Plugin Protocol Guide)
 
-VeloFiles 的官方插件统一采用 Rust 独立进程（`sidecar`）。主程序负责界面、插件管理、验签与授权，插件通过标准输入输出处理请求。文件预览扩展和图片工具复用工作进程。Git、智能合集和自动整理按需启动常驻服务。
+VeloFiles 支持纯原生、纯界面和混合插件。请参阅 [NSH 界面扩展与 SDK](EXTENSIONS.md)。主程序负责插件管理、验签与授权。原生工作进程通过标准输入输出处理请求。文件预览扩展和图片工具复用工作进程。Git、智能合集和自动整理按需启动常驻服务。
 
 ## 插件目录与代码结构
 
-- 开发构建和独立插件发版时，`ext/plugin-host/build.rs` 从 `plugins/<name>/plugin.json` 读取元数据，校验官方 ID，提取预览扩展名和动作计数，生成 Windows x64、ARM64 的独立发布地址。新增插件需要同目录的 Cargo 工程与可执行入口。
+- 开发构建和独立插件发版时，`ext/plugin-host/build.rs` 从 `plugins/<name>/plugin.json` 读取元数据，校验官方 ID，提取预览扩展名和动作计数，生成 Windows x64、ARM64 的独立发布地址。包含原生代码的插件需要同目录的 Cargo 工程与可执行入口。
 - `scripts/package-plugins.ps1` 通过 `sign_plugin --catalog` 读取源码目录，逐包核对签名和源清单，再补充大小与 SHA-256。主程序发布时只使用已发布插件的索引。插件身份取决于包的签名。
 - `src/store/plugins/` 按目录、注册状态、设置、迁移、安装、动作和预览划分。`index.ts` 保留统一的导出入口。
 
@@ -47,7 +47,7 @@ VeloFiles 的官方插件统一采用 Rust 独立进程（`sidecar`）。主程�
 
 在「设置 → 插件 → 已安装」中选择「更新至沙箱版」，逐项核对发布者和权限。同版本也可以更新。用户取消或验签失败时保留旧目录和偏好。安装成功后按插件 ID 沿用设置和启用状态。
 
-旧的 `official.model3d-preview` 由 `official.file-preview-pack` 替代。两者并存时只提示一次，优先使用预览扩展的设置和状态。只有旧 3D 插件时复制设置并沿用原开关，已有的全局画质设置优先。旧 3D 目录保留在磁盘上，不会执行。
+旧的 `official.model3d-preview` 由 `official.file-preview-pack` 替代。两者并存时只提示一次，优先使用预览扩展的设置和状态。只有旧 3D 插件时复制设置并沿用原开关。启用后由预览扩展校验并迁移旧全局偏好，已有的插件设置优先。旧 3D 目录保留在磁盘上，不会执行。
 
 ### 更新一个插件
 
@@ -110,7 +110,7 @@ VeloFiles 的官方插件统一采用 Rust 独立进程（`sidecar`）。主程�
 
 批量编号、路径复制、壁纸和目录树使用 `metadata-v1`。每次调用在新的 Windows AppContainer 中执行，宿主不传入任何文件句柄，隔离失败时停止执行。路径复制需要选中项路径。其余三个插件接收名称、类型和必要的目录元数据。目录树最多 8 层、1200 项，跳过重解析点。壁纸轮换只检查所选目录的直接子项。
 
-批量编号只返回前缀，主程序校验并在原目录内执行双阶段批量改名，负责标签同步及撤销和重做。壁纸插件返回模式，由主程序使用原选区更新设置。路径复制和目录树的文本由主程序核对剪贴板权限后写入。
+批量编号的原生进程只返回前缀。扩展校验前缀后提交批量改名计划，主程序负责同目录双阶段改名、标签同步和撤销重做。壁纸扩展根据原选区和返回模式更新自身设置。路径复制和目录树的文本由主程序核对剪贴板权限后写入。
 
 动作清单的 `input` 指定 `names`、`paths`、`children` 或 `tree`。`settingKeys` 选择传给动作的配置。`effect` 指定宿主可以应用的结果，例如 `prefix-names`、`wallpaper` 和 `organize`。未声明的动作不能请求元数据。
 
@@ -251,7 +251,7 @@ cargo run --release --manifest-path ext/plugin-host/Cargo.toml --example worker_
 
 在「设置 → 插件 → 浏览插件 → 文件效率」中安装智能合集。侧边栏的「合集」选项卡可打开预设或新建规则。在普通文件夹中输入筛选词后，也可将当前筛选保存为合集。停用插件会停止服务并关闭合集视图，已保存的规则保留在本机。
 
-`official.smart-collections` 是首个虚拟目录提供者。宿主只为已启用、签名通过验证、声明了 `fs:read` 且 ID 对应的官方 Sidecar 注册内置视图。当前只接入 `smart://<collection-id>`，第三方插件不能自行注册任意 URI 或注入 UI。
+`official.smart-collections` 是首个虚拟目录提供者。扩展通过 SDK 注册 `smart://<collection-id>` 视图。启用后，提供程序校验官方身份、读取权限和清单中的协议。宿主将目录请求分发给活动的提供程序。
 
 ```json
 {
@@ -296,6 +296,6 @@ cargo run --release --manifest-path ext/plugin-host/Cargo.toml --example worker_
 - 批量移入回收站时若部分失败，整理器会核对哪些文件已从原位置移除，清理对应的标签和撤销记录。同批仍在磁盘上的文件可以继续撤销移动或重命名。
 - 禁用插件会停止新任务、关闭规则界面并保留规则及历史。正在提交的单步文件操作可能会完成。
 
-两个插件独立打包，各自链接 `smart-rules-core`。服务复用 `validate`、`start`、`poll` 和 `cancel`，整理插件额外支持 `group`（右键分组）和`writable`（检查占用）。宿主负责生成预览、监听、路径占用检查、文件操作及撤销时的空目录清理。无需安装智能合集。
+两个插件独立打包，各自链接 `smart-rules-core`。服务复用 `validate`、`start`、`poll` 和 `cancel`，整理插件额外支持 `group`（右键分组）和`writable`（检查占用）。整理扩展负责生成预览、维护监听基线和执行撤销后的空目录清理。宿主提供目录通知、路径占用检查、文件操作与历史记录接口。无需安装智能合集。
 
-[插件入口](../plugins/smart-organize/src/main.rs) · [执行与日志](../src/store/tidyRules.ts) · [目录监听](../src/store/tidyWatch.ts)
+[插件入口](../plugins/smart-organize/src/main.rs) · [执行与日志](../plugins/smart-organize/ui/tidyRules.ts) · [目录监听](../plugins/smart-organize/ui/tidyWatch.ts)

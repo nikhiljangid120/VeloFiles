@@ -93,11 +93,14 @@ export function PluginAccessDialog(props: { windowId: string }) {
                 {m().verifiedPublisher ? t("settings.plugins.verifiedPublisher", {name: m().verifiedPublisher!}) : t("settings.plugins.officialRequired")}
               </Text>
             </View>
-            <Text class="text-foreground">
-              {sandboxLabel(m().sandbox)}
-            </Text>
+            <If when={m().ui}>
+              <Text class="text-foreground">{t("settings.plugins.uiTrust")}</Text>
+            </If>
+            <If when={m().sandbox}>
+              <Text class="text-foreground">{sandboxLabel(m().sandbox)}</Text>
+            </If>
             <Text class="font-semibold text-foreground">
-              {m().permissions?.length ? t("settings.plugins.reviewPermissions") : t("settings.plugins.noPermissions")}
+              {m().runtime === "nsh-extension" ? t("settings.plugins.uiOnly") : m().permissions?.length ? t("settings.plugins.reviewPermissions") : t("settings.plugins.noPermissions")}
             </Text>
             <View class="flex-row flex-wrap gap-2">
               <Each of={m().permissions ?? []} key={(p) => p}>

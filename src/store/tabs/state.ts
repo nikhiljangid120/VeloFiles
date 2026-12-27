@@ -1,7 +1,7 @@
 import { batch, computed, signal } from "nsh";
 import { FileSystem, type PathSegment } from "explorer-fs";
 import { invalidateFolderSizesForDir } from "../folderSizes";
-import { invalidateGitStatusForDir } from "../gitStatus";
+import { features } from "../plugins/extensions/kernel";
 import { quickSearchEnabled } from "../prefs";
 import { createDiskTreeSessionRegistry } from "../tabsDiskTree";
 import {
@@ -141,7 +141,7 @@ export function createTabState(options: CreateTabsStoreOptions) {
       const path = tab[side].path;
       if (!isNonDirectoryPath(path)) {
         if (options?.invalidateFolderSizes) invalidateFolderSizesForDir(path);
-        invalidateGitStatusForDir(path, { listingWillReload: true });
+    for (const f of features()) f.invalidate?.(path);
       }
       const tick = side === "left" ? _leftRefreshTick : _rightRefreshTick;
       tick.update((n) => n + 1);

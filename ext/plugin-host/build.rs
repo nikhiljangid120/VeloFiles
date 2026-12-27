@@ -51,7 +51,7 @@ fn main() {
         let mut item: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
         let id = format!("official.{}", dir.file_name().unwrap().to_str().unwrap());
         assert_eq!(item["id"], id, "{}", file.display());
-        assert_eq!(item["runtime"], "sidecar", "{id}");
+        assert!(matches!(item["runtime"].as_str(), Some("sidecar" | "nsh-extension")), "{id}");
         assert_eq!(item["official"], true, "{id}");
         if let Some(beta) = item.get("beta") {
             assert!(beta.is_boolean(), "{id}: beta must be a boolean");
@@ -63,6 +63,7 @@ fn main() {
             }
         }
         for field in ["name", "version", "entry", "category", "sandbox"] {
+            if field == "sandbox" && item["runtime"] == "nsh-extension" { continue; }
             assert!(
                 item[field].as_str().is_some_and(|v| !v.is_empty()),
                 "{id}: missing {field}"

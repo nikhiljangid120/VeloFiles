@@ -33,6 +33,7 @@ Push-Location -LiteralPath $root
 try {
   . ./scripts/plugin-version.ps1
   $original = Get-PluginSource smart-collections
+  $initialBuild = $original.Manifest.ui.build
   $major = ([version]$original.Version).Major + 1
   ./scripts/bump-plugin.ps1 smart-collections patch -WhatIf
   if ((Get-PluginSource smart-collections).Version -ne $original.Version) { throw 'WhatIf wrote files.' }
@@ -40,6 +41,7 @@ try {
   ./scripts/bump-plugin.ps1 smart-collections minor
   ./scripts/bump-plugin.ps1 smart-collections patch
   $source = Get-PluginSource smart-collections
+  if ($source.Manifest.ui.build -ne ($initialBuild + 3)) { throw "UI build did not advance alongside each release." }
   if ($source.Version -ne "$major.1.1" -or !$source.Manifest.beta) { throw 'Bump lost the Beta flag.' }
   ./scripts/bump-plugin.ps1 smart-collections "$major.2.0" -Stable
   $source = Get-PluginSource smart-collections

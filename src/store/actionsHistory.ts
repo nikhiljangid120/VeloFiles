@@ -285,10 +285,10 @@ async function replayHistory(direction: "undo" | "redo"): Promise<void> {
   const action = stack[stack.length - 1];
   if (!action) return;
 
-  if (action.replayTidy) {
+  if (action.replayPlugin) {
     isReplayingHistory = true;
     try {
-      if (await action.replayTidy(undo)) {
+      if (await action.replayPlugin(undo)) {
         batch(() => {
           source.update((stack) => stack.filter((entry) => entry !== action));
           target.update((stack) => [...stack.slice(-(MAX_UNDO_STACK - 1)), action]);
@@ -517,9 +517,9 @@ async function replayHistory(direction: "undo" | "redo"): Promise<void> {
   }
 }
 
-export function discardTidyHistory(id: string) {
-  _undoStack.update((stack) => stack.filter((entry) => entry.tidyId !== id));
-  _redoStack.update((stack) => stack.filter((entry) => entry.tidyId !== id));
+export function discardPluginHistory(owner: string, id?: string) {
+  _undoStack.update((stack) => stack.filter((entry) => entry.owner !== owner || (id !== undefined && entry.historyId !== id)));
+  _redoStack.update((stack) => stack.filter((entry) => entry.owner !== owner || (id !== undefined && entry.historyId !== id)));
 }
 
 export function undoLastAction() {

@@ -1,19 +1,14 @@
 import { FilePreview, type FilePreviewResult } from "file-preview";
 import type { FileEntry } from "explorer-fs";
 import { locale } from "../../i18n";
-import { model3dMaxTrisForDetail, previewModel3dDetail, type PreviewModel3dDetail } from "../prefs";
+import { featureFor } from "./extensions/kernel";
 import { officialCatalog } from "./catalog";
 import { getInstalledPlugin, installedPlugins, isPluginActive } from "./registry";
 import { getResolvedPluginSettings } from "./settings";
 import {
-  isOfficialPreviewPackId, matchesExtList, normalizeExt,
+  matchesExtList, normalizeExt,
   type InstalledPlugin, type OfficialPluginCatalogItem, type PluginPreviewerContribution,
 } from "./types";
-
-/** True when an enabled plugin provides 3D model preview (e.g. `official.model3d-preview`). */
-export function isModel3dPluginActive(): boolean {
-  return findPreviewPluginForExt("stl") !== null;
-}
 
 export function findPreviewPluginForExt(
   ext: string,
@@ -27,7 +22,7 @@ export function findPreviewPluginForExt(
   } | null = null;
 
   for (const plugin of installedPlugins()) {
-    if (!plugin.enabled) continue;
+    if (!plugin.enabled || (plugin.manifest.ui && !featureFor(plugin.id))) continue;
     for (const previewer of plugin.manifest.contributes?.previewers ?? []) {
       if (matchesExtList(previewer.extensions, clean, { emptyMatchesAll: false })) {
         const prio = previewer.priority ?? 10;
@@ -96,11 +91,7 @@ export async function inspectFileWithPlugins(
     if (match) {
       const { plugin, previewer } = match;
       const settings = getResolvedPluginSettings(plugin);
-      const detail = (settings.detail as PreviewModel3dDetail | undefined) ?? previewModel3dDetail();
-      const maxTris =
-        isOfficialPreviewPackId(plugin.id)
-          ? model3dMaxTrisForDetail(detail)
-          : undefined;
+      const provider = featureFor(plugin.id)?.preview;
       const reqJson = JSON.stringify({
         op: "preview",
         previewerId: previewer.id,
@@ -108,10 +99,8 @@ export async function inspectFileWithPlugins(
         name: entry.name,
         extension: normalizeExt(entry.extension),
         size: entry.size,
-        // The official 3D decoder uses maxTris. Text limits vary between
-        // panels and must not split an otherwise identical mesh request.
-        maxBytes: isOfficialPreviewPackId(plugin.id) && previewer.id === "model3d" ? undefined : maxBytes,
-        maxTris,
+        maxBytes,
+        ...(provider?.matches(entry) ? provider.options() : {}),
         settings,
         locale: locale(),
       });

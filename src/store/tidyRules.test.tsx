@@ -1,64 +1,31 @@
+import "../../tests/fixtures/plugins";
 // Unit tests for Auto-Tidy template expansion, Dry-Run planning, execution, and atomic Ctrl+Z batch undo/redo.
-import { confirmedTidyPaths, moveTidyFile } from "./tidyIdentity";
+import { confirmedTidyPaths, moveTidyFile } from "../../plugins/smart-organize/ui/tidyIdentity";
 import { reservePaths } from "./pathConflicts";
 import { pushUndo } from "./actionsHistory";
 import { calculateFolderSizes, cleanupFolderSizeJobs, clearFolderSizeCache, folderSizeFor } from "./folderSizes";
 import { OsShell } from "os-shell";
 import { stopDirWatchers, syncDirWatchers } from "./directoryWatch";
-import { setTidyAutoWatchDebounceSec } from "./tidySettings";
-import { draftItem, finalizeTidyItems, resolveTidyDestinations } from "./tidyPlan";
-import { createDefaultCondition, sizePatch, type SmartCondition } from "./smartCollections";
-import { organizerQuery, scanOrganizer, tidyTagsMatch } from "./tidyQuery";
+import { setTidyAutoWatchDebounceSec } from "../../plugins/smart-organize/ui/tidySettings";
+import { draftItem, finalizeTidyItems, resolveTidyDestinations } from "../../plugins/smart-organize/ui/tidyPlan";
+import { createDefaultCondition, sizePatch, type SmartCondition } from "../../plugins/rules/conditions";
+import { organizerQuery, scanOrganizer, tidyTagsMatch } from "../../plugins/smart-organize/ui/tidyQuery";
 import { addTagToPaths, tagsVersion } from "./tags";
-import { actionToStepDraft, stepDraftToAction } from "../components/tidyActionEditor";
-import { applyTidyTags, replayTidyFiles } from "./tidyReplay";
-import {
-  closeTidyDryRunDialog, commitTidyDryRunDialog, createTidyDryRunSelection,
-  openTidyDryRunForFolder, tidyDryRunDialog, type TidyRule, type TidyRunLogEntry,
-} from "./tidyRules";
-import { withQuerySlot } from "./smartQueryService";
-import { inSmartScope } from "./smartScope";
+import { actionToStepDraft, stepDraftToAction } from "../../plugins/smart-organize/ui/tidyActionEditor";
+import { applyTidyTags, replayTidyFiles } from "../../plugins/smart-organize/ui/tidyReplay";
+import { closeTidyDryRunDialog, commitTidyDryRunDialog, createTidyDryRunSelection, openTidyDryRunForFolder, tidyDryRunDialog, type TidyRule, type TidyRunLogEntry } from "../../plugins/smart-organize/ui/tidyRules";
+import { withQuerySlot } from "../../plugins/rules/smartQueryService";
+import { inSmartScope } from "../../plugins/rules/smartScope";
 import { expect, test } from "nsh/test";
 import { deletePluginFixture } from "../../tests/testHelpers";
 import { FileSystem, type FileEntry } from "explorer-fs";
-import {
-  autoWatchTargets,
-  canRedo,
-  clearTagsOnPaths,
-  clearTidyAuditLog,
-  createSmartCollection,
-  createTidyRule,
-  detectTidyRuleCycle,
-  dismissNotice,
-  executeTidyPlan,
-  exportSmartRulesJson,
-  flushAutoWatchFolderNow,
-  hasTag,
-  importSmartRulesJson,
-  isTempDownloadEntry,
-  planFolderTidy,
-  previewImportAutoWatchConflicts,
-  previewSmartRulesJson,
-  redoLastAction,
-  reorderTidyRule,
-  resolveTidyDestDir,
-  resolveTidyRenameTarget,
-  rollbackTidyAuditEntry,
-  stopTidyAutoWatch,
-  setSmartCollectionsForTest,
-  setTidyAutoWatchEnabled,
-  setTidyAutoWatchNotify,
-  tidyEnabled,
-  setTidyRulesForTest,
-  smartCollections,
-  tidyAuditLog,
-  tidyRules,
-  toasts,
-  toggleTidyRuleAutoWatch,
-  toggleTidyRuleEnabled,
-  undoLastAction,
-  validateTidyRuleDraft,
-} from "./index";
+import { autoWatchTargets, clearTidyAuditLog, createTidyRule, detectTidyRuleCycle, executeTidyPlan, exportSmartRulesJson, importSmartRulesJson, planFolderTidy, previewImportAutoWatchConflicts, previewSmartRulesJson, reorderTidyRule, rollbackTidyAuditEntry, setTidyRulesForTest, tidyAuditLog, tidyRules, toggleTidyRuleAutoWatch, toggleTidyRuleEnabled, validateTidyRuleDraft } from "../../plugins/smart-organize/ui/tidyRules";
+import { canRedo, clearTagsOnPaths, dismissNotice, hasTag, redoLastAction, toasts, undoLastAction } from "./index";
+import { createSmartCollection, setSmartCollectionsForTest, smartCollections } from "../../plugins/smart-collections/ui/smartCollections";
+import { flushAutoWatchFolderNow, stopTidyAutoWatch } from "../../plugins/smart-organize/ui/tidyWatch";
+import { isTempDownloadEntry, resolveTidyDestDir, resolveTidyRenameTarget } from "../../plugins/smart-organize/ui/tidyTemplates";
+import { setTidyAutoWatchEnabled, setTidyAutoWatchNotify } from "../../plugins/smart-organize/ui/tidySettings";
+import { tidyEnabled } from "../../plugins/smart-organize/ui/provider";
 
 import { PluginHost } from "plugin-host";
 import {
@@ -382,7 +349,11 @@ test("background Auto-Watch respects opt-in gates, writes audit log, and support
   }
 }));
 
-test("exportSmartRulesJson / previewSmartRulesJson / importSmartRulesJson round-trips cleanly", async () => {
+test("exportSmartRulesJson / previewSmartRulesJson / importSmartRulesJson round-trips cleanly", () => withProvider(async () => {
+  const asset = PluginHost.findLocalPluginAsset("official.smart-collections-" + PluginHost.platformArchKey() + ".vfplugin");
+  expect(asset).not.toBeNull();
+  const collections = await installPluginFromArchive(asset!, null, undefined, "official.smart-collections");
+  setPluginEnabled(collections.id, true);
   const cur = FileSystem.currentDir();
   setSmartCollectionsForTest([]);
   setTidyRulesForTest([]);
@@ -445,7 +416,7 @@ test("exportSmartRulesJson / previewSmartRulesJson / importSmartRulesJson round-
   await importSmartRulesJson(onlyColJson, "replace", "smart");
   expect(smartCollections().length).toBe(1);
   expect(tidyRules().length).toBe(1);
-});
+}));
 
 test("multi-step action pipeline runs rename -> move -> tag sequentially and undoes atomically", () => withProvider(async () => {
   const fixture = makeTempFixture("pipeline");

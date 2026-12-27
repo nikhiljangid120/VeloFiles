@@ -1,7 +1,5 @@
 import { batch } from "nsh";
 import { FileSystem } from "explorer-fs";
-import { isSmartView } from "../smartCollections";
-import { smartCollectionsEnabled } from "../plugins";
 import { diskTreeEnabled } from "../prefs";
 import {
   diskTreeTargetFromPath,
@@ -148,18 +146,19 @@ export function createTabActions(
     schedulePersistTabSession();
   }
 
-  function closeOwnSmartTabs() {
+  function closeProviderTabs(prefix: string) {
+    const belongs = (path: string) => path.startsWith(prefix);
     const list = _tabs();
     const cleanPane = (pane: ExplorerTab["left"]) => {
-      if (isSmartView(pane.path)) return makePane(HOME_VIEW_PATH);
-      if (!pane.history.some(isSmartView)) return pane;
-      const history = pane.history.filter((path) => !isSmartView(path));
-      const removed = pane.history.slice(0, pane.historyIndex).filter(isSmartView).length;
+      if (belongs(pane.path)) return makePane(HOME_VIEW_PATH);
+      if (!pane.history.some(belongs)) return pane;
+      const history = pane.history.filter((path) => !belongs(path));
+      const removed = pane.history.slice(0, pane.historyIndex).filter(belongs).length;
       return { ...pane, history, historyIndex: pane.historyIndex - removed };
     };
     const nextList: ExplorerTab[] = [];
     for (const tab of list) {
-      if (!tab.dualPane && isSmartView(tab.left.path)) continue;
+      if (!tab.dualPane && belongs(tab.left.path)) continue;
       const left = cleanPane(tab.left);
       const right = cleanPane(tab.right);
       nextList.push(left === tab.left && right === tab.right ? tab : { ...tab, left, right });
@@ -351,7 +350,7 @@ export function createTabActions(
     if (stack.length === 0) return;
     const entry = stack[stack.length - 1];
     const resolvePath = (p: string): string => {
-      if (isSmartView(p) && !smartCollectionsEnabled()) return HOME_VIEW_PATH;
+      if (/^[a-z][\w+-]+:\/\//i.test(p) && !isNonDirectoryPath(p)) return HOME_VIEW_PATH;
       if (isDiskTreeView(p) && !diskTreeEnabled()) {
         return diskTreeTargetFromPath(p) ?? HOME_VIEW_PATH;
       }
@@ -456,7 +455,7 @@ export function createTabActions(
     openDiskTree,
     closeDiskTree,
     closeOwnDiskTreeTabs,
-    closeOwnSmartTabs,
+    closeProviderTabs,
     closeTab,
     closeOtherTabs,
     closeTabsToLeft,

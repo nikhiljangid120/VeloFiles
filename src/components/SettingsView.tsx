@@ -15,7 +15,7 @@ import {
   getSettingsTabState,
   matchesFilter,
   patchSettingsTabState,
-  PLUGINS_KEYWORDS,
+  pluginKeywords,
   PREVIEW_KEYWORDS,
   requestedSettingsEntry,
   SECTIONS,
@@ -106,7 +106,7 @@ export function SettingsView() {
     showCard("shortcuts", SETTINGS_KEYWORDS.shortcuts) ||
     showCard("launcher", SETTINGS_KEYWORDS.launcher) ||
     showCard("disktree", DISK_TREE_KEYWORDS) ||
-    showCard("plugins", PLUGINS_KEYWORDS) ||
+    showCard("plugins", pluginKeywords()) ||
     showCard("about", ABOUT_KEYWORDS);
 
   return (

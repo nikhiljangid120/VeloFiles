@@ -368,9 +368,9 @@ export function closeAllDiskTreeTabs() {
   DiskTree.cancelAll();
 }
 
-export function closeAllSmartTabs() {
+export function closeProviderTabs(prefix: string) {
   for (const store of _tabsStores.values()) {
-    store.closeOwnSmartTabs();
+    store.closeProviderTabs(prefix);
   }
 }
 

@@ -3,7 +3,7 @@
   "id": "official.smart-collections",
   "name": "Smart Collections",
   "nameZh": "智能合集",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "beta": true,
   "author": "VeloFiles Official",
   "description": "Browse live collections across folders by name, type, size, date or tag without moving files.",
@@ -18,8 +18,9 @@
     "筛选"
   ],
   "official": true,
-  "minAppVersion": "0.5.0",
+  "minAppVersion": "0.6.2",
   "runtime": "sidecar",
+  "ui": { "runtime": "nsh-extension", "entry": "ui.nshpkg", "api": "1.0", "build": 1001 },
   "sandbox": "directory-query-v1",
   "entry": "velofiles-smart-collections.exe",
   "permissions": [

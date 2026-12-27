@@ -1,0 +1,62 @@
+import { effect, mount, signal, View } from "nsh";
+import { Button, Text } from "../../src/ui";
+import { reconcileFeatures, extensionService } from "../../src/store/plugins/extensions/kernel";
+import { ExtensionButtons, ExtensionStatus, ExtensionSlot } from "../../src/components/ExtensionSlots";
+import { pluginsHydrated, setPluginEnabled } from "../../src/store/plugins";
+import {
+  createAPI, previewFor, setReady, settingsPanel, visibleCommands,
+} from "../../src/store/plugins/extensions/registry";
+import imageTools from "../../plugins/image-tools/ui/Extension";
+
+const starts = signal(0);
+const stops = signal(0);
+const id = "official.image-tools";
+const api = createAPI();
+let dispose = () => {};
+function update() {
+  const previous = dispose;
+  dispose = api.register(id, (plugin) => {
+    const command = { id: "demo", label: () => "Toolbar demo", run() {} };
+    plugin.contribute({
+      start() { starts.update((value) => value + 1); },
+      stop() { stops.update((value) => value + 1); },
+      services: { greeting: "Injected" },
+      search: () => <Text>{extensionService<string>(id, "greeting")}</Text>,
+    });
+    plugin.registerToolbar(command);
+    plugin.registerCommand(command);
+    plugin.registerSidebar(command);
+    plugin.registerContextMenu(command, ["file"]);
+    plugin.registerStatusBar(() => <Text>Extension status</Text>);
+    plugin.registerPreview([".DEMO"], () => <Text>Demo preview</Text>);
+  });
+  previous();
+}
+
+mount(() => {
+  effect(() => { void reconcileFeatures(); });
+  void pluginsHydrated.then(() => {
+    dispose = imageTools(api);
+    setReady(id, 7);
+  });
+  return (
+    <View class="flex-1 gap-3 bg-background p-4">
+      <View class="flex-row gap-2">
+        <Button label="Disable" onPress={() => setPluginEnabled(id, false)} />
+        <Button label="Enable" onPress={() => setPluginEnabled(id, true)} />
+        <Button label="Update" onPress={update} />
+        <Button label="Remove" onPress={() => dispose()} />
+      </View>
+      <If when={settingsPanel(id)}>{(panel) => panel().render()}</If>
+      <ExtensionButtons slot="toolbar" />
+      <ExtensionStatus />
+      <ExtensionSlot name="search" />
+      <Text>{"Lifecycle " + starts() + "/" + stops()}</Text>
+      <If when={previewFor("demo") && visibleCommands("context", "file").length === 1 &&
+          visibleCommands("sidebar").length === 1 && visibleCommands("command").length === 1 &&
+          !visibleCommands("context", "dir").length}>
+        <Text>Slots ready</Text>
+      </If>
+    </View>
+  );
+});

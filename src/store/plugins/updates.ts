@@ -20,7 +20,11 @@ export function hasNewerPlugin(installed: string, candidate: OfficialPluginCatal
 // Never pass an arbitrary registry URL or asset path to the downloader.
 export function isRegistryEntry(item: OfficialPluginCatalogItem, platform: string) {
   if (!item || typeof item.version !== "string" || typeof item.id !== "string" || !/^official\.[a-z0-9]+(-[a-z0-9]+)*$/.test(item.id)
-    || item.official !== true || item.runtime !== "sidecar" || !item.sandbox || !PLUGIN_SANDBOXES.includes(item.sandbox)
+    || item.official !== true || (item.runtime === "nsh-extension"
+      ? !item.ui || !!item.sandbox || item.permissions?.length !== 0
+      : item.runtime !== "sidecar" || !item.sandbox || !PLUGIN_SANDBOXES.includes(item.sandbox))
+    || (item.ui !== undefined && (item.ui?.runtime !== "nsh-extension" || item.ui.entry !== "ui.nshpkg"
+      || item.ui.api !== "1.0" || !Number.isSafeInteger(item.ui.build) || item.ui.build < 1))
     || (item.beta !== undefined && typeof item.beta !== "boolean")
     || ![item.name, item.description, item.author].every((s) => typeof s === "string")
     || ![item.icon, item.nameZh, item.descriptionZh].every((s) => s === undefined || typeof s === "string")

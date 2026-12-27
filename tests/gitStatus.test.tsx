@@ -1,14 +1,12 @@
+import "./fixtures/plugins";
 // E2E tests for the optional `official.git-integration` sidecar plugin:
 // zero-cost absence before install, one-click install from the official plugin catalog, dedicated Git
 // settings sub-page, StatusBar live branch pill, invalid CLI degradation, and clean uninstall.
 import { expect, open, test } from "nsh/test";
 import { FileSystem } from "explorer-fs";
 import { PluginHost } from "plugin-host";
-import {
-  applyGitExecutablePath,
-  cleanupGitStatusJobs,
-  refreshInstalledPlugins,
-} from "../src/store";
+import { applyGitExecutablePath, cleanupGitStatusJobs } from "../plugins/git-integration/ui/gitStatus";
+import { refreshInstalledPlugins } from "../src/store";
 import { APP_ENTRY, approvePluginReview, DESKTOP } from "./testHelpers";
 
 test("keeps Git inactive until installed from the official plugin catalog, then enables live StatusBar branch pill and dedicated Git settings subpage", async () => {

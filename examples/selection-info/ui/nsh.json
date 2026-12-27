@@ -1,0 +1,5 @@
+{
+  "name": "Selection info",
+  "id": "io.github.shixiaozhong.velofiles.official.selection-info",
+  "entry": "Extension.tsx"
+}

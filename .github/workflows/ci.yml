@@ -63,6 +63,15 @@ jobs:
           $publicKey = & scripts/setup-plugin-signing.ps1 -KeyPath $key
           ConvertTo-Json -InputObject @($publicKey) | Set-Content -Encoding utf8NoBOM ext/plugin-host/official-keys.json
           Add-Content -Path $env:GITHUB_ENV -Value "VELOFILES_PLUGIN_KEY_FILE=$key"
+          $ui = Join-Path $env:RUNNER_TEMP 'ci-ui'
+          nsh keygen "$ui-root"
+          nsh keygen $ui
+          nsh certify --root "$ui-root.secret" --key "$ui.pub" --apps 'io.github.shixiaozhong.velofiles.*' -o "$ui.cert"
+          $app = Get-Content nsh.json -Raw | ConvertFrom-Json -AsHashtable
+          $app.extensions.roots = @((Get-Content "$ui-root.pub" -Raw).Trim())
+          $app | ConvertTo-Json -Depth 32 | Set-Content nsh.json -Encoding utf8NoBOM
+          Add-Content $env:GITHUB_ENV "VELOFILES_UI_KEY_FILE=$ui.secret"
+          Add-Content $env:GITHUB_ENV "VELOFILES_UI_CERT_FILE=$ui.cert"
 
       - name: Verify NSH CLI & Type-check
         run: |
@@ -71,6 +80,9 @@ jobs:
 
       - name: Build bundle
         run: nsh build
+
+      - name: Verify plugin isolation and translations
+        run: ./tests/plugin-boundaries.ps1
 
       - name: Test plugin versions and registry publication against a local Git repository
         run: ./tests/plugin-release.ps1
@@ -90,6 +102,7 @@ jobs:
           cargo test --manifest-path ext/plugin-io/Cargo.toml --features host
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           foreach ($manifest in Get-ChildItem -Path "plugins/*/plugin.json") {
+            if (!(Test-Path (Join-Path $manifest.Directory.FullName "Cargo.toml"))) { continue }
             $plugin = $manifest.Directory.Name
             cargo test --manifest-path "plugins/$plugin/Cargo.toml"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -128,6 +141,7 @@ jobs:
             "tests/gitStatus.test.tsx",
             "tests/plugins.test.tsx",
             "tests/pluginUpdates.test.tsx",
+            "tests/extensions.test.tsx",
             "tests/smartCollections.test.tsx",
             "tests/smartOrganize.test.tsx",
             "tests/p1Productivity.test.tsx",

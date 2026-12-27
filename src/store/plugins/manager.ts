@@ -1,3 +1,4 @@
+import { installWithUI, uninstallWithUI, withPluginLock } from "./extensions/runtime";
 import { signal } from "nsh";
 import { PluginHost } from "plugin-host";
 import { t } from "../../i18n";
@@ -5,7 +6,7 @@ import { currentWindowId, openWindows } from "../windows";
 import { downloadPlugin, getCatalogPackageForCurrentPlatform, localPluginPackage } from "./catalog";
 import { isCompatiblePlugin } from "./updates";
 import { commitPluginInstall } from "./migration";
-import { getInstalledPlugin, parseManifestJson, pluginsHydrated, refreshInstalledPlugins } from "./registry";
+import { getInstalledPlugin, parseManifestJson, pluginsHydrated } from "./registry";
 import type { InstalledPlugin, OfficialPluginCatalogItem, PluginManifest } from "./types";
 
 const _installingPluginIds = signal<Record<string, boolean>>({});
@@ -54,7 +55,8 @@ export async function installPluginFromArchive(
   }
   const manifest = parseManifestJson(preview.manifestJson);
   if (!manifest || manifest.id !== preview.id || (typeof expected === "object" && (
-    manifest.version !== expected.version || (manifest.beta === true) !== (expected.beta === true)
+    manifest.version !== expected.version || manifest.runtime !== expected.runtime ||
+    manifest.ui?.build !== expected.ui?.build || (manifest.beta === true) !== (expected.beta === true)
   ))) throw new Error(t("settings.plugins.releaseMismatch"));
   if (!isCompatiblePlugin(manifest)) throw new Error(t("settings.plugins.incompatible"));
   const installed = getInstalledPlugin(manifest.id);
@@ -64,12 +66,12 @@ export async function installPluginFromArchive(
   manifest.official = true;
   manifest.verifiedPublisher = preview.publisher;
   if (reviewWindow) await reviewInstall(manifest, reviewWindow);
-  return commitPluginInstall(preview.id, () => install(preview.approval));
+  return withPluginLock(() => commitPluginInstall(preview.id, () =>
+    installWithUI(manifest, () => install(preview.approval))));
 }
 
 export async function uninstallPluginById(pluginId: string): Promise<void> {
-  await PluginHost.uninstallPlugin(pluginId);
-  await refreshInstalledPlugins();
+  await withPluginLock(() => uninstallWithUI(pluginId));
 }
 
 export async function installOfficialPlugin(

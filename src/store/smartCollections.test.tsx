@@ -1,32 +1,13 @@
+import "../../tests/fixtures/plugins";
 // Unit tests for Smart Collections (`smart://`) store, validation, CRUD, and Rust query execution.
 import { expect, test } from "nsh/test";
 import { deletePluginFixture } from "../../tests/testHelpers";
 import { PluginHost } from "plugin-host";
-import { installPluginFromArchive, pluginsHydrated, refreshInstalledPlugins, setPluginEnabled, smartCollectionsEnabled } from "./plugins";
+import { installPluginFromArchive, pluginsHydrated, refreshInstalledPlugins, setPluginEnabled } from "./plugins";
+import { smartCollectionsEnabled } from "../../plugins/smart-collections/ui/provider";
 import { FileSystem } from "explorer-fs";
-import {
-  buildDefaultSmartCollections,
-  createDefaultCondition,
-  sanitizeCondition,
-  sizeInput,
-  sizePatch,
-  createSmartCollection,
-  deleteSmartCollection,
-  duplicateSmartCollection,
-  executeSmartCollectionQuery,
-  formatSmartCollectionSummary,
-  getSmartCollection,
-  isSmartView,
-  nextConditionId,
-  setSmartCollectionsForTest,
-  smartCollections,
-  smartIdFromPath,
-  smartQueryMetaFor,
-  smartViewPath,
-  sortConditionsSelectedFirst,
-  updateSmartCollection,
-  validateSmartCollectionDraft,
-} from "./smartCollections";
+import { buildDefaultSmartCollections, createDefaultCondition, sanitizeCondition, sizeInput, sizePatch, formatSmartCollectionSummary, nextConditionId, sortConditionsSelectedFirst } from "../../plugins/rules/conditions";
+import { createSmartCollection, deleteSmartCollection, duplicateSmartCollection, executeSmartCollectionQuery, getSmartCollection, isSmartView, setSmartCollectionsForTest, smartCollections, smartIdFromPath, smartQueryMetaFor, smartViewPath, updateSmartCollection, validateSmartCollectionDraft } from "../../plugins/smart-collections/ui/smartCollections";
 
 async function withProvider(run: () => Promise<void>) {
   const dir = makeTempFixture("plugins");

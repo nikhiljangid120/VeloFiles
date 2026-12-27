@@ -13,7 +13,7 @@ import {
   folderSizeFor,
   isArchiveView,
   isFolderSizeCalculating,
-  isSmartView,
+  isProviderPath,
   isInlineRenaming,
   isPathBeingDragged,
   navigateAndSelect,
@@ -110,7 +110,7 @@ export function FileDetailsList(props: {
     measuredRowHeights.clear();
   });
 
-  const showLocationCols = () => paneIsGlobalSearch(pane()) || isSmartView(state().path);
+  const showLocationCols = () => paneIsGlobalSearch(pane()) || isProviderPath(state().path);
 
   return (
     <Scroll

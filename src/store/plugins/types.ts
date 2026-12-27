@@ -1,6 +1,12 @@
 export type PluginPermission = "fs:read" | "fs:read-selected" | "fs:write" | "fs:delete" | "git:status"
   | "clipboard:read" | "clipboard:write";
-export type PluginRuntime = "sidecar";
+export type PluginRuntime = "sidecar" | "nsh-extension";
+export interface PluginUI {
+  runtime: "nsh-extension";
+  entry: "ui.nshpkg";
+  api: "1.0";
+  build: number;
+}
 export type PluginActionContext = "file" | "dir" | "background";
 export type PluginActionSelection = "single" | "multiple" | "any";
 export type PluginCategory = "preview" | "files" | "media" | "developer" | "automation";
@@ -47,7 +53,7 @@ export interface PluginPreviewerContribution {
 }
 
 export interface PluginActionContribution {
-  effect?: "prefix-names" | "wallpaper" | "organize";
+  effect?: string;
   id: string;
   title: string;
   titleZh?: string;
@@ -97,6 +103,7 @@ export interface PluginManifest {
   verifiedPublisher?: string;
   minAppVersion?: string;
   runtime: PluginRuntime;
+  ui?: PluginUI;
   workerProtocol?: "framed-v1";
   sandbox?: PluginSandbox;
   entry: string;
@@ -112,6 +119,7 @@ export interface PluginManifest {
 export interface InstalledPlugin {
   id: string;
   installDir: string;
+  approval?: string;
   manifest: PluginManifest;
   enabled: boolean;
 }
@@ -138,6 +146,7 @@ export interface OfficialPluginCatalogItem {
   official: boolean;
   minAppVersion?: string;
   runtime: PluginRuntime;
+  ui?: PluginUI;
   permissions: PluginPermission[];
   extensions: string[];
   sandbox?: PluginSandbox;
@@ -147,19 +156,7 @@ export interface OfficialPluginCatalogItem {
 }
 
 export const OFFICIAL_PREVIEW_PACK_PLUGIN_ID = "official.file-preview-pack";
-export const OFFICIAL_MODEL3D_PLUGIN_ID = OFFICIAL_PREVIEW_PACK_PLUGIN_ID;
 export const LEGACY_MODEL3D_ID = "official.model3d-preview";
-export const OFFICIAL_SMART_ORGANIZE_PLUGIN_ID = "official.smart-organize";
-export const OFFICIAL_SMART_COLLECTIONS_PLUGIN_ID = "official.smart-collections";
-export const OFFICIAL_GIT_PLUGIN_ID = "official.git-integration";
-export const OFFICIAL_AMBIENT_WALLPAPER_PLUGIN_ID = "official.ambient-wallpaper";
-
-export function isOfficialPreviewPackId(pluginId: string): boolean {
-  return (
-    pluginId === OFFICIAL_PREVIEW_PACK_PLUGIN_ID ||
-    pluginId === LEGACY_MODEL3D_ID
-  );
-}
 
 export function normalizeExt(ext: string): string {
   return ext.trim().replace(/^\./, "").toLowerCase();

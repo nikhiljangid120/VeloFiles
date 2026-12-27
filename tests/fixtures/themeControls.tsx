@@ -1,15 +1,20 @@
+import "./plugins";
 // Exercise the same plugin panels without installing a native plugin in this test.
 import { mount, setColorScheme, View } from "nsh";
-import { Model3dPluginSettings } from "../../src/components/settings/Model3dPluginSettings";
-import { SmartCollectionDialog } from "../../src/components/SmartCollectionDialog";
-import { TidyRuleDialog } from "../../src/components/TidyRuleDialog";
+import { createPanel } from "../../plugins/file-preview-pack/ui/Settings";
+
+import { SmartCollectionDialog } from "../../plugins/smart-collections/ui/SmartCollectionDialog";
+import { TidyRuleDialog } from "../../plugins/smart-organize/ui/TidyRuleDialog";
 import { applyLanguagePreference } from "../../src/i18n";
-import { openCreateSmartCollectionDialog, openCreateTidyRuleDialog } from "../../src/store";
+import { openCreateSmartCollectionDialog } from "../../plugins/smart-collections/ui/smartCollections";
+import { openCreateTidyRuleDialog } from "../../plugins/smart-organize/ui/tidyRules";
 import { applyDesignTheme, Button } from "../../src/ui";
 
 applyLanguagePreference("en");
 applyDesignTheme("material", "light", "theme", "bundled", null, "#0067c0", "vibrant");
 setColorScheme("light");
+
+const Model3dPluginSettings = createPanel();
 
 mount(() => (
   <View class="flex-1 gap-3 bg-background p-4">
