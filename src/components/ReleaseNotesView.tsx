@@ -1,0 +1,273 @@
+import { computed, effect, Image, Scroll, View } from "nsh";
+import { TextView } from "nsh/base";
+import { OsShell } from "os-shell";
+import appIcon from "../../assets/icon.png";
+import { t } from "../i18n";
+import {
+  getBundledReleaseNotes,
+  notesMatchLocale,
+  parseReleaseNotesMarkdown,
+  type ReleaseNotesEntry,
+  type ReleaseSectionTone,
+} from "../releaseNotes";
+import {
+  activeTab,
+  activeUpdateLocale,
+  applyUpdateNow,
+  availableUpdate,
+  chromeTranslucent,
+  downloadAvailableUpdate,
+  githubReleaseUrlForVersion,
+  refreshAvailableUpdateLocale,
+  smoothScrolling,
+  updateError,
+  updateStatus,
+} from "../store";
+import { Button, Text } from "../ui";
+import { badgeStyle, containerShape } from "../ui/chrome";
+
+function sectionLabel(heading: string, tone: ReleaseSectionTone): string {
+  const lower = heading.trim().toLowerCase();
+  if (lower === "added") return t("releaseNotes.sectionAdded");
+  if (lower === "fixed") return t("releaseNotes.sectionFixed");
+  if (lower === "changed") return t("releaseNotes.sectionChanged");
+  if (lower === "breaking" || lower === "breaking changes" || lower === "removed") {
+    return t("releaseNotes.sectionBreaking");
+  }
+  if (tone === "breaking" && !heading) return t("releaseNotes.sectionBreaking");
+  return heading;
+}
+
+const TONE_PILL_BG: Record<ReleaseSectionTone, string> = {
+  breaking: "bg-destructive/12",
+  added: "bg-success/12",
+  changed: "bg-warning/15",
+  fixed: "bg-primary/12",
+  other: "bg-code/12",
+};
+
+const TONE_DOT_BG: Record<ReleaseSectionTone, string> = {
+  breaking: "bg-destructive",
+  added: "bg-success",
+  changed: "bg-warning",
+  fixed: "bg-primary",
+  other: "bg-code",
+};
+
+const TONE_TEXT: Record<ReleaseSectionTone, string> = {
+  breaking: "text-destructive",
+  added: "text-success",
+  changed: "text-warning",
+  fixed: "text-primary",
+  other: "text-code",
+};
+
+// Keep a reading position only for as long as the tab owns this entry.
+const offsets = new WeakMap<ReleaseNotesEntry, number>();
+
+export function ReleaseNotesView() {
+  const entry = () => activeTab().releaseNotes;
+  const incoming = () => {
+    const info = entry();
+    const update = availableUpdate();
+    return info?.source === "available" && update?.version === info.version ? update : null;
+  };
+  effect(() => {
+    if (incoming()) void refreshAvailableUpdateLocale();
+  });
+  const resolvedNotes = computed(() => {
+    const info = entry();
+    if (!info) return "";
+    const loc = activeUpdateLocale();
+    const notes = incoming()?.notes?.trim() ?? info.notes;
+    if (info.source === "current" || !notesMatchLocale(notes, loc)) {
+      return getBundledReleaseNotes(info.version, loc)?.notes ?? notes;
+    }
+    return notes;
+  });
+  const parsed = computed(() => parseReleaseNotesMarkdown(resolvedNotes()));
+  const offset = computed(() => {
+    const info = entry();
+    return info ? offsets.get(info) ?? 0 : 0;
+  });
+
+  return (
+    <View
+      testID="release-notes-view"
+      class={`flex-1 min-h-0 items-center ${chromeTranslucent() ? "bg-transparent" : "bg-background"}`}
+    >
+      <If when={entry()}>
+        {(info) => (
+          <View class="w-full max-w-[904px] shrink-0 px-6 pt-6 pb-4 flex-row flex-wrap items-center justify-end gap-3">
+            <View class="grow shrink basis-[300px] min-w-0 flex-row items-center gap-3.5">
+              <View style={containerShape()} class="size-10 shrink-0 items-center justify-center overflow-hidden border border-border/70 bg-card p-1.5">
+                <Image src={appIcon} accessibilityElementsHidden class="size-full object-contain" />
+              </View>
+              <View class="flex-1 min-w-0 gap-0.5">
+                <Text role="header" variant="page" class="text-foreground">
+                  {t("releaseNotes.title", { version: info().version })}
+                </Text>
+                <If when={Boolean(info().date)}>
+                  <Text variant="detail" class="text-muted-foreground">
+                    {t("releaseNotes.releasedOn", { date: info().date ?? "" })}
+                  </Text>
+                </If>
+              </View>
+            </View>
+            <View class="flex-row flex-wrap items-center justify-end gap-2 max-w-full">
+              <Button
+                label={t("releaseNotes.viewOnGithub")}
+                icon="external-link"
+                variant="outline"
+                size="sm"
+                testID="release-notes-github-btn"
+                onPress={() => OsShell.openExternal(info().url || githubReleaseUrlForVersion(info().version))}
+              />
+              <If when={incoming()?.canInstall && updateStatus() === "available"}>
+                <Button
+                  label={t("settings.about.updateDownloadBtn")}
+                  icon="download"
+                  size="sm"
+                  testID="release-notes-download-btn"
+                  onPress={() => void downloadAvailableUpdate({ autoQueueOnQuit: true })}
+                />
+              </If>
+              <If when={incoming() && updateStatus() === "downloading"}>
+                <Text variant="detail" class="text-muted-foreground">
+                  {t("settings.about.updateDownloading")}
+                </Text>
+              </If>
+              <If when={incoming() && updateStatus() === "ready"}>
+                <Button
+                  label={t("settings.about.updateInstallNow")}
+                  icon="refresh-cw"
+                  size="sm"
+                  testID="release-notes-install-btn"
+                  onPress={() => void applyUpdateNow()}
+                />
+              </If>
+            </View>
+          </View>
+        )}
+      </If>
+      <Scroll
+        testID="release-notes-body"
+        smoothWheel={smoothScrolling()}
+        contentOffset={{ y: offset() }}
+        onScroll={(e) => {
+          const info = entry();
+          if (info) offsets.set(info, e.offset.y);
+        }}
+        class="w-full flex-1 min-h-0"
+        contentClass="w-full items-center"
+      >
+        <View class="w-full max-w-[904px] gap-3 px-6 pt-1 pb-8">
+          <If when={incoming() && updateStatus() === "error"}>
+            <Text variant="detail" class="text-destructive">
+              {t("settings.about.updateError", { error: updateError() ?? t("common.unknownError") })}
+            </Text>
+          </If>
+          <If
+            when={parsed().hasStructuredSections}
+            else={
+              <If
+                when={resolvedNotes().trim().length > 0}
+                else={
+                  <Text variant="detail" class="text-muted-foreground">
+                    {t("releaseNotes.empty")}
+                  </Text>
+                }
+              >
+                <TextView
+                  markdown={resolvedNotes()}
+                  selectable
+                  class="text-foreground"
+                />
+              </If>
+            }
+          >
+            <View class="gap-5">
+              <If when={parsed().introParagraphs.length > 0}>
+                <View class="gap-2.5">
+                  <Each of={parsed().introParagraphs} key={(p) => p}>
+                    {(para) => (
+                      <Text class="leading-6 text-foreground">
+                        {para()}
+                      </Text>
+                    )}
+                  </Each>
+                </View>
+              </If>
+
+              <Each of={parsed().sections} key={(s) => `${s.tone}:${s.heading}`}>
+                {(sec) => (
+                  <View class="gap-3">
+                    <View
+                      style={badgeStyle()}
+                      class={`self-start flex-row items-center gap-1.5 px-2.5 py-0.5 ${TONE_PILL_BG[sec().tone]}`}
+                    >
+                      <View
+                        class={`size-1.5 rounded-full ${TONE_DOT_BG[sec().tone]}`}
+                      />
+                      <Text variant="control" class={`font-semibold ${TONE_TEXT[sec().tone]}`}>
+                        {sectionLabel(sec().heading, sec().tone)}
+                      </Text>
+                    </View>
+
+                    <If
+                      when={sec().tone === "added"}
+                      else={
+                        <View class="gap-2.5 pl-0.5">
+                          <Each of={sec().items} key={(it) => `${it.title}:${it.body}`}>
+                            {(item) => (
+                              <View class="flex-row items-start gap-2.5">
+                                <View
+                                  class={`mt-[7px] size-1.5 shrink-0 rounded-full ${TONE_DOT_BG[sec().tone]}`}
+                                />
+                                <View class="flex-1 min-w-0 gap-0.5">
+                                  <If when={item().title.length > 0}>
+                                    <Text class="font-semibold leading-5 text-foreground">
+                                      {item().title}
+                                    </Text>
+                                  </If>
+                                  <If when={item().body.length > 0}>
+                                    <Text variant="detail" class="leading-5 text-muted-foreground">
+                                      {item().body}
+                                    </Text>
+                                  </If>
+                                </View>
+                              </View>
+                            )}
+                          </Each>
+                        </View>
+                      }
+                    >
+                      <View class="flex-row flex-wrap gap-2.5">
+                        <Each of={sec().items} key={(it) => `${it.title}:${it.body}`}>
+                          {(item) => (
+                            <View style={containerShape()} class="grow shrink basis-[280px] min-w-0 gap-1 border border-success/20 bg-success/5 p-3.5">
+                              <If when={item().title.length > 0}>
+                                <Text class="font-semibold leading-5 text-foreground">
+                                  {item().title}
+                                </Text>
+                              </If>
+                              <If when={item().body.length > 0}>
+                                <Text variant="detail" class="leading-5 text-muted-foreground">
+                                  {item().body}
+                                </Text>
+                              </If>
+                            </View>
+                          )}
+                        </Each>
+                      </View>
+                    </If>
+                  </View>
+                )}
+              </Each>
+            </View>
+          </If>
+        </View>
+      </Scroll>
+    </View>
+  );
+}

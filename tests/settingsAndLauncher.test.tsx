@@ -419,7 +419,7 @@ test("uses bundled Noto Sans SC by default, enumerates system fonts, and scales 
   expect(Math.abs(scaledApp.spanStyle("text:Home").fontSize - 13 * 1.25)).toBeLessThan(0.05);
 });
 
-test("Settings About exposes auto-download toggle, manual update check, Sidebar update button, and Release Notes modal", async () => {
+test("Settings About exposes auto-download toggle, manual update check, Sidebar update button, and Release Notes tab", async () => {
   // 1) Verify structured Keep-a-Changelog parser produces categorized sections
   const parsed = parseReleaseNotesMarkdown(`Intro summary paragraph.
 
@@ -428,13 +428,13 @@ test("Settings About exposes auto-download toggle, manual update check, Sidebar 
 
 ### Added
 - **Git Badges**: TortoiseGit-style folder icons.
-- **Release Notes**: Post-update changelog modal.`);
+- **Release Notes**: Post-update changelog tab.`);
   expect(parsed.hasStructuredSections).toBe(true);
   expect(parsed.introParagraphs).toEqual(["Intro summary paragraph."]);
   expect(parsed.sections.map((s) => s.tone)).toEqual(["breaking", "added"]);
   expect(parsed.sections[1].items.length).toBe(2);
 
-  // 2) Dev/non-packaged runtime: auto-download toggle present, auto-check switch removed, changelog modal opens
+  // 2) Dev/non-packaged runtime: auto-download toggle present, auto-check switch removed, changelog tab opens
   const devApp = await open(APP_ENTRY, DESKTOP);
   await devApp.waitFor("App.tsx");
   expect(devApp.shows("id:sidebar-update-btn")).toBe(false);
@@ -451,12 +451,21 @@ test("Settings About exposes auto-download toggle, manual update check, Sidebar 
   await devApp.press("id:about-auto-download-switch");
   await devApp.press("id:about-auto-download-switch");
 
-  // Open current version changelog modal from hero button
+  // Open current version changelog tab from hero button
   await devApp.press("id:about-changelog-btn");
-  await devApp.waitFor("id:release-notes-modal");
+  await devApp.waitFor("id:release-notes-view");
   await devApp.waitFor("id:release-notes-github-btn");
-  await devApp.press("id:release-notes-close-btn");
-  await devApp.waitFor("id:release-notes-modal", { state: "gone" });
+  await devApp.waitFor("label:Close Release notes tab");
+  expect(devApp.shows("id:settings-view")).toBe(false);
+  expect(devApp.shows("label:Dual pane")).toBe(false);
+  await devApp.keyboard.press("mod+,");
+  await devApp.waitFor("id:about-changelog-btn");
+  await devApp.press("id:about-changelog-btn");
+  await devApp.waitFor("id:release-notes-view");
+  await devApp.press("label:Close Release notes tab");
+  await devApp.waitFor("label:Close Release notes tab", { state: "gone" });
+  await devApp.waitFor("id:settings-view");
+  await devApp.waitFor("id:release-notes-view", { state: "gone" });
 
   // Manual check in dev runtime shows friendly non-packaged notice
   await devApp.press("id:about-check-updates-btn");
@@ -504,13 +513,19 @@ test("Settings About exposes auto-download toggle, manual update check, Sidebar 
   expect(settingsButton.y + settingsButton.height / 2).toBe(updateButton.y + updateButton.height / 2);
   await updApp.waitFor("id:about-view-release-notes-btn");
 
-  // Open incoming update's What's New modal
+  // Open incoming update's What's New tab
   await updApp.press("id:about-view-release-notes-btn");
-  await updApp.waitFor("id:release-notes-modal");
+  await updApp.waitFor("id:release-notes-view");
   await updApp.waitFor("What's New in VeloFiles 0.2.0");
   await updApp.waitFor("Sidebar Updater");
-  await updApp.press("id:release-notes-close-btn");
-  await updApp.waitFor("id:release-notes-modal", { state: "gone" });
+  await updApp.waitFor("id:release-notes-download-btn");
+  await updApp.keyboard.press("mod+,");
+  await updApp.press("id:about-changelog-btn");
+  await updApp.waitFor(`What's New in VeloFiles ${manifest.version}`);
+  expect(updApp.shows("id:release-notes-download-btn")).toBe(false);
+  await updApp.keyboard.press("mod+,");
+  await updApp.press("id:about-view-release-notes-btn");
+  await updApp.waitFor("id:release-notes-download-btn");
 
   // Changing the icon must not resize the Settings row or move the update target.
   await updApp.press("id:sidebar-update-btn");
@@ -518,7 +533,10 @@ test("Settings About exposes auto-download toggle, manual update check, Sidebar 
   expect(updApp.layout("id:sidebar-update-btn")).toEqual(updateButton);
   expect(updApp.layout("id:sidebar-settings")).toEqual(settingsButton);
   finishDownload();
+  await updApp.waitFor("id:release-notes-install-btn");
+  await updApp.keyboard.press("mod+w");
   await updApp.waitFor("id:about-install-now-btn");
+  expect(updApp.shows("label:Close Release notes tab")).toBe(false);
   await updApp.waitFor("label:Update v0.2.0 ready, restart to install");
   expect(updApp.layout("id:sidebar-update-btn")).toEqual(updateButton);
   expect(updApp.layout("id:sidebar-settings")).toEqual(settingsButton);
@@ -526,7 +544,40 @@ test("Settings About exposes auto-download toggle, manual update check, Sidebar 
   await updApp.waitUntil(() => restartRequested);
 });
 
-test("automatically opens What's New release notes modal once after upgrading from a previous version", async () => {
+test("release notes tab downloads an update and shows installation errors without leaving the tab", async () => {
+  const app = await open(APP_ENTRY, {
+    ...DESKTOP,
+    width: 820,
+    height: 520,
+    storage: {
+      "explorer.prefs.v1": JSON.stringify({ autoDownloadUpdates: false, sidebarWidth: 340 }),
+    },
+    modules: {
+      "nsh/updater": {
+        shellInfo: { version: manifest.version, build: manifest.build, nshVersion: "0.11.1", packages: false },
+        checkForUpdate: { version: "0.8.0", notes: "New version", canInstall: true, shell: false },
+        downloadUpdate: null,
+        installOnQuit: null,
+        installAndRestart: () => { throw new Error("Installer unavailable"); },
+      },
+    },
+  });
+  await app.waitFor("App.tsx");
+  await app.keyboard.press("mod+,");
+  await app.press("id:settings-nav-about");
+  await app.press("id:about-check-updates-btn");
+  await app.waitFor("id:about-view-release-notes-btn");
+  await app.press("id:about-view-release-notes-btn");
+  await app.waitFor("id:release-notes-download-btn");
+  expect(app.layout("id:release-notes-download-btn")!.clipped).toBe(false);
+  await app.press("id:release-notes-download-btn");
+  await app.waitFor("id:release-notes-install-btn");
+  await app.press("id:release-notes-install-btn");
+  await app.waitFor("Update failed: Installer unavailable");
+  expect(app.shows("id:release-notes-view")).toBe(true);
+});
+
+test("automatically opens What's New release notes tab once after upgrading from a previous version", async () => {
   const app = await open(APP_ENTRY, {
     ...DESKTOP,
     modules: {
@@ -539,6 +590,10 @@ test("automatically opens What's New release notes modal once after upgrading fr
       },
     },
     storage: {
+      "explorer.session.v1": JSON.stringify({
+        activeIndex: 0,
+        tabs: [{ leftPath: FileSystem.currentDir() + "\\src", dualPane: false, pinned: false }],
+      }),
       "explorer.updater.lastSeenVersion.v1": "0.6.1",
       "explorer.updater.pendingReleaseNotes.v1": JSON.stringify({
         version: manifest.version,
@@ -549,11 +604,27 @@ test("automatically opens What's New release notes modal once after upgrading fr
       }),
     },
   });
-  await app.waitFor("id:release-notes-modal");
+  await app.waitFor("id:release-notes-view");
   await app.waitFor(`What's New in VeloFiles ${manifest.version}`);
   await app.waitFor("Post-Update Notes");
-  await app.press("id:release-notes-close-btn");
-  await app.waitFor("id:release-notes-modal", { state: "gone" });
+  await app.keyboard.press("mod+w");
+  await app.waitFor("id:release-notes-view", { state: "gone" });
+  await app.waitFor("label:store");
+});
+
+test("defers post-update release notes until the first window opens after silent startup", async () => {
+  const app = await open("./fixtures/relaunch.tsx", {
+    ...DESKTOP,
+    host: {},
+    storage: { "explorer.updater.lastSeenVersion.v1": "0.6.1" },
+    modules: { "os-shell": { "OsShell.launchArgs": ["--autostart"] } },
+  });
+  await app.wait(100);
+  expect(app.windowIds()).toEqual([]);
+  await relaunchOnWindows(app);
+  await app.waitFor("id:release-notes-view");
+  await app.keyboard.press("mod+w");
+  await app.waitFor("App.tsx");
 });
 
 test("renders localized Simplified Chinese release notes aligned with CHANGELOG and keeps body text upright", async () => {
@@ -580,7 +651,7 @@ test("renders localized Simplified Chinese release notes aligned with CHANGELOG 
   await app.waitFor("id:about-changelog-btn");
   await app.press("id:about-changelog-btn");
 
-  await app.waitFor("id:release-notes-modal");
+  await app.waitFor("id:release-notes-view");
   await app.waitFor(`VeloFiles ${manifest.version} 的更新内容`);
   await app.waitFor("六种界面风格");
   await app.waitFor("优化与变更");
@@ -588,28 +659,26 @@ test("renders localized Simplified Chinese release notes aligned with CHANGELOG 
   await app.waitFor("Windows 拖放复制");
   expect(app.spanStyle("text:六种界面风格").italic).toBe(false);
 
-  // Keep both actions inside the client area when a long changelog is open.
-  for (const height of [636, 800, 520]) {
-    await app.setViewport(820, height);
-    const panel = app.layout("id:release-notes-panel")!;
-    expect(panel.y).toBeGreaterThan(0);
-    expect(panel.y + panel.height).toBeLessThan(height);
-    for (const action of ["github", "close"]) {
-      const button = app.layout("id:release-notes-" + action + "-btn")!;
-      expect(button.clipped).toBe(false);
-      expect(button.y + button.height).toBeLessThan(height);
-    }
-  }
-
+  const first = "text:六种界面风格";
+  const second = "text:字号实时预览";
+  expect(app.layout(first)!.y).toBe(app.layout(second)!.y);
+  await app.setViewport(820, 520);
+  expect(app.layout(second)!.y).toBeGreaterThan(app.layout(first)!.y);
+  const github = app.layout("id:release-notes-github-btn")!;
+  expect(github.clipped).toBe(false);
   const lastItems = zhParsed.sections[zhParsed.sections.length - 1].items;
   const lastTitle = "text:" + lastItems[lastItems.length - 1].title;
-  const closeY = app.layout("id:release-notes-close-btn")!.y;
   expect(app.layout(lastTitle)!.clipped).toBe(true);
   await app.scroll("id:release-notes-body", 5000);
   expect(app.layout(lastTitle)!.clipped).toBe(false);
-  expect(app.layout("id:release-notes-close-btn")!.y).toBe(closeY);
-  await app.press("id:release-notes-close-btn");
-  await app.waitFor("id:release-notes-modal", { state: "gone" });
+  expect(app.layout("id:release-notes-github-btn")!.y).toBe(github.y);
+  await app.keyboard.press("mod+,");
+  await app.waitFor("id:settings-view");
+  await app.press("label:更新内容");
+  await app.waitFor("id:release-notes-view");
+  expect(app.layout(lastTitle)!.clipped).toBe(false);
+  await app.keyboard.press("mod+w");
+  await app.waitFor("id:release-notes-view", { state: "gone" });
 });
 
 test("exposes local logs folder in Settings About and formats structured errors cleanly", async () => {
@@ -1459,8 +1528,8 @@ test("exposes grouped update preferences in About, records last checked time, an
 
   await app.waitFor("App.tsx");
   await app.wait(100);
-  // With showReleaseNotesAfterUpdate=false, upgrading shows a toast rather than popping the modal
-  expect(app.shows("id:release-notes-modal")).toBe(false);
+  // With showReleaseNotesAfterUpdate=false, upgrading shows a toast without opening the tab
+  expect(app.shows("id:release-notes-view")).toBe(false);
   await app.waitFor(`Updated to VeloFiles v${manifest.version}`);
 
   // Open Settings -> About and verify the new Argus-style grouped update controls & removed env card

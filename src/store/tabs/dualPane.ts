@@ -3,6 +3,7 @@ import { FileSystem } from "explorer-fs";
 import {
   canTabAcceptSplit,
   canTabMergeIntoDualPane,
+  isReleaseNotesView,
   makePane,
   nextTabId,
   type ExplorerTab,
@@ -173,6 +174,7 @@ export function createDualPaneActions(
   }
 
   function toggleDualPane() {
+    if (isReleaseNotesView(activeTab().left.path)) return;
     if (!reduceMotion()) {
       LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     }

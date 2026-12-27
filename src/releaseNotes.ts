@@ -1,4 +1,4 @@
-// Structured Keep-a-Changelog / GitHub Release Notes parser for the What's New modal.
+// Structured Keep-a-Changelog / GitHub Release Notes parser for the What's New tab.
 
 export type ReleaseSectionTone = "breaking" | "added" | "changed" | "fixed" | "other";
 
