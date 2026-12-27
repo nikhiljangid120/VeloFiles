@@ -110,15 +110,15 @@ export function ReleaseNotesModal() {
       animation="fade"
       backdropStyle={{ backgroundColor: colors.scrim }}
       style={panelStyle("modal")}
-      class="m-auto w-[700px] max-w-[92%] overflow-hidden border bg-popover"
+      class="m-auto w-[700px] max-w-[92%] max-h-[90%] overflow-hidden border bg-popover"
     >
       <If when={entry()}>
         {(info) => {
           const githubUrl = () => info().url || githubReleaseUrlForVersion(info().version);
           return (
-            <View class="w-full">
+            <View testID="release-notes-panel" class="w-full min-h-0 shrink">
               {/* Top Header */}
-              <View class="flex-row items-center gap-3.5 px-6 pt-5 pb-4">
+              <View class="shrink-0 flex-row items-center gap-3.5 px-6 pt-5 pb-4">
                 <View style={containerShape()} class="size-10 shrink-0 items-center justify-center overflow-hidden border border-border/70 bg-card p-1.5">
                   <Image
                     src={appIcon}
@@ -143,9 +143,10 @@ export function ReleaseNotesModal() {
 
               {/* Scrollable Release Notes Content */}
               <Scroll
+                testID="release-notes-body"
                 smoothWheel={smoothScrolling()}
                 fadingEdgeLength={16}
-                class="max-h-[520px] w-full"
+                class="w-full min-h-0 max-h-[520px] shrink"
                 contentClass="gap-5 pl-6 pr-7 pb-5"
                 scrollbar={{
                   mode: "always",
@@ -280,7 +281,7 @@ export function ReleaseNotesModal() {
               </Scroll>
 
               {/* Footer */}
-              <View class="flex-row items-center justify-between gap-3 border-t border-border bg-background/50 px-6 py-3.5">
+              <View class="shrink-0 flex-row items-center justify-between gap-3 border-t border-border bg-background/50 px-6 py-3.5">
                 <Button
                   label={t("releaseNotes.viewOnGithub")}
                   icon="external-link"

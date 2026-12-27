@@ -588,6 +588,26 @@ test("renders localized Simplified Chinese release notes aligned with CHANGELOG 
   await app.waitFor("Windows 拖放复制");
   expect(app.spanStyle("text:六种界面风格").italic).toBe(false);
 
+  // Keep both actions inside the client area when a long changelog is open.
+  for (const height of [636, 800, 520]) {
+    await app.setViewport(820, height);
+    const panel = app.layout("id:release-notes-panel")!;
+    expect(panel.y).toBeGreaterThan(0);
+    expect(panel.y + panel.height).toBeLessThan(height);
+    for (const action of ["github", "close"]) {
+      const button = app.layout("id:release-notes-" + action + "-btn")!;
+      expect(button.clipped).toBe(false);
+      expect(button.y + button.height).toBeLessThan(height);
+    }
+  }
+
+  const lastItems = zhParsed.sections[zhParsed.sections.length - 1].items;
+  const lastTitle = "text:" + lastItems[lastItems.length - 1].title;
+  const closeY = app.layout("id:release-notes-close-btn")!.y;
+  expect(app.layout(lastTitle)!.clipped).toBe(true);
+  await app.scroll("id:release-notes-body", 5000);
+  expect(app.layout(lastTitle)!.clipped).toBe(false);
+  expect(app.layout("id:release-notes-close-btn")!.y).toBe(closeY);
   await app.press("id:release-notes-close-btn");
   await app.waitFor("id:release-notes-modal", { state: "gone" });
 });
