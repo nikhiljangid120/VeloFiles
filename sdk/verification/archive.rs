@@ -7,7 +7,7 @@ struct MinimalManifest {
     pub id: String,
     pub name: String,
     pub version: String,
-    min_app_version: Option<String>,
+    extension_api: Option<String>,
     pub runtime: String,
     ui: Option<extension::UiPackage>,
     pub entry: String,
@@ -72,17 +72,8 @@ pub(crate) fn validate_relative_subpath(rel: &str) -> Result<PathBuf, String> {
     Ok(clean)
 }
 
-fn compatible_version(version: &str, minimum: Option<&str>) -> Result<Version, String> {
-    let version = Version::parse(version).map_err(|e| format!("Invalid plugin version: {e}"))?;
-    if let Some(required) = minimum {
-        let minimum =
-            Version::parse(required).map_err(|e| format!("Invalid minAppVersion: {e}"))?;
-        let current = Version::parse(env!("VELOFILES_APP_VERSION")).unwrap();
-        if current.cmp_precedence(&minimum).is_lt() {
-            return Err(format!("Plugin requires VeloFiles {minimum} or later."));
-        }
-    }
-    Ok(version)
+fn plugin_version(version: &str) -> Result<Version, String> {
+    Version::parse(version).map_err(|e| format!("Invalid plugin version: {e}"))
 }
 
 fn validate_plugin_dir(dir: &Path) -> Result<(MinimalManifest, String), String> {
@@ -109,8 +100,8 @@ fn validate_plugin_dir(dir: &Path) -> Result<(MinimalManifest, String), String> 
     ) {
         return Err("Unsupported plugin runtime".into());
     }
-    if parsed.sandbox.is_some() {
-        compatible_version(&parsed.version, parsed.min_app_version.as_deref())?;
+    if parsed.sandbox.is_some() || parsed.runtime == "nsh-extension" {
+        plugin_version(&parsed.version)?;
     }
     if !extension::requires_update(&parsed) {
         policy::validate(&parsed, &raw)?;

@@ -98,6 +98,21 @@ mod tests {
     }
 
     #[test]
+    fn native_extensions_use_api_instead_of_application_versions() {
+        let mut v = json!({"id":"official.sample","name":"Sample","version":"1.0.0",
+            "entry":"worker.exe","runtime":"sidecar","sandbox":"metadata-v1",
+            "minAppVersion":"999.0.0"});
+        let check = |v: &serde_json::Value| validate(&serde_json::from_value(v.clone()).unwrap());
+        check(&v).unwrap();
+        v["extensionApi"] = json!("1.0");
+        check(&v).unwrap();
+        v["extensionApi"] = json!("2.0");
+        assert!(check(&v).is_err());
+        v["extensionApi"] = json!("");
+        assert!(check(&v).is_err());
+    }
+
+    #[test]
     fn require_matching_ui_and_no_native_access_for_ui_only() {
         let mut manifest = json!({"id":"official.demo","name":"Demo","version":"1.0.0",
             "runtime":"nsh-extension","entry":"ui.nshpkg",

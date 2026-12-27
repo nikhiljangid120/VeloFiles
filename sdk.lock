@@ -1,19 +1,19 @@
 {
   "repository": "shixiaozhong/VeloFiles-SDK",
   "version": "0.1.0",
-  "commit": "bdab38fe784a5a8d1bfda5ea11da7a706b2e6d8a",
+  "commit": "6ce72573696a2c539106a1fc3884769dbc926108",
   "files": {
-    "sdk/MANIFEST.md": "f51eb5e11a9c888a785956877b4ad642c0b1bd0cba8af3c1a3f8b1590703b2c2",
+    "sdk/MANIFEST.md": "957ee461cc5020d7b4070c9a37bf5ee1ded058fe2ed0819c5997ce2ae0c5d239",
     "sdk/capabilities.ts": "63d216f51404ac5f948339a2ca1db80cf0fb197c5c4f4e8adab101336d6d0e30",
-    "sdk/contracts.ts": "e75af72649e43cb074e9c9d3141bb247013bee66a681ceb7178d8df5925fcab5",
+    "sdk/contracts.ts": "04dca27a422b23408355c9bbb6f4cca668444c7dc9d37c19e1a61f996a866c7a",
     "sdk/controls.ts": "af0169fbca419ef299ab8fdf94420c42b82c7180c67c00264b8771bb10d38d3a",
     "sdk/define.ts": "156e548e5d2601064627715027f35275beb738e96098c3497d5f313d6c48c766",
     "sdk/features.ts": "f5ff6340395ce35e18202458d779cb967d06b6d07878a0f7ec0a016cb8cbb788",
     "sdk/format.ts": "699cf33a4e6d2598dd191addc0f8cc91220facc53b16315f82f6696928415467",
     "sdk/i18n.ts": "1e1353c4c0c6d53198fc1e9779faa76c5cd87e28b158a44c39df42584a04bf72",
     "sdk/index.ts": "b3cd251c232efcea80b4c2099e2f5878961af0b2d6fade94a8e2b255ba56d70a",
-    "sdk/manifest.schema.json": "722b30af0340b718d09468836e4d788bdc8221c9b181814c668a26b6408394f8",
-    "sdk/manifest.ts": "27ac8379784a521af8b98a71178fd6efa7845002b4e140c4f20f0133d70cd0f5",
+    "sdk/manifest.schema.json": "f6a5cf407f7c80999b72da2c2dbd81857fb93f369eb852ceacdef5e11f7fbbf6",
+    "sdk/manifest.ts": "29653e4274924c41f7edb983b4ddb6dd8fbebc2205f104f41b9f8050e988e6f7",
     "sdk/mesh.ts": "f5df51f751c51638d3c8b705cf51c6b93a3e953de2de87f5c2d54d4a46c78d74",
     "sdk/messages.ts": "21b23110a44641bbe94458550455ffa3a0f581b587aca95621b84eda38c64751",
     "sdk/package.json": "3a0e383ea51cc47a54a24f454b7c0694ecd9e07c0d204f7b7894a8fc6c753738",
@@ -41,10 +41,10 @@
     "sdk/rust/plugin-process/tests/sandbox.rs": "75a53cd10e4faacc24a9782a56578fb9b64c3b4e21f497b2ee421f93b3619781",
     "sdk/types.ts": "85e2d471199f93993e429a9a36db9ff036a6b8661658b1781da13999d00c75a0",
     "sdk/velofiles.ts": "81750311c906185144cf3d108c413044b2dbfe61dbd1f1fc55a356b26c304195",
-    "sdk/verification/archive.rs": "632b49b9b0dbfc83affda1778fbdd5afd179aec28c7d33723e8217280aa7b2c1",
+    "sdk/verification/archive.rs": "0a09b45b7186beb0992fdf5e5b4376eb9d2493cfbe4a6140ed98e0885cd4df75",
     "sdk/verification/methods.rs": "f909833f701cba45178640828ead4c4141d1c91e66095d91740a82a4ce8368cc",
-    "sdk/verification/policy.rs": "ce9344b7867723f3d16196caf0e1b7d95fd3fcc46cc81b472e393d641909ef12",
+    "sdk/verification/policy.rs": "c61b27e93b4037eeb45bb759aeef9721baab789d720bb1ecaaf4f328bfbd9af4",
     "sdk/verification/trust.rs": "5df08ec4b1d49ba1151a5a7f9ba6a42f79d2f58f959ac711873f3b2b5b3e88fd",
-    "sdk/verification/ui.rs": "860a1d13ea1c656fdefe1bbda3f220283b600715a79f972e96af4f21329a0866"
+    "sdk/verification/ui.rs": "f1ddb7a3799b97a988b01c148fcbae416f3c45609c27d93460351f119b067b8d"
   }
 }

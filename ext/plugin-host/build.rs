@@ -12,9 +12,18 @@ fn main() {
     );
     let config = root.join("plugin-registry.json");
     println!("cargo:rerun-if-changed={}", config.display());
-    let version = app["version"].as_str().unwrap();
-    semver::Version::parse(version).expect("Invalid VeloFiles version");
-    println!("cargo:rustc-env=VELOFILES_APP_VERSION={version}");
+    let api = app["extensions"]["api"]
+        .as_str()
+        .expect("Missing extension API");
+    let schema = "../../sdk/manifest.schema.json";
+    println!("cargo:rerun-if-changed={schema}");
+    let schema: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(schema).unwrap()).unwrap();
+    assert_eq!(
+        schema["$defs"]["ExtensionApi"]["enum"],
+        serde_json::json!([api])
+    );
+    println!("cargo:rustc-env=VELOFILES_EXTENSION_API={api}");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("catalog.json");
     println!("cargo:rerun-if-env-changed=VELOFILES_PLUGIN_REGISTRY");
     if let Some(snapshot) = env::var_os("VELOFILES_PLUGIN_REGISTRY") {

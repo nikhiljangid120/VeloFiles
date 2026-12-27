@@ -57,7 +57,7 @@ export interface OfficialPluginCatalogItem {
   tags?: string[];
   official: boolean;
   migration?: PluginManifest["migration"];
-  minAppVersion?: string;
+  extensionApi?: PluginManifest["extensionApi"];
   runtime: PluginRuntime;
   ui?: PluginUI;
   permissions: PluginPermission[];

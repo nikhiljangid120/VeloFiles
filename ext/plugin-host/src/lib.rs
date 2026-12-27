@@ -664,13 +664,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn plugin_compatibility_checks_minimum_and_semver_precedence() {
-        let current = env!("VELOFILES_APP_VERSION");
-        assert!(compatible_version("1.2.3", Some(current)).is_ok());
-        assert!(compatible_version("0.1.0", None).is_ok());
-        assert!(compatible_version("1.2.3", Some("999.0.0")).is_err());
-        assert!(compatible_version("1.2.3", Some("invalid")).is_err());
-        assert!(compatible_version("1.2", None).is_err());
+    fn plugin_versions_use_semver_for_release_ordering() {
+        assert!(plugin_version("1.2.3").is_ok());
+        assert!(plugin_version("1.2").is_err());
         for (left, right, expected) in [
             ("1.10.0", "1.9.0", Some(1)),
             ("1.0.0-beta.2", "1.0.0-beta.10", Some(-1)),

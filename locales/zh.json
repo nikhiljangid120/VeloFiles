@@ -1318,7 +1318,7 @@
       "checkingUpdates": "检查更新中…",
       "catalogUnavailable": "暂时无法检查插件更新，正在显示已有的插件列表。",
       "releaseMismatch": "插件包与所选版本不一致。请刷新插件列表后重试。",
-      "incompatible": "此插件版本与当前 VeloFiles 不兼容，请先更新主程序。",
+      "incompatible": "此插件不兼容，请检查插件版本和扩展 API。",
       "newerInstalled": "已安装更新版本的插件，无法降级。",
       "verifiedBadge": "已验证",
       "runtimeSidecar": "原生二进制",

@@ -1,18 +1,14 @@
-import { EXTENSION_API } from "../../../sdk/contracts";
+import { supportsExtensionApi } from "../../../sdk/manifest";
 import { PluginHost } from "plugin-host";
-import app from "../../../nsh.json";
 import { PLUGIN_SANDBOXES, inferPluginCategory, type OfficialPluginCatalogItem } from "./types";
 
 import { previousOfficial, publishers, publisherFor, repositoryUrl, indexUrl } from "./publishers";
 export const pluginRepo = repositoryUrl(publishers[0]);
 export const PLUGIN_INDEX_URL = indexUrl(publishers[0]);
 
-export function isCompatiblePlugin(plugin: { version: string; minAppVersion?: string }, current = app.version) {
-  if (typeof plugin.version !== "string" || PluginHost.compareVersions(plugin.version, plugin.version) !== 0) return false;
-  if (plugin.minAppVersion === undefined) return true;
-  if (typeof plugin.minAppVersion !== "string") return false;
-  const order = PluginHost.compareVersions(current, plugin.minAppVersion);
-  return order === 0 || order === 1;
+export function isCompatiblePlugin(plugin: Pick<OfficialPluginCatalogItem, "version" | "runtime" | "ui" | "extensionApi">) {
+  return typeof plugin?.version === "string" && PluginHost.compareVersions(plugin.version, plugin.version) === 0
+    && supportsExtensionApi(plugin);
 }
 
 export function hasNewerPlugin(installed: string, candidate: OfficialPluginCatalogItem) {
@@ -22,11 +18,11 @@ export function hasNewerPlugin(installed: string, candidate: OfficialPluginCatal
 // Never pass an arbitrary registry URL or asset path to the downloader.
 export function isRegistryEntry(item: OfficialPluginCatalogItem, platform: string) {
   const publisher = item && typeof item.id === "string" && publisherFor(item.id);
-  if (!publisher || typeof item.version !== "string" || item.official !== (publisher.namespace === "official") || (item.runtime === "nsh-extension"
+  if (!publisher || !isCompatiblePlugin(item) || item.official !== (publisher.namespace === "official") || (item.runtime === "nsh-extension"
       ? !item.ui || !!item.sandbox || item.permissions?.length !== 0
       : item.runtime !== "sidecar" || !item.sandbox || !PLUGIN_SANDBOXES.includes(item.sandbox))
     || (item.ui !== undefined && (item.ui?.runtime !== "nsh-extension" || item.ui.entry !== "ui.nshpkg"
-      || item.ui.api !== EXTENSION_API || !Number.isSafeInteger(item.ui.build) || item.ui.build < 1))
+      || !Number.isSafeInteger(item.ui.build) || item.ui.build < 1))
     || (item.beta !== undefined && typeof item.beta !== "boolean")
     || ![item.name, item.description, item.author].every((s) => typeof s === "string")
     || ![item.icon, item.nameZh, item.descriptionZh].every((s) => s === undefined || typeof s === "string")
@@ -46,12 +42,12 @@ export function isRegistryEntry(item: OfficialPluginCatalogItem, platform: strin
     || tag === `plugin-${item.id.split(".")[1]}-v${item.version}`);
 }
 
-// The published index may contain several releases per ID for older app versions.
+// The published index may contain several releases per ID for different extension APIs.
 export function mergePluginCatalog(base: OfficialPluginCatalogItem[], entries: OfficialPluginCatalogItem[],
-  platform: string, current = app.version): OfficialPluginCatalogItem[] {
-  const merged = new Map(base.map((item) => [item.id, item]));
+  platform: string): OfficialPluginCatalogItem[] {
+  const merged = new Map(base.filter(isCompatiblePlugin).map((item) => [item.id, item]));
   for (const item of entries) {
-    if (!isRegistryEntry(item, platform) || !isCompatiblePlugin(item, current)) continue;
+    if (!isRegistryEntry(item, platform)) continue;
     const old = merged.get(item.id);
     if (old) {
       const order = PluginHost.compareVersions(item.version, old.version);
@@ -67,9 +63,9 @@ export function mergePluginCatalog(base: OfficialPluginCatalogItem[], entries: O
 
 // Release builds bundle the complete published history. Source builds contain
 // one local manifest per plugin without a digest until the package is signed.
-export function initialPluginCatalog(entries: OfficialPluginCatalogItem[], platform: string, current = app.version) {
+export function initialPluginCatalog(entries: OfficialPluginCatalogItem[], platform: string) {
   if (entries.some((item) => item.packages?.[platform]?.sha256)) {
-    return mergePluginCatalog([], entries, platform, current);
+    return mergePluginCatalog([], entries, platform);
   }
-  return entries.filter((item) => isCompatiblePlugin(item, current));
+  return entries.filter(isCompatiblePlugin);
 }

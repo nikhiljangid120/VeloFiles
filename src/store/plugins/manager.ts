@@ -57,6 +57,7 @@ export async function installPluginFromArchive(
   const manifest = parseManifestJson(preview.manifestJson);
   if (!manifest || manifest.id !== preview.id || (typeof expected === "object" && (
     manifest.version !== expected.version || manifest.runtime !== expected.runtime ||
+    manifest.ui?.api !== expected.ui?.api || manifest.extensionApi !== expected.extensionApi ||
     manifest.ui?.build !== expected.ui?.build || (manifest.beta === true) !== (expected.beta === true)
   ))) throw new Error(t("settings.plugins.releaseMismatch"));
   if (!isCompatiblePlugin(manifest)) throw new Error(t("settings.plugins.incompatible"));

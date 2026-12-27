@@ -106,7 +106,12 @@ pub(super) fn validate(m: &MinimalManifest, raw: &str) -> Result<(), String> {
     if m.sandbox.is_none() && m.runtime != "nsh-extension" {
         return Ok(());
     } // Inventory-only descriptors.
-    let value: Value = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+    let mut value: Value = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+    // Previously signed packages may contain this obsolete metadata. Keep the
+    // signed bytes intact and ignore only that string during schema validation.
+    if value.get("minAppVersion").is_some_and(Value::is_string) {
+        value.as_object_mut().unwrap().remove("minAppVersion");
+    }
     check(&value, schema(), "manifest")?;
     let Some(policy) = m.sandbox.as_deref() else {
         if !m.capabilities.is_empty()
@@ -188,6 +193,21 @@ mod tests {
         let manifest = serde_json::from_value(v.clone()).unwrap();
         validate(&manifest, &v.to_string())
     }
+    #[test]
+    fn extension_api_replaces_app_version_without_relaxing_manifest_validation() {
+        let mut v = json!({"id":"official.sample","name":"Sample","runtime":"sidecar",
+            "version":"1.0.0","entry":"worker.exe","sandbox":"metadata-v1",
+            "minAppVersion":"999.0.0"});
+        validate_sample(&v).unwrap();
+        v["extensionApi"] = json!("1.0");
+        validate_sample(&v).unwrap();
+        v["extensionApi"] = json!("2.0");
+        assert!(validate_sample(&v).is_err());
+        v["extensionApi"] = json!("1.0");
+        v["unrecognized"] = json!(true);
+        assert!(validate_sample(&v).is_err());
+    }
+
     #[test]
     fn combined_capabilities_require_explicit_transport_and_matching_grants() {
         let mut v = json!({"id":"official.sample","name":"Sample","runtime":"sidecar","version":"1.0.0",

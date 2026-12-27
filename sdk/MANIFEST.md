@@ -24,10 +24,11 @@ export type PluginRuntime = "sidecar" | "nsh-extension";
 export type PluginCategory = "preview" | "files" | "media" | "developer" | "automation";
 export type PluginActionSelection = "single" | "multiple" | "any";
 export type PluginActionContext = "file" | "dir" | "background";
+export type ExtensionApi = "1.0";
 export type PluginUI = {
   runtime: "nsh-extension";
   entry: "ui.nshpkg";
-  api: "1.0";
+  api: ExtensionApi;
   build: number;
 };
 export type PluginPreviewerContribution = {
@@ -129,7 +130,7 @@ export type SignedManifest = {
   category?: PluginCategory;
   tags?: Array<string>;
   official?: boolean;
-  minAppVersion?: string;
+  extensionApi?: ExtensionApi;
   runtime: PluginRuntime;
   ui?: PluginUI;
   workerProtocol?: "framed-v1";

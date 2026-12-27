@@ -1318,7 +1318,7 @@
       "checkingUpdates": "Checking…",
       "catalogUnavailable": "Couldn’t check for updates. Showing the last available plugin list.",
       "releaseMismatch": "The package does not match the selected release. Refresh the list and try again.",
-      "incompatible": "This plugin requires a newer version of VeloFiles.",
+      "incompatible": "This plugin is incompatible. Check its version and extension API.",
       "newerInstalled": "A newer version of this plugin is already installed.",
       "verifiedBadge": "Verified",
       "runtimeSidecar": "Native",
