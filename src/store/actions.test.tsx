@@ -859,6 +859,68 @@ test("replacing a scan channel invalidates an already queued poll", async () => 
   }
 });
 
+test("folder scans read once on subscription and ignore notifications after replacement", async () => {
+  await taskSettingsReady;
+  const wakes: (() => void)[] = [];
+  const events: string[] = [];
+  const channels = createJobChannels("folderSize", (id, wake) => {
+    wakes.push(wake);
+    events.push("listen " + id);
+    return () => events.push("stop " + id);
+  });
+  try {
+    for (const id of [1, 2]) {
+      channels.start("left", {
+        open: () => id,
+        poll: () => {
+          events.push("read " + id);
+          return id === 2 ? "completed" : null;
+        },
+        release: () => events.push("release " + id),
+      });
+      await Promise.resolve();
+    }
+    for (const wake of wakes) wake();
+    expect(events).toEqual([
+      "listen 1", "read 1", "stop 1", "release 1",
+      "listen 2", "read 2", "stop 2", "release 2",
+    ]);
+  } finally {
+    channels.stopAll();
+  }
+});
+
+test("folder scan notifications during a read coalesce without losing completion", async () => {
+  await taskSettingsReady;
+  let wake!: () => void;
+  let finishRead!: (value: null) => void;
+  let reads = 0;
+  let stopped = 0;
+  let released = 0;
+  const channels = createJobChannels("folderSize", (_, notify) => {
+    wake = notify;
+    return () => { stopped++; };
+  });
+  try {
+    channels.start("left", {
+      open: () => 1,
+      poll: () => ++reads === 1
+        ? new Promise<null>((resolve) => { finishRead = resolve; })
+        : "completed",
+      release: () => { released++; },
+    });
+    await Promise.resolve();
+    wake();
+    wake();
+    expect(reads).toBe(1);
+    finishRead(null);
+    await Promise.resolve();
+    expect([reads, stopped, released]).toEqual([2, 1, 1]);
+  } finally {
+    channels.stopAll();
+  }
+});
+
 test("a cancelled Git channel releases a late job without polling it", async () => {
   await taskSettingsReady;
   const channels = createJobChannels("gitStatus", 10);

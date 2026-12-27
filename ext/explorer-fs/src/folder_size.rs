@@ -5,12 +5,31 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering}
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
 use crate::types::{FolderSizeEntry, FolderSizeJobProgress};
+use nsh_core::prelude::Stop;
+use tokio::sync::mpsc;
 
 struct FolderSizeState {
     done: bool,
     cancelled: bool,
     completed_folders: u32,
     ready: Vec<FolderSizeEntry>,
+    wake: Option<mpsc::Sender<()>>,
+}
+
+impl FolderSizeState {
+    fn notify(&self) {
+        if let Some(wake) = &self.wake {
+            // A queued wake already covers every entry not yet drained.
+            let _ = wake.try_send(());
+        }
+    }
+
+    fn finish(&mut self, cancelled: bool) {
+        self.cancelled = cancelled;
+        self.done = true;
+        self.notify();
+        self.wake = None;
+    }
 }
 
 struct WorkQueueState {
@@ -275,6 +294,9 @@ fn emit_completed_folder(job: &FolderSizeJob, entry: FolderSizeEntry) {
     if let Ok(mut guard) = job.state.lock() {
         guard.ready.push(entry);
         guard.completed_folders = guard.completed_folders.saturating_add(1);
+        if guard.ready.len() == 1 {
+            guard.notify();
+        }
     }
 }
 
@@ -381,8 +403,7 @@ fn run_folder_size_job(job: Arc<FolderSizeJob>, paths: Vec<String>) {
     for raw_path in paths {
         if job.cancel.load(Ordering::Relaxed) {
             if let Ok(mut guard) = job.state.lock() {
-                guard.cancelled = true;
-                guard.done = true;
+                guard.finish(true);
             }
             return;
         }
@@ -445,34 +466,36 @@ fn run_folder_size_job(job: Arc<FolderSizeJob>, paths: Vec<String>) {
     }
 
     if let Ok(mut guard) = job.state.lock() {
-        if job.cancel.load(Ordering::Relaxed) {
-            guard.cancelled = true;
-        }
-        guard.done = true;
+        guard.finish(job.cancel.load(Ordering::Relaxed));
     }
 }
 
-/// Starts a background recursive size calculation job for `paths` and returns its `job_id`.
-pub fn start_folder_size_job(paths: Vec<String>) -> u32 {
+fn register_job(total_folders: u32) -> Arc<FolderSizeJob> {
     let job_id = NEXT_FOLDER_SIZE_JOB_ID.fetch_add(1, Ordering::Relaxed);
-    let total_folders = paths.len() as u32;
     let job = Arc::new(FolderSizeJob {
         id: job_id,
         total_folders,
         cancel: Arc::new(AtomicBool::new(false)),
         queue: Arc::new(WorkQueue::new(VecDeque::new())),
         state: Mutex::new(FolderSizeState {
-            done: paths.is_empty(),
+            done: total_folders == 0,
             cancelled: false,
             completed_folders: 0,
             ready: Vec::new(),
+            wake: None,
         }),
     });
 
     if let Ok(mut guard) = jobs_map().lock() {
         guard.insert(job_id, Arc::clone(&job));
     }
+    job
+}
 
+/// Starts a background recursive size calculation job for `paths` and returns its `job_id`.
+pub fn start_folder_size_job(paths: Vec<String>) -> u32 {
+    let job = register_job(paths.len() as u32);
+    let job_id = job.id;
     if !paths.is_empty() {
         std::thread::spawn(move || {
             run_folder_size_job(job, paths);
@@ -480,6 +503,37 @@ pub fn start_folder_size_job(paths: Vec<String>) -> u32 {
     }
 
     job_id
+}
+
+/// One subscriber per job, matching the single reader that drains ready entries.
+/// The reader takes its initial snapshot after subscribing, even for a finished job.
+pub fn subscribe(job_id: u32) -> Result<(mpsc::Receiver<()>, Stop), String> {
+    let job = jobs_map()
+        .lock()
+        .ok()
+        .and_then(|jobs| jobs.get(&job_id).cloned())
+        .ok_or("Folder size job is unavailable")?;
+    let mut state = job
+        .state
+        .lock()
+        .map_err(|_| "Folder size state is unavailable")?;
+    let (tx, rx) = mpsc::channel(1);
+    if state.done {
+        return Ok((rx, Stop::default()));
+    }
+    if state.wake.is_some() {
+        return Err("Folder size job already has a listener".into());
+    }
+    state.wake = Some(tx);
+    let job = Arc::downgrade(&job);
+    let stop = Stop::new(move || {
+        if let Some(job) = job.upgrade()
+            && let Ok(mut state) = job.state.lock()
+        {
+            state.wake = None;
+        }
+    });
+    Ok((rx, stop))
 }
 
 /// Polls progress for a background folder-size job and drains newly finished folder entries.
@@ -527,5 +581,54 @@ pub fn cancel_all_folder_size_jobs() {
             job.cancel.store(true, Ordering::Relaxed);
             job.queue.notify_all();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mpsc::error::TryRecvError;
+
+    #[test]
+    fn folder_size_notifications_coalesce_until_drained_and_wake_on_finish() {
+        let job = register_job(2);
+        let (mut rx, _stop) = subscribe(job.id).unwrap();
+        assert_eq!(rx.try_recv(), Err(TryRecvError::Empty));
+        for path in ["a", "b"] {
+            emit_completed_folder(
+                &job,
+                FolderSizeEntry {
+                    path: path.into(),
+                    bytes: 0.0,
+                    file_count: 0,
+                },
+            );
+        }
+        assert_eq!(rx.try_recv(), Ok(()));
+        assert_eq!(rx.try_recv(), Err(TryRecvError::Empty));
+        let snapshot = poll_folder_size_job(job.id).unwrap();
+        assert_eq!(snapshot.newly_completed.len(), 2);
+        assert!(!snapshot.done);
+        job.state.lock().unwrap().finish(false);
+        assert_eq!(rx.try_recv(), Ok(()));
+        assert_eq!(rx.try_recv(), Err(TryRecvError::Disconnected));
+        assert!(poll_folder_size_job(job.id).unwrap().done);
+        release_folder_size_job(job.id);
+    }
+
+    #[test]
+    fn folder_size_unsubscribe_does_not_cancel_the_scan() {
+        let job = register_job(1);
+        let (mut rx, stop) = subscribe(job.id).unwrap();
+        drop(stop);
+        assert_eq!(rx.try_recv(), Err(TryRecvError::Disconnected));
+        assert!(!job.cancel.load(Ordering::Relaxed));
+        let (mut rx, _stop) = subscribe(job.id).unwrap();
+        job.state.lock().unwrap().finish(true);
+        assert_eq!(rx.try_recv(), Ok(()));
+        assert!(poll_folder_size_job(job.id).unwrap().cancelled);
+        let (mut late, _) = subscribe(job.id).unwrap();
+        assert_eq!(late.try_recv(), Err(TryRecvError::Disconnected));
+        release_folder_size_job(job.id);
     }
 }

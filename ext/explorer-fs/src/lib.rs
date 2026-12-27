@@ -689,6 +689,22 @@ impl FileSystem {
         folder_size::start_folder_size_job(paths)
     }
 
+    /// Notify the sole reader when results arrive or scanning finishes. Read the
+    /// first snapshot immediately after subscribing to cover already finished jobs.
+    pub fn on_folder_size_progress(
+        job_id: u32,
+        listener: Callback<()>,
+        cx: CallCx<'_>,
+    ) -> Result<Stop, String> {
+        let (mut receiver, stop) = folder_size::subscribe(job_id)?;
+        cx.start(async move {
+            while receiver.recv().await.is_some() {
+                listener.post(());
+            }
+        });
+        Ok(stop)
+    }
+
     /// Polls progress for a background folder-size job and drains newly finished entries.
     pub fn poll_folder_size_job(job_id: u32) -> Option<FolderSizeJobProgress> {
         folder_size::poll_folder_size_job(job_id)
