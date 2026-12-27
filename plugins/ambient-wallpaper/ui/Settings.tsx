@@ -1,21 +1,4 @@
-import {
-  CompactButton,
-  containerShape,
-  panelStyle,
-  rowShape,
-  segmentTrack,
-  pickFile,
-  pickFolder,
-  showNotice,
-  Switch,
-  Slider,
-  Badge,
-  Button,
-  Icon,
-  IconButton,
-  Text,
-  SettingGroupRow,
-} from "../../compat/host";
+import { extension } from "./plugin";
 import { t } from "./i18n";
 import {
   clearWallpaperImage,
@@ -76,7 +59,7 @@ export function createPanel() {
       if (picking()) return;
       picking.set(true);
       try {
-        const picked = await pickFile(
+        const picked = await extension.api.window.pickFile(
           wallpaperImagePath(),
           t("settings.ambientWallpaper.pickImageTitle"),
           {
@@ -90,7 +73,7 @@ export function createPanel() {
           setWallpaperImagePath(picked.trim());
         }
       } catch (err) {
-        showNotice(err instanceof Error ? err.message : String(err), true);
+        extension.api.window.notify(err instanceof Error ? err.message : String(err), true);
       } finally {
         picking.set(false);
       }
@@ -100,7 +83,7 @@ export function createPanel() {
       if (picking()) return;
       picking.set(true);
       try {
-        const picked = await pickFolder(
+        const picked = await extension.api.window.pickFolder(
           wallpaperFolderPath(),
           t("settings.ambientWallpaper.pickFolderTitle"),
         );
@@ -108,7 +91,7 @@ export function createPanel() {
           setWallpaperFolderPath(picked.trim());
         }
       } catch (err) {
-        showNotice(err instanceof Error ? err.message : String(err), true);
+        extension.api.window.notify(err instanceof Error ? err.message : String(err), true);
       } finally {
         picking.set(false);
       }
@@ -119,7 +102,7 @@ export function createPanel() {
         {/* Live Wallpaper Preview Card (shown whenever an active image is selected) */}
         <If when={wallpaperActiveImageUri()}>
           {(uri) => (
-            <View style={containerShape()} class="relative h-32 overflow-hidden border border-border bg-background">
+            <View style={extension.api.theme.containerShape()} class="relative h-32 overflow-hidden border border-border bg-background">
               <Image
                 src={uri()}
                 blurRadius={wallpaperImageBlur()}
@@ -133,16 +116,16 @@ export function createPanel() {
                 }
                 style={{ opacity: Math.max(0.15, wallpaperImageOpacity() / 100) }}
               />
-              <View style={rowShape()} class="absolute inset-x-3 bottom-2.5 flex-row items-center justify-between gap-2 border border-border/70 bg-popover/85 px-2.5 py-1.5">
+              <View style={extension.api.theme.rowShape()} class="absolute inset-x-3 bottom-2.5 flex-row items-center justify-between gap-2 border border-border/70 bg-popover/85 px-2.5 py-1.5">
                 <View class="flex-1 min-w-0 flex-row items-center gap-2">
-                  <Icon name="image" size={13} tone="primary" />
-                  <Text class="flex-1 truncate font-medium text-foreground">
+                  <extension.ui.Icon name="image" size={13} tone="primary" />
+                  <extension.ui.Text class="flex-1 truncate font-medium text-foreground">
                     {extractFileName(wallpaperActiveImagePath())}
-                  </Text>
+                  </extension.ui.Text>
                 </View>
                 <View class="flex-row items-center gap-1">
                   <If when={wallpaperSourceMode() === "folder" && wallpaperFolderImagesCount() > 1}>
-                    <Button
+                    <extension.ui.Button
                       testID="wallpaper-next-btn"
                       label={t("settings.ambientWallpaper.nextImageBtn")}
                       icon="refresh-cw"
@@ -151,7 +134,7 @@ export function createPanel() {
                       onPress={() => nextRandomWallpaperImage()}
                     />
                   </If>
-                  <IconButton
+                  <extension.ui.IconButton
                     testID="wallpaper-clear-btn"
                     icon="trash-2"
                     size="xs"
@@ -166,18 +149,18 @@ export function createPanel() {
         </If>
 
         {/* Group 1: Wallpaper Source & Rotation */}
-        <View style={panelStyle("card")} class="overflow-hidden border">
-          <SettingGroupRow
+        <View style={extension.api.theme.panelStyle("card")} class="overflow-hidden border">
+          <extension.ui.SettingGroupRow
             icon="image"
             title={t("settings.ambientWallpaper.sourceTitle")}
             description={t("settings.ambientWallpaper.sourceDesc")}
             right={
-              <View style={segmentTrack()} class="flex-row items-center gap-1 border border-border p-0.5">
+              <View style={extension.api.theme.segmentTrack()} class="flex-row items-center gap-1 border border-border p-0.5">
                 <Each of={SOURCE_MODES} key={(m) => m.id}>
                   {(opt) => {
                     const active = () => wallpaperSourceMode() === opt().id;
                     return (
-                      <CompactButton
+                      <extension.ui.CompactButton
                         testID={`wallpaper-mode-${opt().id}`}
                         selected={active()}
                         accessibilityLabel={opt().label()}
@@ -185,10 +168,10 @@ export function createPanel() {
                         kind="segment"
                         class="h-7 px-2.5 items-center justify-center"
                       >
-                        <Text variant="control" class={`${active() ? "font-semibold text-foreground" : "font-medium text-muted-foreground"}`}>
+                        <extension.ui.Text variant="control" class={`${active() ? "font-semibold text-foreground" : "font-medium text-muted-foreground"}`}>
                           {opt().label()}
-                        </Text>
-                      </CompactButton>
+                        </extension.ui.Text>
+                      </extension.ui.CompactButton>
                     );
                   }}
                 </Each>
@@ -200,7 +183,7 @@ export function createPanel() {
             when={wallpaperSourceMode() === "image"}
             else={
               <>
-                <SettingGroupRow
+                <extension.ui.SettingGroupRow
                   icon="folder-open"
                   title={t("settings.ambientWallpaper.folderTitle")}
                   description={
@@ -212,7 +195,7 @@ export function createPanel() {
                   }
                   right={
                     <View class="flex-row items-center gap-1.5">
-                      <Button
+                      <extension.ui.Button
                         testID="wallpaper-pick-folder-btn"
                         label={t("settings.ambientWallpaper.pickFolderBtn")}
                         icon="folder-open"
@@ -222,7 +205,7 @@ export function createPanel() {
                         onPress={() => void handlePickFolder()}
                       />
                       <If when={wallpaperFolderImagesCount() > 1}>
-                        <IconButton
+                        <extension.ui.IconButton
                           icon="refresh-cw"
                           size="sm"
                           tooltip={t("settings.ambientWallpaper.nextImageBtn")}
@@ -233,13 +216,13 @@ export function createPanel() {
                     </View>
                   }
                 />
-                <SettingGroupRow
+                <extension.ui.SettingGroupRow
                   icon="timer"
                   title={t("settings.ambientWallpaper.autoRotateTitle")}
                   description={t("settings.ambientWallpaper.autoRotateDesc")}
                   last={!wallpaperAutoRotate()}
                   right={
-                    <Switch
+                    <extension.ui.Switch
                       testID="wallpaper-auto-rotate-switch"
                       checked={wallpaperAutoRotate()}
                       onCheckedChange={(checked) => setWallpaperAutoRotate(checked)}
@@ -248,18 +231,18 @@ export function createPanel() {
                   }
                 />
                 <If when={wallpaperAutoRotate()}>
-                  <SettingGroupRow
+                  <extension.ui.SettingGroupRow
                     icon="repeat"
                     title={t("settings.ambientWallpaper.rotateIntervalTitle")}
                     description={t("settings.ambientWallpaper.rotateIntervalDesc")}
                     last
                     right={
-                      <View style={segmentTrack()} class="flex-row items-center gap-1 border border-border p-0.5">
+                      <View style={extension.api.theme.segmentTrack()} class="flex-row items-center gap-1 border border-border p-0.5">
                         <Each of={WALLPAPER_ROTATE_INTERVAL_OPTIONS} key={(m) => String(m)}>
                           {(mins) => {
                             const active = () => wallpaperRotateMinutes() === mins();
                             return (
-                              <CompactButton
+                              <extension.ui.CompactButton
                                 selected={active()}
                                 accessibilityLabel={t("settings.ambientWallpaper.minutesUnit", {
                                   count: mins(),
@@ -268,10 +251,10 @@ export function createPanel() {
                                 kind="segment"
                                 class="h-7 px-2 items-center justify-center"
                               >
-                                <Text variant="control" class={`tabular-nums ${active() ? "font-semibold text-foreground" : "font-medium text-muted-foreground"}`}>
+                                <extension.ui.Text variant="control" class={`tabular-nums ${active() ? "font-semibold text-foreground" : "font-medium text-muted-foreground"}`}>
                                   {t("settings.ambientWallpaper.minutesUnit", { count: mins() })}
-                                </Text>
-                              </CompactButton>
+                                </extension.ui.Text>
+                              </extension.ui.CompactButton>
                             );
                           }}
                         </Each>
@@ -282,14 +265,14 @@ export function createPanel() {
               </>
             }
           >
-            <SettingGroupRow
+            <extension.ui.SettingGroupRow
               icon="file-image"
               title={t("settings.ambientWallpaper.imageTitle")}
               description={wallpaperImagePath() || t("settings.ambientWallpaper.imageEmpty")}
               last
               right={
                 <View class="flex-row items-center gap-1.5">
-                  <Button
+                  <extension.ui.Button
                     testID="wallpaper-pick-image-btn"
                     label={t("settings.ambientWallpaper.pickImageBtn")}
                     icon="folder-open"
@@ -299,7 +282,7 @@ export function createPanel() {
                     onPress={() => void handlePickImage()}
                   />
                   <If when={wallpaperImagePath().length > 0}>
-                    <IconButton
+                    <extension.ui.IconButton
                       icon="x"
                       size="sm"
                       tooltip={t("settings.ambientWallpaper.clearBtn")}
@@ -314,21 +297,21 @@ export function createPanel() {
         </View>
 
         {/* Group 2: Live Opacity, Blur & Fit Controls */}
-        <View style={panelStyle("card")} class="overflow-hidden border">
+        <View style={extension.api.theme.panelStyle("card")} class="overflow-hidden border">
           {/* Wallpaper Opacity */}
           <View class="gap-2 border-b border-border/60 px-4 py-3">
             <View class="flex-row items-center justify-between gap-2">
               <View class="flex-1 min-w-0 gap-0.5">
-                <Text variant="setting" class="text-foreground">
+                <extension.ui.Text variant="setting" class="text-foreground">
                   {t("settings.ambientWallpaper.imageOpacityTitle")}
-                </Text>
-                <Text variant="detail" class="text-muted-foreground">
+                </extension.ui.Text>
+                <extension.ui.Text variant="detail" class="text-muted-foreground">
                   {t("settings.ambientWallpaper.imageOpacityDesc")}
-                </Text>
+                </extension.ui.Text>
               </View>
-              <Badge label={`${wallpaperImageOpacity()}%`} />
+              <extension.ui.Badge label={`${wallpaperImageOpacity()}%`} />
             </View>
-            <Slider
+            <extension.ui.Slider
               testID="wallpaper-image-opacity-slider"
               value={wallpaperImageOpacity()}
               min={0}
@@ -344,16 +327,16 @@ export function createPanel() {
           <View class="gap-2 border-b border-border/60 px-4 py-3">
             <View class="flex-row items-center justify-between gap-2">
               <View class="flex-1 min-w-0 gap-0.5">
-                <Text variant="setting" class="text-foreground">
+                <extension.ui.Text variant="setting" class="text-foreground">
                   {t("settings.ambientWallpaper.imageBlurTitle")}
-                </Text>
-                <Text variant="detail" class="text-muted-foreground">
+                </extension.ui.Text>
+                <extension.ui.Text variant="detail" class="text-muted-foreground">
                   {t("settings.ambientWallpaper.imageBlurDesc")}
-                </Text>
+                </extension.ui.Text>
               </View>
-              <Badge label={`${wallpaperImageBlur()}px`} />
+              <extension.ui.Badge label={`${wallpaperImageBlur()}px`} />
             </View>
-            <Slider
+            <extension.ui.Slider
               testID="wallpaper-image-blur-slider"
               value={wallpaperImageBlur()}
               min={0}
@@ -366,17 +349,17 @@ export function createPanel() {
           </View>
 
           {/* Wallpaper Fit Mode */}
-          <SettingGroupRow
+          <extension.ui.SettingGroupRow
             icon="layout-grid"
             title={t("settings.ambientWallpaper.fitTitle")}
             description={t("settings.ambientWallpaper.fitDesc")}
             right={
-              <View style={segmentTrack()} class="flex-row items-center gap-1 border border-border p-0.5">
+              <View style={extension.api.theme.segmentTrack()} class="flex-row items-center gap-1 border border-border p-0.5">
                 <Each of={FIT_MODES} key={(f) => f.id}>
                   {(opt) => {
                     const active = () => wallpaperImageFit() === opt().id;
                     return (
-                      <CompactButton
+                      <extension.ui.CompactButton
                         testID={`wallpaper-fit-${opt().id}`}
                         selected={active()}
                         accessibilityLabel={opt().label()}
@@ -384,10 +367,10 @@ export function createPanel() {
                         kind="segment"
                         class="h-7 px-2.5 items-center justify-center"
                       >
-                        <Text variant="control" class={`${active() ? "font-semibold text-foreground" : "font-medium text-muted-foreground"}`}>
+                        <extension.ui.Text variant="control" class={`${active() ? "font-semibold text-foreground" : "font-medium text-muted-foreground"}`}>
                           {opt().label()}
-                        </Text>
-                      </CompactButton>
+                        </extension.ui.Text>
+                      </extension.ui.CompactButton>
                     );
                   }}
                 </Each>
@@ -399,16 +382,16 @@ export function createPanel() {
           <View class="gap-2 px-4 py-3">
             <View class="flex-row items-center justify-between gap-2">
               <View class="flex-1 min-w-0 gap-0.5">
-                <Text variant="setting" class="text-foreground">
+                <extension.ui.Text variant="setting" class="text-foreground">
                   {t("settings.ambientWallpaper.surfaceOpacityTitle")}
-                </Text>
-                <Text variant="detail" class="text-muted-foreground">
+                </extension.ui.Text>
+                <extension.ui.Text variant="detail" class="text-muted-foreground">
                   {t("settings.ambientWallpaper.surfaceOpacityDesc")}
-                </Text>
+                </extension.ui.Text>
               </View>
-              <Badge label={`${wallpaperSurfaceOpacity()}%`} />
+              <extension.ui.Badge label={`${wallpaperSurfaceOpacity()}%`} />
             </View>
-            <Slider
+            <extension.ui.Slider
               testID="wallpaper-surface-opacity-slider"
               value={wallpaperSurfaceOpacity()}
               min={0}
@@ -423,10 +406,10 @@ export function createPanel() {
 
         {/* Footer Tip & Reset */}
         <View class="flex-row items-center justify-between gap-3 px-1">
-          <Text variant="detail" class="flex-1 text-muted-foreground">
+          <extension.ui.Text variant="detail" class="flex-1 text-muted-foreground">
             {t("settings.ambientWallpaper.contextMenuTip")}
-          </Text>
-          <Button
+          </extension.ui.Text>
+          <extension.ui.Button
             testID="wallpaper-reset-btn"
             label={t("settings.ambientWallpaper.resetBtn")}
             icon="rotate-ccw"

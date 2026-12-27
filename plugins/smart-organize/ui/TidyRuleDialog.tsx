@@ -1,32 +1,5 @@
-import {
-  CompactButton,
-  Checkbox,
-  SelectField,
-  compactPress,
-  focusRing,
-  panelStyle,
-  rowFeedback,
-  rowShape,
-  segmentTrack,
-  FileSystem,
-  folderTitleFromPath,
-  activePathPicker,
-  pickFolder,
-  normalizePathKey,
-  TAG_COLORS,
-  tagDef,
-  Switch,
-  Badge,
-  Button,
-  Dialog,
-  Field,
-  Icon,
-  IconButton,
-  Input,
-  Text,
-  TooltipBubble,
-  TruncatedText,
-} from "../../compat/host";
+import { extension } from "./plugin";
+import { folderTitleFromPath } from "../../../sdk/format";
 import {
   MOVE_SUBFOLDER_OPTIONS,
   type ActionStepDraft,
@@ -37,7 +10,7 @@ import {
   formatActionStepSummary,
   validateActionStepDraft,
 } from "./tidyActionEditor";
-import type { ConflictPolicy, FileEntry } from "explorer-fs";
+import type { ConflictPolicy, FileEntry } from "../../../sdk/types";
 import { t } from "./i18n";
 import {
   addTidySourceQuickFolder,
@@ -151,9 +124,9 @@ function formatPreviewDest(resolvedDir: string, baseFolder: string, fileName?: s
   const normBase = baseFolder.replace(/\//g, "\\").replace(/\\+$/, "");
   const baseLabel = normBase ? folderTitleFromPath(normBase) : "Folder";
   let displayDir = normDir;
-  if (normBase && normalizePathKey(normDir) === normalizePathKey(normBase)) {
+  if (normBase && extension.api.format.pathKey(normDir) === extension.api.format.pathKey(normBase)) {
     displayDir = baseLabel;
-  } else if (normBase && normalizePathKey(normDir).startsWith(`${normalizePathKey(normBase)}\\`)) {
+  } else if (normBase && extension.api.format.pathKey(normDir).startsWith(`${extension.api.format.pathKey(normBase)}\\`)) {
     displayDir = `${baseLabel}\\${normDir.slice(normBase.length + 1)}`;
   }
   return fileName ? `${displayDir}\\${fileName}` : `${displayDir}\\`;
@@ -183,8 +156,8 @@ export function TidyRuleDialog() {
     const dlg = tidyRuleDialog();
     if (!dlg) return "";
     if (dlg.mode === "edit") return existing()?.targetFolder ?? "";
-    return dlg.initialFolder ?? FileSystem.quickAccess().find((q) => q.id === "downloads")?.path ??
-      FileSystem.homeDir();
+    return dlg.initialFolder ?? extension.api.fs.quickAccess().find((q) => q.id === "downloads")?.path ??
+      extension.api.fs.homeDirectory();
   });
   const recursive = linkedSignal(() => !!existing()?.recursive);
   const maxDepth = linkedSignal(() => existing()?.maxDepth ?? 2);
@@ -212,13 +185,13 @@ export function TidyRuleDialog() {
 
   const quickFolders = () => {
     const allowed = new Set(["downloads", "desktop", "documents"]);
-    return FileSystem.quickAccess().filter((item) => allowed.has(item.id));
+    return extension.api.fs.quickAccess().filter((item) => allowed.has(item.id));
   };
 
   const customQuickFolders = () => {
-    const builtinKeys = new Set(quickFolders().map((q) => normalizePathKey(q.path)));
+    const builtinKeys = new Set(quickFolders().map((q) => extension.api.format.pathKey(q.path)));
     return tidySourceQuickFolders()
-      .filter((p) => !builtinKeys.has(normalizePathKey(p)))
+      .filter((p) => !builtinKeys.has(extension.api.format.pathKey(p)))
       .map((path) => ({ path, label: folderTitleFromPath(path) || path }));
   };
 
@@ -233,7 +206,7 @@ export function TidyRuleDialog() {
 
   const pickTargetFolder = async (saveQuick = false) => {
     const rule = tidyRuleDialog();
-    const picked = await pickFolder(
+    const picked = await extension.api.window.pickFolder(
       targetFolder(),
       saveQuick ? t("smartCollections.editor.pickQuickFolderTitle") : t("tidyRules.editor.pickFolderTitle"),
     );
@@ -339,7 +312,7 @@ export function TidyRuleDialog() {
   const pickDestFolderForEditingStep = async (saveQuick = false) => {
     const step = stepEditor();
     if (!step) return;
-    const picked = await pickFolder(
+    const picked = await extension.api.window.pickFolder(
       step.draft.moveBaseDir.trim() || targetFolder(),
       saveQuick ? t("smartCollections.editor.pickQuickFolderTitle") : t("tidyRules.editor.pickDestFolderTitle"),
     );
@@ -359,7 +332,7 @@ export function TidyRuleDialog() {
   const describePipeline = (steps: readonly ActionStepDraft[]) => {
     const hasExtract = steps.some((s) => s.kind === "extract");
     const initial = hasExtract ? sampleArchiveEntry() : sampleDocumentEntry();
-    const base = targetFolder().trim() || FileSystem.homeDir();
+    const base = targetFolder().trim() || extension.api.fs.homeDirectory();
     let curEntry: FileEntry = initial;
     let curDir = base;
     let curName = initial.name;
@@ -510,8 +483,8 @@ export function TidyRuleDialog() {
 
   return (
     <>
-    <Dialog
-      open={Boolean(tidyRuleDialog()) && !activePathPicker()}
+    <extension.ui.Dialog
+      open={Boolean(tidyRuleDialog()) && !extension.api.window.picking()}
       onOpenChange={(open) => {
         if (!open) closeTidyRuleDialog();
       }}
@@ -523,13 +496,13 @@ export function TidyRuleDialog() {
       testID="tidy-rule-dialog"
       footer={
         <>
-          <Button
+          <extension.ui.Button
             label={t("common.cancel")}
             variant="ghost"
             size="sm"
             onPress={closeTidyRuleDialog}
           />
-          <Button
+          <extension.ui.Button
             testID="tidy-rule-save-btn"
             disabled={saving()}
             label={isEdit() ? t("common.save") : t("common.create")}
@@ -544,7 +517,7 @@ export function TidyRuleDialog() {
         {/* 1. Name & Enabled */}
         <View class="flex-row items-end gap-3">
           <View class="flex-1 min-w-0">
-            <Field
+            <extension.ui.Field
               label={t("tidyRules.editor.nameLabel")}
               ref={(r) => {
                 nameInput = r;
@@ -560,22 +533,22 @@ export function TidyRuleDialog() {
             />
           </View>
           <View class="h-8 flex-row items-center gap-2 pb-1">
-            <Switch size="sm"
+            <extension.ui.Switch size="sm"
               checked={enabled()}
               onCheckedChange={(checked) => enabled.set(checked)}
               accessibilityLabel={t("tidyRules.editor.enabledLabel")}
             />
-            <Text class="text-foreground">{t("tidyRules.editor.enabledLabel")}</Text>
+            <extension.ui.Text class="text-foreground">{t("tidyRules.editor.enabledLabel")}</extension.ui.Text>
           </View>
         </View>
 
         {/* 2. Target Folder */}
-        <View style={panelStyle("card")} class="gap-2 border bg-card p-3">
-          <Text variant="section" class="text-foreground">
+        <View style={extension.api.theme.panelStyle("card")} class="gap-2 border bg-card p-3">
+          <extension.ui.Text variant="section" class="text-foreground">
             {t("tidyRules.editor.targetFolderTitle")}
-          </Text>
+          </extension.ui.Text>
           <View class="flex-row items-center gap-2">
-            <Input
+            <extension.ui.Input
               testID="tidy-rule-folder-input"
               value={targetFolder()}
               onChange={(val) => {
@@ -586,7 +559,7 @@ export function TidyRuleDialog() {
               accessibilityLabel={t("tidyRules.editor.targetFolderTitle")}
               class="h-8 flex-1"
             />
-            <Button
+            <extension.ui.Button
               label={t("tidyRules.editor.browse")}
               icon="folder-open"
               variant="outline"
@@ -597,41 +570,41 @@ export function TidyRuleDialog() {
           </View>
           <View class="gap-1.5">
             <View class="flex-row flex-wrap items-center gap-1.5">
-              <Text variant="caption" class="text-muted-foreground">
+              <extension.ui.Text variant="caption" class="text-muted-foreground">
                 {t("smartCollections.editor.quickAdd")}:
-              </Text>
+              </extension.ui.Text>
               <Each of={quickFolders()} key={(q) => q.id}>
                 {(q) => (
-                  <CompactButton
+                  <extension.ui.CompactButton
                     accessibilityLabel={q().label}
                     onPress={() => targetFolder.set(q().path)}
                     class="h-6 flex-row items-center gap-1 border px-2"
                   >
-                    <Text variant="control" class="text-foreground">{q().label}</Text>
-                  </CompactButton>
+                    <extension.ui.Text variant="control" class="text-foreground">{q().label}</extension.ui.Text>
+                  </extension.ui.CompactButton>
                 )}
               </Each>
             </View>
             <View class="flex-row flex-wrap items-center gap-1.5">
-              <Text variant="caption" class="text-muted-foreground">
+              <extension.ui.Text variant="caption" class="text-muted-foreground">
                 {t("smartCollections.editor.savedQuickAdd")}:
-              </Text>
+              </extension.ui.Text>
               <Each of={customQuickFolders()} key={(q) => q.path}>
                 {(q) => (
                   <View class="h-6 flex-row items-center rounded-full border border-border bg-card pl-2 pr-1">
                     <BaseButton
-                      tooltip={<TooltipBubble label={q().path} />}
+                      tooltip={<extension.ui.TooltipBubble label={q().path} />}
                       accessibilityLabel={q().label}
                       onPress={() => targetFolder.set(q().path)}
                       class="h-full flex-row items-center gap-1 pr-1 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-ring"
                     >
-                      <Text variant="control" class="max-w-[120px] truncate text-foreground">
+                      <extension.ui.Text variant="control" class="max-w-[120px] truncate text-foreground">
                         {q().label}
-                      </Text>
+                      </extension.ui.Text>
                     </BaseButton>
                     <BaseButton
                       tooltip={
-                        <TooltipBubble
+                        <extension.ui.TooltipBubble
                           label={t("smartCollections.editor.removeQuickFolder", { name: q().label })}
                         />
                       }
@@ -639,55 +612,55 @@ export function TidyRuleDialog() {
                         name: q().label,
                       })}
                       onPress={() => removeTidySourceQuickFolder(q().path)}
-                      style={{ ...rowShape(), ...compactPress().transition }}
-                      activeStyle={compactPress().activeStyle}
-                      focusVisibleStyle={focusRing()}
-                      class={`size-4 items-center justify-center ${rowFeedback()}`}
+                      style={{ ...extension.api.theme.rowShape(), ...extension.api.theme.compactPress().transition }}
+                      activeStyle={extension.api.theme.compactPress().activeStyle}
+                      focusVisibleStyle={extension.api.theme.focusRing()}
+                      class={`size-4 items-center justify-center ${extension.api.theme.rowFeedback()}`}
                     >
-                      <Icon name="x" size={9} tone="muted" />
+                      <extension.ui.Icon name="x" size={9} tone="muted" />
                     </BaseButton>
                   </View>
                 )}
               </Each>
-              <CompactButton
+              <extension.ui.CompactButton
                 testID="tidy-quick-add-custom-btn"
                 accessibilityLabel={t("smartCollections.editor.pickQuickFolderTitle")}
                 onPress={() => void pickTargetFolder(true)}
                 class="h-6 flex-row items-center gap-1 border border-dashed px-2"
               >
-                <Icon name="folder-plus" size={10} tone="muted" />
-                <Text variant="caption" class="text-muted-foreground">
+                <extension.ui.Icon name="folder-plus" size={10} tone="muted" />
+                <extension.ui.Text variant="caption" class="text-muted-foreground">
                   {t("smartCollections.editor.addQuickFolder")}
-                </Text>
-              </CompactButton>
+                </extension.ui.Text>
+              </extension.ui.CompactButton>
             </View>
           </View>
           <View class="flex-row flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
             <View class="flex-row items-center gap-2">
-              <Switch size="sm"
+              <extension.ui.Switch size="sm"
                 checked={recursive()}
                 onCheckedChange={(checked) => recursive.set(checked)}
                 accessibilityLabel={t("smartCollections.editor.includeSubfolders")}
               />
-              <Text class="text-foreground">
+              <extension.ui.Text class="text-foreground">
                 {t("smartCollections.editor.includeSubfolders")}
-              </Text>
+              </extension.ui.Text>
             </View>
             <If when={recursive()}>
               <View class="flex-row items-center gap-1">
-                <Text variant="caption" class="text-muted-foreground">
+                <extension.ui.Text variant="caption" class="text-muted-foreground">
                   {t("smartCollections.editor.maxDepth")}:
-                </Text>
+                </extension.ui.Text>
                 <Each of={DEPTH_CHOICES} key={(d) => d}>
                   {(d) => (
-                    <CompactButton
+                    <extension.ui.CompactButton
                       selected={maxDepth() === d()}
                       accessibilityLabel={String(d())}
                       onPress={() => maxDepth.set(d())}
                       class="h-6 min-w-6 items-center justify-center border px-1.5"
                     >
-                      <Text variant="control" class="text-foreground tabular-nums">{d()}</Text>
-                    </CompactButton>
+                      <extension.ui.Text variant="control" class="text-foreground tabular-nums">{d()}</extension.ui.Text>
+                    </extension.ui.CompactButton>
                   )}
                 </Each>
               </View>
@@ -696,39 +669,39 @@ export function TidyRuleDialog() {
           <If when={tidyAutoWatchEnabled()}>
             <View class="gap-1 border-t border-border pt-2">
               <View class="flex-row items-center gap-2">
-                <Switch size="sm"
+                <extension.ui.Switch size="sm"
                   testID="tidy-rule-autowatch-switch"
                   checked={autoWatch()}
                   onCheckedChange={(checked) => autoWatch.set(checked)}
                   accessibilityLabel={t("tidyRules.editor.autoWatchLabel")}
                 />
-                <Text class="text-foreground">
+                <extension.ui.Text class="text-foreground">
                   {t("tidyRules.editor.autoWatchLabel")}
-                </Text>
+                </extension.ui.Text>
               </View>
-              <Text variant="caption" class="text-muted-foreground">
+              <extension.ui.Text variant="caption" class="text-muted-foreground">
                 {t("tidyRules.editor.autoWatchHint")}
-              </Text>
+              </extension.ui.Text>
             </View>
           </If>
         </View>
 
         {/* 3. Conditions */}
-        <View style={panelStyle("card")} class="gap-2 border bg-card p-3">
+        <View style={extension.api.theme.panelStyle("card")} class="gap-2 border bg-card p-3">
           <View class="flex-row flex-wrap items-center justify-between gap-2">
             <View class="flex-row items-center gap-1.5">
-              <Text variant="section" class="text-foreground">
+              <extension.ui.Text variant="section" class="text-foreground">
                 {t("smartCollections.editor.rulesTitle")}
-              </Text>
-              <View style={segmentTrack()} class="flex-row items-center border border-border p-0.5">
-                <CompactButton
+              </extension.ui.Text>
+              <View style={extension.api.theme.segmentTrack()} class="flex-row items-center border border-border p-0.5">
+                <extension.ui.CompactButton
                   selected={matchMode() === "all"}
                   accessibilityLabel={t("smartCollections.editor.matchAll")}
                   onPress={() => matchMode.set("all")}
                   kind="segment"
                   class="h-6 px-2 items-center justify-center"
                 >
-                  <Text
+                  <extension.ui.Text
                     variant="control" class={`${
                       matchMode() === "all"
                         ? "font-semibold text-foreground"
@@ -736,16 +709,16 @@ export function TidyRuleDialog() {
                     }`}
                   >
                     {t("smartCollections.editor.matchAll")}
-                  </Text>
-                </CompactButton>
-                <CompactButton
+                  </extension.ui.Text>
+                </extension.ui.CompactButton>
+                <extension.ui.CompactButton
                   selected={matchMode() === "any"}
                   accessibilityLabel={t("smartCollections.editor.matchAny")}
                   onPress={() => matchMode.set("any")}
                   kind="segment"
                   class="h-6 px-2 items-center justify-center"
                 >
-                  <Text
+                  <extension.ui.Text
                     variant="control" class={`${
                       matchMode() === "any"
                         ? "font-semibold text-foreground"
@@ -753,10 +726,10 @@ export function TidyRuleDialog() {
                     }`}
                   >
                     {t("smartCollections.editor.matchAny")}
-                  </Text>
-                </CompactButton>
+                  </extension.ui.Text>
+                </extension.ui.CompactButton>
               </View>
-              <CompactButton
+              <extension.ui.CompactButton
                 testID="tidy-select-conditions-btn"
                 selected={selectConditions()}
                 accessibilityLabel={t("smartCollections.editor.selectConditionsA11y")}
@@ -764,9 +737,9 @@ export function TidyRuleDialog() {
                 class="h-7 flex-row items-center gap-1 border px-2"
               >
                 <If when={selectConditions()}>
-                  <Icon name="check" size={11} tone="primary" />
+                  <extension.ui.Icon name="check" size={11} tone="primary" />
                 </If>
-                <Text
+                <extension.ui.Text
                   variant="control" class={`tabular-nums ${
                     selectConditions()
                       ? "font-semibold text-foreground"
@@ -776,10 +749,10 @@ export function TidyRuleDialog() {
                   {selectConditions() && conditions().length > 0
                     ? `${t("smartCollections.editor.selectConditions")} (${selectedConditionCount()}/${conditions().length})`
                     : t("smartCollections.editor.selectConditions")}
-                </Text>
-              </CompactButton>
+                </extension.ui.Text>
+              </extension.ui.CompactButton>
             </View>
-            <Button
+            <extension.ui.Button
               label={t("smartCollections.editor.addCondition")}
               icon="plus"
               variant="outline"
@@ -804,7 +777,7 @@ export function TidyRuleDialog() {
                     }`}
                   >
                     <If when={selectConditions()}>
-                      <Checkbox
+                      <extension.ui.Checkbox
                         size="sm"
                         testID={`tidy-cond-check-${cond().id}`}
                         checked={isRowSelected()}
@@ -813,7 +786,7 @@ export function TidyRuleDialog() {
                         class="shrink-0"
                       />
                     </If>
-                    <SelectField
+                    <extension.ui.SelectField
                       compact
                       width={96}
                       accessibilityLabel={t("smartCollections.editor.fieldA11y")}
@@ -822,7 +795,7 @@ export function TidyRuleDialog() {
                       onChange={(id) => changeConditionField(cond().id, id)}
                     />
 
-                    <SelectField
+                    <extension.ui.SelectField
                       compact
                       width={112}
                       accessibilityLabel={t("smartCollections.editor.operatorA11y")}
@@ -833,7 +806,7 @@ export function TidyRuleDialog() {
 
                     <View class="flex-1 min-w-0 flex-row items-center gap-1">
                       <If when={cond().field === "name"}>
-                        <Input
+                        <extension.ui.Input
                           value={cond().value}
                           onChange={(val) => updateCondition(cond().id, { value: val })}
                           placeholder={cond().op === "regex" ? "^invoice_\\d+\\.pdf$" : "*.pdf"}
@@ -842,7 +815,7 @@ export function TidyRuleDialog() {
                         />
                       </If>
                       <If when={cond().field === "extension"}>
-                        <Input
+                        <extension.ui.Input
                           value={cond().value}
                           onChange={(val) => updateCondition(cond().id, { value: val })}
                           placeholder="exe, msi, pdf"
@@ -851,7 +824,7 @@ export function TidyRuleDialog() {
                         />
                       </If>
                       <If when={cond().field === "category"}>
-                        <SelectField
+                        <extension.ui.SelectField
                           compact
                           width="fill"
                           accessibilityLabel={t("smartCollections.editor.valueA11y")}
@@ -861,7 +834,7 @@ export function TidyRuleDialog() {
                         />
                       </If>
                       <If when={cond().field === "size"}>
-                        <Input
+                        <extension.ui.Input
                           value={sizeParts().amount}
                           onChange={(val) => updateCondition(cond().id, sizePatch(val, sizeParts().unit))}
                           placeholder="100"
@@ -870,19 +843,19 @@ export function TidyRuleDialog() {
                         />
                         <Each of={["KB", "MB", "GB"] as const} key={(u) => u}>
                           {(u) => (
-                            <CompactButton
+                            <extension.ui.CompactButton
                               selected={sizeParts().unit === u()}
                               accessibilityLabel={u()}
                               onPress={() => updateCondition(cond().id, sizePatch(sizeParts().amount, u()))}
                               class="h-7 px-1.5 items-center justify-center border"
                             >
-                              <Text variant="control" class="text-foreground">{u()}</Text>
-                            </CompactButton>
+                              <extension.ui.Text variant="control" class="text-foreground">{u()}</extension.ui.Text>
+                            </extension.ui.CompactButton>
                           )}
                         </Each>
                       </If>
                       <If when={cond().field === "modified"}>
-                        <Input
+                        <extension.ui.Input
                           value={Number.isFinite(cond().numberValue) ? String(cond().numberValue) : cond().value}
                           onChange={(val) => {
                             const parsed = parseConditionNumber(val);
@@ -893,23 +866,23 @@ export function TidyRuleDialog() {
                           accessibilityLabel={t("smartCollections.editor.daysA11y")}
                           class="h-7 w-20 tabular-nums"
                         />
-                        <Text variant="detail" class="text-muted-foreground">
+                        <extension.ui.Text variant="detail" class="text-muted-foreground">
                           {t("smartCollections.editor.daysUnit")}
-                        </Text>
+                        </extension.ui.Text>
                       </If>
                       <If when={cond().field === "entryType"}>
                         <Each of={["file"] as const} key={(et) => et}>
                           {(et) => (
-                            <CompactButton
+                            <extension.ui.CompactButton
                               selected={(cond().value || "file") === et()}
                               accessibilityLabel={t(`smartCollections.entryTypes.${et()}`)}
                               onPress={() => updateCondition(cond().id, { value: et() })}
                               class="h-7 flex-1 items-center justify-center border"
                             >
-                              <Text class="text-foreground">
+                              <extension.ui.Text class="text-foreground">
                                 {t(`smartCollections.entryTypes.${et()}`)}
-                              </Text>
-                            </CompactButton>
+                              </extension.ui.Text>
+                            </extension.ui.CompactButton>
                           )}
                         </Each>
                       </If>
@@ -917,15 +890,15 @@ export function TidyRuleDialog() {
                         <If
                           when={cond().op === "hasColor"}
                           else={
-                            <Text variant="detail" class="px-1 text-muted-foreground">
+                            <extension.ui.Text variant="detail" class="px-1 text-muted-foreground">
                               {t("smartCollections.editor.noValueNeeded")}
-                            </Text>
+                            </extension.ui.Text>
                           }
                         >
                           <View class="flex-row items-center gap-1 px-1">
-                            <Each of={TAG_COLORS} key={(tc) => tc.id}>
+                            <Each of={extension.api.tags.colors} key={(tc) => tc.id}>
                               {(tc) => (
-                                <CompactButton
+                                <extension.ui.CompactButton
                                   selected={cond().value === tc().id}
                                   accessibilityLabel={t(`tags.${tc().id}`)}
                                   onPress={() => updateCondition(cond().id, { value: tc().id })}
@@ -936,7 +909,7 @@ export function TidyRuleDialog() {
                                     style={{ backgroundColor: tc().hex }}
                                     class="size-3 rounded-full"
                                   />
-                                </CompactButton>
+                                </extension.ui.CompactButton>
                               )}
                             </Each>
                           </View>
@@ -944,7 +917,7 @@ export function TidyRuleDialog() {
                       </If>
                     </View>
 
-                    <IconButton
+                    <extension.ui.IconButton
                       icon="x"
                       size="xs"
                       accessibilityLabel={t("smartCollections.editor.removeCondition")}
@@ -959,19 +932,19 @@ export function TidyRuleDialog() {
         </View>
 
         {/* 4. Multi-step Action Summary List (compact rows + sub-dialog detail editor) */}
-        <View style={panelStyle("card")} class="gap-2.5 border bg-card p-3">
+        <View style={extension.api.theme.panelStyle("card")} class="gap-2.5 border bg-card p-3">
           <View class="flex-row items-center justify-between gap-2">
             <View class="flex-row items-center gap-2">
-              <Text variant="section" class="text-foreground">
+              <extension.ui.Text variant="section" class="text-foreground">
                 {t("tidyRules.editor.actionTitle")}
-              </Text>
+              </extension.ui.Text>
               <If when={actionSteps().length > 1}>
-                <Badge
+                <extension.ui.Badge
                   label={t("tidyRules.editor.stepCountBadge", { count: actionSteps().length })}
                 />
               </If>
             </View>
-            <Button
+            <extension.ui.Button
               testID="tidy-add-action-btn"
               label={t("tidyRules.editor.addAction")}
               icon="plus"
@@ -992,8 +965,8 @@ export function TidyRuleDialog() {
                 return (
                   <View
                     testID={`tidy-action-step-${idx()}`}
-                    style={rowShape()}
-                    class={`relative h-9 flex-row items-center gap-2 border border-border bg-card px-2 ${rowFeedback()}`}
+                    style={extension.api.theme.rowShape()}
+                    class={`relative h-9 flex-row items-center gap-2 border border-border bg-card px-2 ${extension.api.theme.rowFeedback()}`}
                   >
                     <If when={isMulti()}>
                       <TidyDragHandle
@@ -1011,33 +984,33 @@ export function TidyRuleDialog() {
                       testID={`tidy-edit-step-row-${idx()}`}
                       accessibilityLabel={t("tidyRules.editor.editStepA11y", { index: idx() + 1 })}
                       onPress={() => openEditActionStepModal(idx())}
-                      style={rowShape()}
-                      focusVisibleStyle={focusRing()}
+                      style={extension.api.theme.rowShape()}
+                      focusVisibleStyle={extension.api.theme.focusRing()}
                       class="h-full flex-1 min-w-0 flex-row items-center gap-2 hover:opacity-85"
                     >
                       <View class="size-5 shrink-0 items-center justify-center rounded-full bg-primary/12">
-                        <Text variant="caption" class="font-semibold text-primary tabular-nums">
+                        <extension.ui.Text variant="caption" class="font-semibold text-primary tabular-nums">
                           {idx() + 1}
-                        </Text>
+                        </extension.ui.Text>
                       </View>
-                      <Badge
+                      <extension.ui.Badge
                         label={t(`tidyRules.actionKinds.${step().kind}`)}
                         class="shrink-0"
                       />
                       <If when={step().kind === "tag"}>
                         <View
-                          style={{ backgroundColor: tagDef(step().tagColor).hex }}
+                          style={{ backgroundColor: extension.api.tags.definition(step().tagColor).hex }}
                           class="size-2.5 shrink-0 rounded-full"
                         />
                       </If>
-                      <TruncatedText
+                      <extension.ui.TruncatedText
                         text={formatActionStepSummary(step())}
                         variant="detail" class="min-w-0 flex-1 truncate text-muted-foreground"
                       />
                     </BaseButton>
 
                     <View class="shrink-0 flex-row items-center gap-0.5">
-                      <IconButton
+                      <extension.ui.IconButton
                         testID={`tidy-edit-step-btn-${idx()}`}
                         icon="pencil"
                         size="xs"
@@ -1046,7 +1019,7 @@ export function TidyRuleDialog() {
                         onPress={() => openEditActionStepModal(idx())}
                       />
                       <If when={isMulti()}>
-                        <IconButton
+                        <extension.ui.IconButton
                           testID={`tidy-remove-step-${idx()}`}
                           icon="x"
                           size="xs"
@@ -1064,13 +1037,13 @@ export function TidyRuleDialog() {
 
           {/* Unified end-to-end pipeline example preview */}
           <View class="flex-row items-start gap-1.5 rounded-(--radius) bg-muted/60 px-2.5 py-2">
-            <Icon name="eye" size={12} tone="primary" class="mt-0.5 shrink-0" />
-            <Text variant="caption" class="shrink-0 leading-4 text-muted-foreground">
+            <extension.ui.Icon name="eye" size={12} tone="primary" class="mt-0.5 shrink-0" />
+            <extension.ui.Text variant="caption" class="shrink-0 leading-4 text-muted-foreground">
               {t("tidyRules.editor.previewExample")}:
-            </Text>
-            <Text variant="control" class="min-w-0 flex-1 leading-4 font-medium text-foreground">
+            </extension.ui.Text>
+            <extension.ui.Text variant="control" class="min-w-0 flex-1 leading-4 font-medium text-foreground">
               {pipelinePreviewText()}
-            </Text>
+            </extension.ui.Text>
           </View>
         </View>
 
@@ -1080,17 +1053,17 @@ export function TidyRuleDialog() {
               testID="tidy-rule-dialog-error"
               class="flex-row items-center gap-2 rounded-(--radius) border border-destructive/40 bg-destructive/10 px-3 py-2"
             >
-              <Icon name="alert-circle" size={14} tone="destructive" class="shrink-0" />
-              <Text variant="detail" class="flex-1 text-destructive">{msg()}</Text>
+              <extension.ui.Icon name="alert-circle" size={14} tone="destructive" class="shrink-0" />
+              <extension.ui.Text variant="detail" class="flex-1 text-destructive">{msg()}</extension.ui.Text>
             </View>
           )}
         </If>
       </Scroll>
-    </Dialog>
+    </extension.ui.Dialog>
 
     {/* Sub-dialog: Focused action step detail editor */}
-    <Dialog
-      open={Boolean(stepEditor()) && !activePathPicker()}
+    <extension.ui.Dialog
+      open={Boolean(stepEditor()) && !extension.api.window.picking()}
       onOpenChange={(open) => {
         if (!open) closeStepEditorModal();
       }}
@@ -1105,13 +1078,13 @@ export function TidyRuleDialog() {
       testID="tidy-step-editor-dialog"
       footer={
         <>
-          <Button
+          <extension.ui.Button
             label={t("common.cancel")}
             variant="ghost"
             size="sm"
             onPress={closeStepEditorModal}
           />
-          <Button
+          <extension.ui.Button
             testID="tidy-step-editor-save-btn"
             label={
               stepEditor()?.mode === "add" ? t("tidyRules.editor.addAction") : t("common.save")
@@ -1134,21 +1107,21 @@ export function TidyRuleDialog() {
                   {(k) => {
                     const selected = () => step().kind === k();
                     return (
-                      <CompactButton
+                      <extension.ui.CompactButton
                         testID={`tidy-action-kind-${k()}`}
                         selected={selected()}
                         accessibilityLabel={t(`tidyRules.actionKinds.${k()}`)}
                         onPress={() => patchEditingStep({ kind: k() })}
                         class="h-7 flex-1 min-w-20 items-center justify-center border px-2"
                       >
-                        <Text
+                        <extension.ui.Text
                           variant="control" class={`${
                             selected() ? "font-semibold text-foreground" : "text-muted-foreground"
                           }`}
                         >
                           {t(`tidyRules.actionKinds.${k()}`)}
-                        </Text>
-                      </CompactButton>
+                        </extension.ui.Text>
+                      </extension.ui.CompactButton>
                     );
                   }}
                 </Each>
@@ -1157,11 +1130,11 @@ export function TidyRuleDialog() {
               <If when={step().kind === "move"}>
                 <View class="gap-2.5">
                   <View class="gap-1">
-                    <Text class="font-medium text-foreground">
+                    <extension.ui.Text class="font-medium text-foreground">
                       {t("tidyRules.editor.destBaseLabel")}
-                    </Text>
+                    </extension.ui.Text>
                     <View class="flex-row items-center gap-2">
-                      <Input
+                      <extension.ui.Input
                         testID="tidy-action-dest-input"
                         value={step().moveBaseDir}
                         onChange={updateEditingStepMoveBaseDir}
@@ -1170,7 +1143,7 @@ export function TidyRuleDialog() {
                         class="h-8 flex-1"
                       />
                       <If when={step().moveBaseDir.trim().length > 0}>
-                        <IconButton
+                        <extension.ui.IconButton
                           icon="x"
                           size="xs"
                           tooltip={t("tidyRules.editor.useCurrentFolder")}
@@ -1178,7 +1151,7 @@ export function TidyRuleDialog() {
                           onPress={() => updateEditingStepMoveBaseDir("")}
                         />
                       </If>
-                      <Button
+                      <extension.ui.Button
                         label={t("tidyRules.editor.browse")}
                         icon="folder-open"
                         variant="outline"
@@ -1188,25 +1161,25 @@ export function TidyRuleDialog() {
                       />
                     </View>
                     <View class="flex-row flex-wrap items-center gap-1.5 pt-0.5">
-                      <Text variant="caption" class="text-muted-foreground">
+                      <extension.ui.Text variant="caption" class="text-muted-foreground">
                         {t("smartCollections.editor.savedQuickAdd")}:
-                      </Text>
+                      </extension.ui.Text>
                       <Each of={customDestQuickFolders()} key={(q) => q.path}>
                         {(q) => (
                           <View class="h-6 flex-row items-center rounded-full border border-border bg-card pl-2 pr-1">
                             <BaseButton
-                              tooltip={<TooltipBubble label={q().path} />}
+                              tooltip={<extension.ui.TooltipBubble label={q().path} />}
                               accessibilityLabel={q().label}
                               onPress={() => updateEditingStepMoveBaseDir(q().path)}
                               class="h-full flex-row items-center gap-1 pr-1 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-ring"
                             >
-                              <Text variant="control" class="max-w-[120px] truncate text-foreground">
+                              <extension.ui.Text variant="control" class="max-w-[120px] truncate text-foreground">
                                 {q().label}
-                              </Text>
+                              </extension.ui.Text>
                             </BaseButton>
                             <BaseButton
                               tooltip={
-                                <TooltipBubble
+                                <extension.ui.TooltipBubble
                                   label={t("smartCollections.editor.removeQuickFolder", {
                                     name: q().label,
                                   })}
@@ -1216,34 +1189,34 @@ export function TidyRuleDialog() {
                                 name: q().label,
                               })}
                               onPress={() => removeTidyDestQuickFolder(q().path)}
-                              style={{ ...rowShape(), ...compactPress().transition }}
-                              activeStyle={compactPress().activeStyle}
-                              focusVisibleStyle={focusRing()}
-                              class={`size-4 items-center justify-center ${rowFeedback()}`}
+                              style={{ ...extension.api.theme.rowShape(), ...extension.api.theme.compactPress().transition }}
+                              activeStyle={extension.api.theme.compactPress().activeStyle}
+                              focusVisibleStyle={extension.api.theme.focusRing()}
+                              class={`size-4 items-center justify-center ${extension.api.theme.rowFeedback()}`}
                             >
-                              <Icon name="x" size={9} tone="muted" />
+                              <extension.ui.Icon name="x" size={9} tone="muted" />
                             </BaseButton>
                           </View>
                         )}
                       </Each>
-                      <CompactButton
+                      <extension.ui.CompactButton
                         testID="tidy-dest-quick-add-custom-btn"
                         accessibilityLabel={t("smartCollections.editor.pickQuickFolderTitle")}
                         onPress={() => void pickDestFolderForEditingStep(true)}
                         class="h-6 flex-row items-center gap-1 border border-dashed px-2"
                       >
-                        <Icon name="folder-plus" size={10} tone="muted" />
-                        <Text variant="caption" class="text-muted-foreground">
+                        <extension.ui.Icon name="folder-plus" size={10} tone="muted" />
+                        <extension.ui.Text variant="caption" class="text-muted-foreground">
                           {t("smartCollections.editor.addQuickFolder")}
-                        </Text>
-                      </CompactButton>
+                        </extension.ui.Text>
+                      </extension.ui.CompactButton>
                     </View>
                   </View>
 
                   <View class="gap-1.5">
-                    <Text class="font-medium text-foreground">
+                    <extension.ui.Text class="font-medium text-foreground">
                       {t("tidyRules.editor.subfolderModeLabel")}
-                    </Text>
+                    </extension.ui.Text>
                     <View class="flex-row flex-wrap items-center gap-1.5">
                       <Each of={MOVE_SUBFOLDER_OPTIONS} key={(opt) => opt.id}>
                         {(opt) => {
@@ -1252,14 +1225,14 @@ export function TidyRuleDialog() {
                           const active = () => step().moveSubMode === opt().id;
                           return (
                             <If when={visible()}>
-                              <CompactButton
+                              <extension.ui.CompactButton
                                 testID={`tidy-submode-${opt().id}`}
                                 selected={active()}
                                 accessibilityLabel={t(opt().labelKey)}
                                 onPress={() => patchEditingStep({ moveSubMode: opt().id })}
                                 class="h-6 border px-2.5 items-center justify-center"
                               >
-                                <Text
+                                <extension.ui.Text
                                   variant="control" class={`${
                                     active()
                                       ? "font-medium text-foreground"
@@ -1267,8 +1240,8 @@ export function TidyRuleDialog() {
                                   }`}
                                 >
                                   {t(opt().labelKey)}
-                                </Text>
-                              </CompactButton>
+                                </extension.ui.Text>
+                              </extension.ui.CompactButton>
                             </If>
                           );
                         }}
@@ -1278,17 +1251,17 @@ export function TidyRuleDialog() {
                     <If when={step().moveSubMode === "date"}>
                       <View class="flex-row flex-wrap items-center gap-x-4 gap-y-1.5 pt-0.5">
                         <View class="flex-row items-center gap-1.5">
-                          <Text variant="caption" class="text-muted-foreground">
+                          <extension.ui.Text variant="caption" class="text-muted-foreground">
                             {t("tidyRules.editor.dateSourceLabel")}:
-                          </Text>
-                          <CompactButton
+                          </extension.ui.Text>
+                          <extension.ui.CompactButton
                             testID="tidy-date-src-now"
                             selected={step().moveDateSource === "now"}
                             accessibilityLabel={t("tidyRules.editor.dateSourceNow")}
                             onPress={() => patchEditingStep({ moveDateSource: "now" })}
                             class="h-6 border px-2 items-center justify-center"
                           >
-                            <Text
+                            <extension.ui.Text
                               variant="control" class={`${
                                 step().moveDateSource === "now"
                                   ? "font-medium text-foreground"
@@ -1296,16 +1269,16 @@ export function TidyRuleDialog() {
                               }`}
                             >
                               {t("tidyRules.editor.dateSourceNow")}
-                            </Text>
-                          </CompactButton>
-                          <CompactButton
+                            </extension.ui.Text>
+                          </extension.ui.CompactButton>
+                          <extension.ui.CompactButton
                             testID="tidy-date-src-modified"
                             selected={step().moveDateSource === "modified"}
                             accessibilityLabel={t("tidyRules.editor.dateSourceModified")}
                             onPress={() => patchEditingStep({ moveDateSource: "modified" })}
                             class="h-6 border px-2 items-center justify-center"
                           >
-                            <Text
+                            <extension.ui.Text
                               variant="control" class={`${
                                 step().moveDateSource === "modified"
                                   ? "font-medium text-foreground"
@@ -1313,22 +1286,22 @@ export function TidyRuleDialog() {
                               }`}
                             >
                               {t("tidyRules.editor.dateSourceModified")}
-                            </Text>
-                          </CompactButton>
+                            </extension.ui.Text>
+                          </extension.ui.CompactButton>
                         </View>
 
                         <View class="flex-row items-center gap-1.5">
-                          <Text variant="caption" class="text-muted-foreground">
+                          <extension.ui.Text variant="caption" class="text-muted-foreground">
                             {t("tidyRules.editor.dateFormatLabel")}:
-                          </Text>
-                          <CompactButton
+                          </extension.ui.Text>
+                          <extension.ui.CompactButton
                             testID="tidy-date-fmt-ym"
                             selected={step().moveDateFormat === "ym"}
                             accessibilityLabel={t("tidyRules.editor.dateFormatYm")}
                             onPress={() => patchEditingStep({ moveDateFormat: "ym" })}
                             class="h-6 border px-2 items-center justify-center"
                           >
-                            <Text
+                            <extension.ui.Text
                               variant="control" class={`${
                                 step().moveDateFormat === "ym"
                                   ? "font-medium text-foreground"
@@ -1336,16 +1309,16 @@ export function TidyRuleDialog() {
                               }`}
                             >
                               {t("tidyRules.editor.dateFormatYm")}
-                            </Text>
-                          </CompactButton>
-                          <CompactButton
+                            </extension.ui.Text>
+                          </extension.ui.CompactButton>
+                          <extension.ui.CompactButton
                             testID="tidy-date-fmt-ymd"
                             selected={step().moveDateFormat === "ymd"}
                             accessibilityLabel={t("tidyRules.editor.dateFormatYmd")}
                             onPress={() => patchEditingStep({ moveDateFormat: "ymd" })}
                             class="h-6 border px-2 items-center justify-center"
                           >
-                            <Text
+                            <extension.ui.Text
                               variant="control" class={`${
                                 step().moveDateFormat === "ymd"
                                   ? "font-medium text-foreground"
@@ -1353,14 +1326,14 @@ export function TidyRuleDialog() {
                               }`}
                             >
                               {t("tidyRules.editor.dateFormatYmd")}
-                            </Text>
-                          </CompactButton>
+                            </extension.ui.Text>
+                          </extension.ui.CompactButton>
                         </View>
                       </View>
                     </If>
 
                     <If when={step().moveSubMode === "custom"}>
-                      <Input
+                      <extension.ui.Input
                         testID="tidy-action-custom-subfolder-input"
                         value={step().moveCustomSubfolder}
                         onChange={(val) => patchEditingStep({ moveCustomSubfolder: val })}
@@ -1370,27 +1343,27 @@ export function TidyRuleDialog() {
                       />
                     </If>
 
-                    <Text variant="caption" class="text-muted-foreground">
+                    <extension.ui.Text variant="caption" class="text-muted-foreground">
                       {moveHintKeyForStep(step())}
-                    </Text>
+                    </extension.ui.Text>
                   </View>
 
                   <View class="flex-row items-center gap-2">
-                    <Text variant="caption" class="text-muted-foreground">
+                    <extension.ui.Text variant="caption" class="text-muted-foreground">
                       {t("tidyRules.editor.conflictLabel")}:
-                    </Text>
+                    </extension.ui.Text>
                     <Each of={CONFLICT_POLICIES} key={(cp) => cp}>
                       {(cp) => (
-                        <CompactButton
+                        <extension.ui.CompactButton
                           selected={step().conflictPolicy === cp()}
                           accessibilityLabel={t(`tidyRules.conflict.${cp()}`)}
                           onPress={() => patchEditingStep({ conflictPolicy: cp() })}
                           class="h-6 border px-2 items-center justify-center"
                         >
-                          <Text variant="control" class="text-foreground">
+                          <extension.ui.Text variant="control" class="text-foreground">
                             {t(`tidyRules.conflict.${cp()}`)}
-                          </Text>
-                        </CompactButton>
+                          </extension.ui.Text>
+                        </extension.ui.CompactButton>
                       )}
                     </Each>
                   </View>
@@ -1399,12 +1372,12 @@ export function TidyRuleDialog() {
 
               <If when={step().kind === "tag"}>
                 <View class="flex-row items-center gap-2 py-1">
-                  <Text variant="detail" class="text-muted-foreground">
+                  <extension.ui.Text variant="detail" class="text-muted-foreground">
                     {t("tidyRules.editor.pickTagColor")}:
-                  </Text>
-                  <Each of={TAG_COLORS} key={(tc) => tc.id}>
+                  </extension.ui.Text>
+                  <Each of={extension.api.tags.colors} key={(tc) => tc.id}>
                     {(tc) => (
-                      <CompactButton
+                      <extension.ui.CompactButton
                         selected={step().tagColor === tc().id}
                         accessibilityLabel={t(`tags.${tc().id}`)}
                         onPress={() => patchEditingStep({ tagColor: tc().id })}
@@ -1415,7 +1388,7 @@ export function TidyRuleDialog() {
                           style={{ backgroundColor: tc().hex }}
                           class="size-3.5 rounded-full"
                         />
-                      </CompactButton>
+                      </extension.ui.CompactButton>
                     )}
                   </Each>
                 </View>
@@ -1424,14 +1397,14 @@ export function TidyRuleDialog() {
               <If when={step().kind === "rename"}>
                 <View class="gap-2">
                   <View class="gap-0.5">
-                    <Text class="font-medium text-foreground">
+                    <extension.ui.Text class="font-medium text-foreground">
                       {t("tidyRules.editor.renameTemplateLabel")}
-                    </Text>
-                    <Text variant="caption" class="text-muted-foreground">
+                    </extension.ui.Text>
+                    <extension.ui.Text variant="caption" class="text-muted-foreground">
                       {t("tidyRules.editor.renameTemplateHint")}
-                    </Text>
+                    </extension.ui.Text>
                   </View>
-                  <Input
+                  <extension.ui.Input
                     value={step().renameTemplate}
                     onChange={(val) => patchEditingStep({ renameTemplate: val })}
                     placeholder="{year}-{month}_{name}"
@@ -1439,28 +1412,28 @@ export function TidyRuleDialog() {
                     class="h-8"
                   />
                   <View class="flex-row flex-wrap items-center gap-1.5">
-                    <Text variant="caption" class="text-muted-foreground">
+                    <extension.ui.Text variant="caption" class="text-muted-foreground">
                       {t("tidyRules.editor.templatesLabel")}:
-                    </Text>
+                    </extension.ui.Text>
                     <Each of={RENAME_TEMPLATE_PRESETS} key={(p) => p.tpl}>
                       {(preset) => {
                         const active = () => step().renameTemplate.trim() === preset().tpl;
                         return (
-                          <CompactButton
+                          <extension.ui.CompactButton
                             selected={active()}
                             accessibilityLabel={t(preset().labelKey)}
-                            tooltip={<TooltipBubble label={preset().tpl} />}
+                            tooltip={<extension.ui.TooltipBubble label={preset().tpl} />}
                             onPress={() => patchEditingStep({ renameTemplate: preset().tpl })}
                             class="h-6 border px-2.5 items-center justify-center"
                           >
-                            <Text
+                            <extension.ui.Text
                               variant="control" class={`${
                                 active() ? "font-medium text-foreground" : "text-muted-foreground"
                               }`}
                             >
                               {t(preset().labelKey)}
-                            </Text>
-                          </CompactButton>
+                            </extension.ui.Text>
+                          </extension.ui.CompactButton>
                         );
                       }}
                     </Each>
@@ -1471,14 +1444,14 @@ export function TidyRuleDialog() {
               <If when={step().kind === "extract"}>
                 <View class="gap-2">
                   <View class="gap-0.5">
-                    <Text class="font-medium text-foreground">
+                    <extension.ui.Text class="font-medium text-foreground">
                       {t("tidyRules.editor.extractDestLabel")}
-                    </Text>
-                    <Text variant="caption" class="text-muted-foreground">
+                    </extension.ui.Text>
+                    <extension.ui.Text variant="caption" class="text-muted-foreground">
                       {t("tidyRules.editor.extractDestHint")}
-                    </Text>
+                    </extension.ui.Text>
                   </View>
-                  <Input
+                  <extension.ui.Input
                     value={step().extractDestTemplate}
                     onChange={(val) => patchEditingStep({ extractDestTemplate: val })}
                     placeholder="{name}"
@@ -1486,69 +1459,69 @@ export function TidyRuleDialog() {
                     class="h-8"
                   />
                   <View class="flex-row flex-wrap items-center gap-1.5">
-                    <Text variant="caption" class="text-muted-foreground">
+                    <extension.ui.Text variant="caption" class="text-muted-foreground">
                       {t("tidyRules.editor.templatesLabel")}:
-                    </Text>
+                    </extension.ui.Text>
                     <Each of={EXTRACT_TEMPLATE_PRESETS} key={(p) => p.tpl}>
                       {(preset) => {
                         const active = () => step().extractDestTemplate.trim() === preset().tpl;
                         return (
-                          <CompactButton
+                          <extension.ui.CompactButton
                             selected={active()}
                             accessibilityLabel={t(preset().labelKey)}
-                            tooltip={<TooltipBubble label={preset().tpl} />}
+                            tooltip={<extension.ui.TooltipBubble label={preset().tpl} />}
                             onPress={() => patchEditingStep({ extractDestTemplate: preset().tpl })}
                             class="h-6 border px-2.5 items-center justify-center"
                           >
-                            <Text
+                            <extension.ui.Text
                               variant="control" class={`${
                                 active() ? "font-medium text-foreground" : "text-muted-foreground"
                               }`}
                             >
                               {t(preset().labelKey)}
-                            </Text>
-                          </CompactButton>
+                            </extension.ui.Text>
+                          </extension.ui.CompactButton>
                         );
                       }}
                     </Each>
                   </View>
                   <View class="flex-row items-center gap-2">
-                    <Switch size="sm"
+                    <extension.ui.Switch size="sm"
                       checked={step().trashArchiveAfter}
                       onCheckedChange={(checked) =>
                         patchEditingStep({ trashArchiveAfter: checked })
                       }
                       accessibilityLabel={t("tidyRules.editor.trashArchiveAfter")}
                     />
-                    <Text class="text-foreground">
+                    <extension.ui.Text class="text-foreground">
                       {t("tidyRules.editor.trashArchiveAfter")}
-                    </Text>
+                    </extension.ui.Text>
                   </View>
                 </View>
               </If>
 
               <If when={step().kind === "trash"}>
-                <Text variant="detail" class="text-muted-foreground">
+                <extension.ui.Text variant="detail" class="text-muted-foreground">
                   {t("tidyRules.editor.trashSafetyNote")}
-                </Text>
+                </extension.ui.Text>
               </If>
 
               {/* Step-level live example preview */}
               <View class="flex-row items-start gap-1.5 rounded-(--radius) bg-muted/60 px-2.5 py-2">
-                <Icon name="eye" size={12} tone="primary" class="mt-0.5 shrink-0" />
-                <Text variant="caption" class="shrink-0 leading-4 text-muted-foreground">
+                <extension.ui.Icon name="eye" size={12} tone="primary" class="mt-0.5 shrink-0" />
+                <extension.ui.Text variant="caption" class="shrink-0 leading-4 text-muted-foreground">
                   {t("tidyRules.editor.previewExample")}:
-                </Text>
-                <Text variant="control" class="min-w-0 flex-1 leading-4 font-medium text-foreground">
+                </extension.ui.Text>
+                <extension.ui.Text variant="control" class="min-w-0 flex-1 leading-4 font-medium text-foreground">
                   {editingStepPreviewText()}
-                </Text>
+                </extension.ui.Text>
               </View>
 
               <If when={cur().error}>
                 {(msg) => (
                   <View class="flex-row items-center gap-2 rounded-(--radius) border border-destructive/40 bg-destructive/10 px-3 py-2">
-                    <Icon name="alert-circle" size={14} tone="destructive" class="shrink-0" />
-                    <Text variant="detail" class="flex-1 text-destructive">{msg()}</Text>
+                    <extension.ui.Icon name="alert-circle" size={14} tone="destructive" class="shrink-0" />
+                    <extension.ui.Text variant="detail" class="flex-1 text-destructive">{msg()}</extension.ui.Text>
                   </View>
                 )}
               </If>
@@ -1556,9 +1529,9 @@ export function TidyRuleDialog() {
           );
         }}
       </If>
-    </Dialog>
+    </extension.ui.Dialog>
 
-    <Dialog
+    <extension.ui.Dialog
       open={Boolean(pendingDeleteTidyRule())}
       onOpenChange={(open) => {
         if (!open) cancelDeleteTidyRule();
@@ -1575,13 +1548,13 @@ export function TidyRuleDialog() {
       testID="tidy-delete-confirm-dialog"
       footer={
         <>
-          <Button
+          <extension.ui.Button
             label={t("common.cancel")}
             variant="ghost"
             size="sm"
             onPress={cancelDeleteTidyRule}
           />
-          <Button
+          <extension.ui.Button
             testID="tidy-delete-confirm-btn"
             label={t("common.delete")}
             variant="danger"

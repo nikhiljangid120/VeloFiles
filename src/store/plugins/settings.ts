@@ -1,3 +1,4 @@
+import { legacyPreference } from "../preferences/persistence";
 import registry from "../../../plugin-registry.json";
 import { batch, signal, Storage } from "nsh";
 import { PluginHost } from "plugin-host";
@@ -86,7 +87,17 @@ export function setPluginEnabled(pluginId: string, enabled: boolean): void {
   persistPluginPrefs();
 }
 
-export function adoptPluginSettings(id: string, values: Record<string, string | number | boolean>) {
+export function importPluginPreferences(id: string) {
+  const mapping = registry.imports.find((entry) => entry.id === id)?.preferences;
+  if (!mapping) return;
+  const values: Record<string, string | number | boolean> = {};
+  for (const [source, key] of Object.entries(mapping)) {
+    if (!key || getSavedPluginSettingValue(id, key) !== undefined) continue;
+    const value = legacyPreference(source);
+    if (typeof value === "string" || typeof value === "boolean" || typeof value === "number") {
+      values[key] = value;
+    }
+  }
   if (!Object.keys(values).length) return;
   _pluginSettings.update((prev) => ({ ...prev, [id]: { ...values, ...prev[id] } }));
   persistPluginPrefs();

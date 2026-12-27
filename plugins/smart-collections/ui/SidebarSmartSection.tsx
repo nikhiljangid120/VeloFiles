@@ -1,20 +1,4 @@
-import {
-  focusRing,
-  navigationStyle,
-  rowFeedback,
-  rowShape,
-  currentPath,
-  navigate,
-  openExplorerWindow,
-  openNewTab,
-  ContextMenu,
-  Icon,
-  MenuItem,
-  MenuSeparator,
-  Text,
-  TooltipBubble,
-  TruncatedText,
-} from "../../compat/host";
+import { extension } from "./plugin";
 import { t } from "./i18n";
 import {
   duplicateSmartCollection,
@@ -36,20 +20,20 @@ export function SidebarSmartList() {
         when={smartCollections().length > 0}
         else={
           <View class="gap-1 px-2 py-1">
-            <Text variant="caption" class="text-muted-foreground">
+            <extension.ui.Text variant="caption" class="text-muted-foreground">
               {t("smartCollections.sidebarEmpty")}
-            </Text>
+            </extension.ui.Text>
             <BaseButton
               testID="sidebar-smart-reset-btn"
               accessibilityLabel={t("smartCollections.resetDefaults")}
               onPress={resetDefaultSmartCollections}
-              style={rowShape()}
-              class={`h-6 self-start flex-row items-center gap-1 px-1.5 ${rowFeedback()}`}
+              style={extension.api.theme.rowShape()}
+              class={`h-6 self-start flex-row items-center gap-1 px-1.5 ${extension.api.theme.rowFeedback()}`}
             >
-              <Icon name="rotate-ccw" size={11} tone="primary" />
-              <Text variant="control" class="font-medium text-primary">
+              <extension.ui.Icon name="rotate-ccw" size={11} tone="primary" />
+              <extension.ui.Text variant="control" class="font-medium text-primary">
                 {t("smartCollections.resetDefaults")}
-              </Text>
+              </extension.ui.Text>
             </BaseButton>
           </View>
         }
@@ -57,27 +41,27 @@ export function SidebarSmartList() {
         <Each of={smartCollections()} key={(col) => col.id}>
           {(col) => {
             const targetPath = () => smartViewPath(col().id);
-            const active = () => currentPath() === targetPath();
+            const active = () => extension.api.workspace.currentDirectory() === targetPath();
             const label = () => smartCollectionDisplayName(col());
             const tip = () => formatSmartCollectionSummary(col());
             return (
-              <ContextMenu
+              <extension.ui.ContextMenu
                 trigger={
                   <BaseButton
                     selected={active()}
                     accessibilityLabel={label()}
                     testID={`sidebar-smart-${col().id}`}
-                    onPress={() => navigate(targetPath())}
-                    style={navigationStyle()}
-                    focusVisibleStyle={focusRing()}
-                    class={`h-7 flex-row items-center gap-2 px-2 ${rowFeedback(active())}`}
+                    onPress={() => extension.api.workspace.navigate(targetPath())}
+                    style={extension.api.theme.navigationStyle()}
+                    focusVisibleStyle={extension.api.theme.focusRing()}
+                    class={`h-7 flex-row items-center gap-2 px-2 ${extension.api.theme.rowFeedback(active())}`}
                   >
-                    <Icon
+                    <extension.ui.Icon
                       name={col().icon}
                       size={14}
                       tone={active() ? "primary" : "muted"}
                     />
-                    <TruncatedText
+                    <extension.ui.TruncatedText
                       text={label()}
                       class={`flex-1 truncate ${
                         active()
@@ -85,47 +69,47 @@ export function SidebarSmartList() {
                           : "text-sidebar-foreground"
                       }`}
                     />
-                    <TooltipBubble label={tip()} />
+                    <extension.ui.TooltipBubble label={tip()} />
                   </BaseButton>
                 }
               >
-                <MenuItem
+                <extension.ui.MenuItem
                   label={t("common.open")}
                   icon="folder-open"
-                  onSelect={() => navigate(targetPath())}
+                  onSelect={() => extension.api.workspace.navigate(targetPath())}
                 />
-                <MenuItem
+                <extension.ui.MenuItem
                   label={t("common.openInNewTab")}
                   icon="plus"
-                  onSelect={() => openNewTab(targetPath())}
+                  onSelect={() => extension.api.workspace.openTab(targetPath())}
                 />
-                <MenuItem
+                <extension.ui.MenuItem
                   label={t("common.openInNewWindow")}
                   icon="app-window"
-                  onSelect={() => openExplorerWindow({ initialPath: targetPath() })}
+                  onSelect={() => extension.api.window.open({ initialPath: targetPath() })}
                 />
-                <MenuSeparator />
-                <MenuItem
+                <extension.ui.MenuSeparator />
+                <extension.ui.MenuItem
                   label={t("smartCollections.editRules")}
                   icon="sliders-horizontal"
                   onSelect={() => openEditSmartCollectionDialog(col().id)}
                 />
-                <MenuItem
+                <extension.ui.MenuItem
                   label={t("smartCollections.duplicate")}
                   icon="copy"
                   onSelect={() => {
                     const copy = duplicateSmartCollection(col().id);
-                    if (copy) navigate(smartViewPath(copy.id));
+                    if (copy) extension.api.workspace.navigate(smartViewPath(copy.id));
                   }}
                 />
-                <MenuSeparator />
-                <MenuItem
+                <extension.ui.MenuSeparator />
+                <extension.ui.MenuItem
                   label={t("common.delete")}
                   icon="trash-2"
                   destructive
                   onSelect={() => requestDeleteSmartCollection(col().id)}
                 />
-              </ContextMenu>
+              </extension.ui.ContextMenu>
             );
           }}
         </Each>

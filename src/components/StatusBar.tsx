@@ -1,5 +1,4 @@
 import { PluginViews } from "./ExtensionSlots";
-import { ExtensionStatus } from "./ExtensionSlots";
 import { dropFeedback, focusRing, rowFeedback, rowShape, rowState } from "../ui/chrome";
 import { signal, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
@@ -73,7 +72,6 @@ export function StatusBar() {
           </Text>
         </If>
 
-        <ExtensionStatus />
         <PluginViews slot="statusbar.left" />
         <If when={clipboard()}>
           {(clip) => (

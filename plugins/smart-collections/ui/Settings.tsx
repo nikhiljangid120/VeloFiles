@@ -1,15 +1,5 @@
-import {
-  folderTitleFromPath,
-  Switch,
-  Badge,
-  Button,
-  Icon,
-  IconButton,
-  Text,
-  TruncatedText,
-  OptionChip,
-  SettingCard,
-} from "../../compat/host";
+import { extension } from "./plugin";
+import { folderTitleFromPath } from "../../../sdk/format";
 import { t } from "./i18n";
 import {
   activeSmartConditions,
@@ -52,11 +42,11 @@ export function createPanel() {
   return function SmartCollectionsPluginSettings() {
     return (
       <View testID="settings-smart-section" class="gap-4">
-        <SettingCard
+        <extension.ui.SettingCard
           title={t("settings.smart.defaultRecursiveTitle")}
           description={t("settings.smart.defaultRecursiveDesc")}
           right={
-            <Switch
+            <extension.ui.Switch
               testID="settings-smart-recursive-toggle"
               checked={smartCollectionsDefaultRecursive()}
               onCheckedChange={(checked) => setSmartCollectionsDefaultRecursive(checked)}
@@ -66,13 +56,13 @@ export function createPanel() {
         >
           <If when={smartCollectionsDefaultRecursive()}>
             <View class="flex-row flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-              <Text variant="detail" class="font-medium text-muted-foreground">
+              <extension.ui.Text variant="detail" class="font-medium text-muted-foreground">
                 {t("settings.smart.defaultDepthLabel")}
-              </Text>
+              </extension.ui.Text>
               <View class="flex-row items-center gap-1.5">
                 <Each of={DEPTH_PRESETS} key={(d) => d}>
                   {(d) => (
-                    <OptionChip
+                    <extension.ui.OptionChip
                       label={t("settings.smart.depthOption", { depth: d() })}
                       a11y={t("settings.smart.depthOption", { depth: d() })}
                       selected={smartCollectionsMaxDepth() === d()}
@@ -83,13 +73,13 @@ export function createPanel() {
               </View>
             </View>
           </If>
-        </SettingCard>
+        </extension.ui.SettingCard>
 
-        <SettingCard
+        <extension.ui.SettingCard
           title={t("settings.smart.manageTitle")}
           description={t("settings.smart.manageDesc")}
           right={
-            <Button
+            <extension.ui.Button
               testID="settings-smart-new-btn"
               label={t("smartCollections.newCollection")}
               icon="plus"
@@ -103,9 +93,9 @@ export function createPanel() {
             <If
               when={smartCollections().length > 0}
               else={
-                <Text variant="detail" class="text-muted-foreground">
+                <extension.ui.Text variant="detail" class="text-muted-foreground">
                   {t("smartCollections.sidebarEmpty")}
-                </Text>
+                </extension.ui.Text>
               }
             >
               <View class="gap-1.5">
@@ -118,25 +108,25 @@ export function createPanel() {
                         class="flex-row items-center gap-2.5 rounded-(--radius) border border-border bg-background/60 px-3 py-2"
                       >
                         <View class="size-7 shrink-0 items-center justify-center rounded-(--radius) bg-primary/10">
-                          <Icon name={col().icon} size={14} tone="primary" />
+                          <extension.ui.Icon name={col().icon} size={14} tone="primary" />
                         </View>
                         <View class="flex-1 min-w-0 gap-0.5">
                           <View class="min-w-0 flex-row items-center gap-1.5">
-                            <TruncatedText
+                            <extension.ui.TruncatedText
                               text={smartCollectionDisplayName(col())}
                               class="min-w-0 shrink truncate font-medium text-foreground"
                             />
                             <If when={scopeLabel().length > 0}>
-                              <Badge label={scopeLabel()} class="shrink-0" />
+                              <extension.ui.Badge label={scopeLabel()} class="shrink-0" />
                             </If>
                           </View>
-                          <TruncatedText
+                          <extension.ui.TruncatedText
                             text={formatCollectionConditionsLine(col())}
                             variant="caption" class="truncate text-muted-foreground"
                           />
                         </View>
                         <View class="shrink-0 flex-row items-center gap-1">
-                          <IconButton
+                          <extension.ui.IconButton
                             testID={`settings-smart-dup-${col().id}`}
                             icon="copy"
                             size="xs"
@@ -144,7 +134,7 @@ export function createPanel() {
                             accessibilityLabel={t("smartCollections.duplicate")}
                             onPress={() => duplicateSmartCollection(col().id)}
                           />
-                          <IconButton
+                          <extension.ui.IconButton
                             testID={`settings-smart-edit-${col().id}`}
                             icon="pencil"
                             size="xs"
@@ -152,7 +142,7 @@ export function createPanel() {
                             accessibilityLabel={t("smartCollections.editRules")}
                             onPress={() => openEditSmartCollectionDialog(col().id)}
                           />
-                          <IconButton
+                          <extension.ui.IconButton
                             testID={`settings-smart-del-${col().id}`}
                             icon="trash-2"
                             size="xs"
@@ -169,14 +159,14 @@ export function createPanel() {
             </If>
 
             <View class="flex-row flex-wrap items-center justify-end gap-2 pt-0.5">
-              <Badge
+              <extension.ui.Badge
                 label={t("settings.smart.countBadge", {
                   count: smartCollections().length,
                 })}
               />
             </View>
           </View>
-        </SettingCard>
+        </extension.ui.SettingCard>
       </View>
     );
   };

@@ -1,3 +1,4 @@
+import { extension } from "./plugin";
 import {
   callGitServiceAsync,
   discoveredChildReposFor,
@@ -9,7 +10,6 @@ import {
 } from "./gitStatus";
 import { isGitPluginActive } from "./provider";
 import { gitLiveWatchEnabled, gitScanChildRepos } from "./preferences";
-import { getAllTabsStores, isNonDirectoryPath } from "../../compat/host";
 // Live debounced recursive watcher coordinator for active Git repositories across open windows,
 // routed through the optional `official.git-integration` sidecar service plugin.
 
@@ -61,7 +61,6 @@ export function syncGitWatchers(paused = false) {
   // Subscribe to gitStatusVersion so newly discovered repo roots / child repos get watched promptly.
   void gitStatusVersion();
   const scanChildren = gitScanChildRepos();
-  const stores = getAllTabsStores();
   const seen = new Set<string>();
   const repoRoots: string[] = [];
 
@@ -74,7 +73,7 @@ export function syncGitWatchers(paused = false) {
   };
 
   const inspectPanePath = (panePath: string) => {
-    if (!panePath || isNonDirectoryPath(panePath)) return;
+    if (!panePath || extension.api.workspace.isVirtual(panePath)) return;
     const summary = gitRepoSummaryFor(panePath);
     if (summary?.repoRoot) {
       pushRepo(summary.repoRoot);
@@ -88,13 +87,7 @@ export function syncGitWatchers(paused = false) {
     }
   };
 
-  for (const store of stores) {
-    const tab = store.activeTab();
-    inspectPanePath(tab.left.path);
-    if (tab.dualPane) {
-      inspectPanePath(tab.right.path);
-    }
-  }
+  for (const path of extension.api.workspace.visibleDirectories()) inspectPanePath(path);
 
   const sig = repoRoots.map(normalizeWatchKey).sort().join("|");
   if (sig !== lastWatchedRepoSignature) {

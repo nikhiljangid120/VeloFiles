@@ -1,4 +1,4 @@
-# VeloFiles 插件 SDK 1.1
+# VeloFiles 插件 SDK 2.0
 
 VeloFiles 0.6.2 开始支持 NSH 扩展。文件管理器仍然只展示、安装和卸载一个 `.vfplugin`。应用负责选择文件、授权、设置存储以及插件启停。扩展负责注册界面，Rust Sidecar 负责原生计算和文件处理。
 
@@ -27,7 +27,7 @@ VeloFiles 0.6.2 开始支持 NSH 扩展。文件管理器仍然只展示、安�
 
 **启停**　默认入口只绑定 SDK 并同步注册。已验证、已启用且构建号匹配后，内核调用一次 `start`，按响应式依赖调用 `sync`。停用、替换和退出时调用 `stop`。目录观察器返回清理函数。每个窗口单独渲染贡献，按注册代次销毁旧组件。扩展自己负责取消异步任务和释放计时器。
 
-**状态和翻译**　Git 和预览插件先读取插件命名空间，再校验旧全局偏好并将缺少的值迁入。旧字段保留供回退。已有的集合和整理规则保留原存储键。插件自有文案来自包内 `ui/locales/en.json` 与 `zh.json`，通用控件复用宿主翻译。清单声明的名称和选项随插件发布。
+**状态和翻译**　Git 和预览插件先读取插件命名空间，再校验旧全局偏好并将缺少的值迁入。旧字段保留供回退。集合和整理规则优先读取插件独立存储，缺少时从旧数据迁入。插件自有文案来自包内 `ui/locales/en.json` 与 `zh.json`，通用控件复用宿主翻译。清单声明的名称和选项随插件发布。
 
 **依赖**　两个智能插件把 [共享规则库](../plugins/rules) 分别编入包中，插件之间不直接导入界面和存储。跨插件导入导出通过活动服务查询，合集插件停用后仍可单独整理。生产包不引用测试入口。NSH 无界面运行器使用 [测试注入](../tests/fixtures/plugins.ts)，独立 Windows 测试使用真正的签名包。
 
@@ -52,13 +52,17 @@ $dir = 'D:/word-counter'
 
 在设置 → 插件 → 从本地安装中选择 `dist/official.word-counter-windows-x64.vfplugin` 并确认权限。新版本需同时增加 `version` 和 `ui.build`。要生成市场索引片段，安装 arm64 工具链，重复 build 和 pack 并指定 `-Arch arm64`，然后执行 `& $cli publish $dir`。它验证两个归档并写入 `dist/plugins-registry.json`，不会上传或推送任何内容。正式发布时按 `plugin-word-counter-v1.0.0` 的格式发布两个资产，由市场仓库的发布流程合并索引。受信任的仓库和索引分支由 [配置文件](../plugin-registry.json) 指定。换源需要随宿主发布，同一源新增插件无需改宿主。
 
-### SDK 1.1
+### SDK 2.0
 
-`api.version` 是宿主提供的 SDK 版本。清单中的 `ui.api` 是 NSH 加载协议版本，仍为 `1.0`。新插件使用 [Platform](../sdk/platform.ts)，仅在同步注册阶段声明贡献，在激活后的回调中访问宿主。既有官方插件可继续使用兼容层，独立 SDK 不导出其内部服务类型。
+`api.version` 和清单的 `ui.api` 均为 `2.0`。所有官方插件使用 [SDK 分组接口](../sdk/platform.ts)。宿主只读取旧版 UI 清单来提示更新和阻止降级，不加载旧版界面。升级宿主后请安装相应的新签名包。仅含原生动作的插件无需声明 `ui`。
+
+通过 [definePlugin](../sdk/define.ts) 创建插件上下文。入口用 `extension.activate` 同步注册贡献，各模块从同一个实例的 `extension.api` 访问能力，`extension.ui` 提供控件。设置面板以外的私有设置在 `contributes.privateSettings` 声明类型。使用 `settings.saved` 区分尚未保存的值和默认值。插件仅能通过 `native.request` 访问自己的常驻服务。
+
+Rust 动作共用 [plugin-action](../sdk/rust/plugin-action)，文件和进程请求分别使用 `plugin-io` 和 `plugin-process`。宿主实现由 Cargo 的 `host` 特性启用。运行 `./tests/sdk-isolation.ps1 -Native`，在只复制插件和 SDK 的目录内检查全部界面并测试 Rust 代码。
 
 | 接口 | 行为 |
 | --- | --- |
-| `ui.registerView` | 见 `VIEW_SLOTS` 的 18 个位置。先按优先级降序，再按插件 ID 和视图 ID 排序。支持响应式 `when` |
+| `ui.registerView` | 见 `VIEW_SLOTS` 的 20 个位置。先按优先级降序，再按插件 ID 和视图 ID 排序。支持响应式 `when` |
 | `commands.register / execute` | 用本地命令 ID 或 `official.example:command` 调用可用命令 |
 | `events.on` | 订阅工作区、标签页、焦点、主题、语言、文件事件，返回取消函数。停用后停止派发 |
 | `storage / settings` | 按插件 ID 保存 JSON 和清单设置，升级保留数据。键长度上限 128，单值最多 1,048,576 个 UTF-16 代码单元 |
@@ -80,11 +84,11 @@ import type { VeloFilesAPI } from "../../../sdk/velofiles";
 
 export default function activate(api: VeloFilesAPI) {
   return api.register("official.image-tools", (plugin) => {
-    plugin.registerCommand({
+    plugin.commands.register({
       id: "webp",
       label: () => plugin.i18n.text("Convert to WebP", "转换为 WebP"),
-      when: () => plugin.getSelection().length > 0,
-      run: () => plugin.invokeAction("convert-webp"),
+      when: () => plugin.workspace.getSelection().length > 0,
+      run: () => plugin.native.runAction("convert-webp"),
     });
   });
 }
@@ -92,14 +96,14 @@ export default function activate(api: VeloFilesAPI) {
 
 | SDK 方法 | 位置和约定 |
 | --- | --- |
-| `registerSettings(render, replaces?)` | 设置 → 插件。省略第二个参数替换全部通用设置，空数组保留全部，指定键名只替换这些设置项 |
-| `registerToolbar` / `registerCommand` | 命令栏按钮或插件命令菜单。每个位置内的命令 ID 必须唯一 |
-| `registerSidebar` / `registerStatusBar` | 侧边栏快捷入口或状态栏组件 |
-| `registerContextMenu` | 文件列表菜单，指定 `file`、`dir` 或 `background` |
-| `registerPreview` | 按扩展名注册空格预览组件，接收当前文件 |
-| `openDialog` | 在当前窗口打开弹窗，渲染函数接收关闭回调 |
-| `settingSchema` / `getSettings` / `setSetting` | 复用清单定义和现有偏好存储，写入时校验键、类型及选项 |
-| `getSelection` / `invokeAction` | 读取选择或按当前选择匹配本插件声明的原生动作，沿用原有宿主调用路径 |
+| `ui.registerSettings(render, replaces?)` | 设置 → 插件。省略第二个参数替换全部通用设置，空数组保留全部，指定键名只替换这些设置项 |
+| `ui.registerToolbar` / `commands.register` | 命令栏按钮或插件命令菜单。每个位置内的命令 ID 必须唯一 |
+| `ui.registerSidebar` / `ui.registerView({ slot: "statusbar.left", … })` | 侧边栏快捷入口或状态栏组件 |
+| `ui.registerContextMenu` | 文件列表菜单，指定 `file`、`dir` 或 `background` |
+| `ui.registerPreview` | 按扩展名注册空格预览组件，接收当前文件 |
+| `ui.openDialog` | 在当前窗口打开弹窗，渲染函数接收关闭回调 |
+| `settings.schema` / `settings.read` / `settings.set` | 复用清单定义和现有偏好存储，写入时校验键、类型及选项 |
+| `workspace.getSelection` / `native.runAction` | 读取选择或按当前选择匹配本插件声明的原生动作，沿用原有宿主调用路径 |
 
 ## 信任与发布
 

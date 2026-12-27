@@ -1,4 +1,4 @@
-import "./plugins";
+import "./panelRuntime";
 // Exercise the same plugin panels without installing a native plugin in this test.
 import { mount, setColorScheme, View } from "nsh";
 import { createPanel } from "../../plugins/file-preview-pack/ui/Settings";

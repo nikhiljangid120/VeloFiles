@@ -1,6 +1,4 @@
-import type { ViewSlot } from "../../sdk/platform";
-import type { FileEntry } from "explorer-fs";
-import { type PaneId, isNonDirectoryPath } from "../store";
+import type { ViewContext, ViewSlot } from "../../sdk/platform";
 import { effect } from "nsh";
 import { t } from "../i18n";
 import { showNotice } from "../store/actionsCore";
@@ -46,14 +44,6 @@ export function ExtensionCommands() {
   );
 }
 
-export function ExtensionStatus() {
-  return (
-    <Each of={activeExtensions().filter((e) => e.status)} key={(e) => e.generation}>
-      {(owner) => owner().status!()}
-    </Each>
-  );
-}
-
 export function ExtensionDialog(props: { windowId: string }) {
   const current = () => {
     const dialog = extensionDialog();
@@ -73,40 +63,9 @@ export function ExtensionDialog(props: { windowId: string }) {
   );
 }
 
-export function ExtensionSlot(props: { name: "dialogs" | "background" | "search" }) {
+export function PluginViews(props: ViewContext & { slot: ViewSlot }) {
   return (
-    <Each of={activeExtensions().filter((e) => e.features[props.name])} key={(e) => e.generation}>
-      {(owner) => owner().features[props.name]!()}
-    </Each>
-  );
-}
-
-export function EntryOverlay(props: { path: string; iconSize?: number }) {
-  return (
-    <>
-    <PluginViews slot="explorer.overlay" path={props.path} iconSize={props.iconSize} />
-    <Each of={activeExtensions().filter((e) => e.features.overlay)} key={(e) => e.generation}>
-      {(owner) => owner().features.overlay!(props)}
-    </Each>
-    </>
-  );
-}
-
-export function FolderBanners(props: { path: string; pane: PaneId; entries: FileEntry[] }) {
-  return (
-    <Each of={activeExtensions().filter(({ features: f }) => f.folder
-      ? props.path.startsWith(f.folder.prefix)
-      : f.banner && !isNonDirectoryPath(props.path))} key={(e) => e.generation}>
-      {(owner) => owner().features.folder
-        ? owner().features.folder!.banner(props)
-        : owner().features.banner!(props)}
-    </Each>
-  );
-}
-
-export function PluginViews(props: { slot: ViewSlot; path?: string; iconSize?: number }) {
-  return (
-    <Each of={viewsFor(props.slot)} key={(item) => item.key}>
+    <Each of={viewsFor(props.slot, props)} key={(item) => item.key}>
       {(item) => item().render(props)}
     </Each>
   );

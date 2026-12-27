@@ -1,10 +1,5 @@
-import {
-  FileSystem,
-  pathToFileUrl,
-  getSavedPluginSettingValue,
-  setPluginSettingValue,
-} from "../../compat/host";
-import { isAmbientWallpaperPluginEnabled, OFFICIAL_AMBIENT_WALLPAPER_PLUGIN_ID } from "./provider";
+import { extension } from "./plugin";
+import { isAmbientWallpaperPluginEnabled } from "./provider";
 // Reactive store for the optional `official.ambient-wallpaper` plugin.
 // Zero work, zero timers, and zero wallpaper layers run when the plugin is not installed or disabled.
 import { batch, signal } from "nsh";
@@ -33,7 +28,7 @@ function clampNumber(value: number, min: number, max: number): number {
 }
 
 function readSetting(key: string): string | number | boolean | undefined {
-  return getSavedPluginSettingValue(OFFICIAL_AMBIENT_WALLPAPER_PLUGIN_ID, key);
+  return extension.api.settings.saved(key);
 }
 
 /** True when `official.ambient-wallpaper` is installed and enabled. */
@@ -103,7 +98,7 @@ export function wallpaperActiveImagePath(): string {
 export function wallpaperActiveImageUri(): string | null {
   const p = wallpaperActiveImagePath();
   if (!p) return null;
-  return pathToFileUrl(p);
+  return extension.api.format.fileUrl(p);
 }
 
 /** True when a valid custom wallpaper image is actively rendered behind the window. */
@@ -115,7 +110,7 @@ async function scanWallpaperFolder(dir: string): Promise<string[]> {
   const trimmed = dir.trim();
   if (!trimmed) return [];
   try {
-    const listing = await FileSystem.listDir(trimmed, false);
+    const listing = await extension.api.fs.readDirectory(trimmed, false);
     return listing.entries
       .filter((e) => !e.isDir && WALLPAPER_IMAGE_EXTS.has((e.extension || "").toLowerCase()))
       .map((e) => e.path);
@@ -175,7 +170,7 @@ export function nextRandomWallpaperImage(): string {
 }
 
 export function setWallpaperSourceMode(mode: AmbientWallpaperSourceMode) {
-  setPluginSettingValue(OFFICIAL_AMBIENT_WALLPAPER_PLUGIN_ID, "sourceMode", mode);
+  extension.api.settings.set("sourceMode", mode);
   if (mode === "folder") {
     void rescanWallpaperFolder(true);
   }
@@ -184,9 +179,9 @@ export function setWallpaperSourceMode(mode: AmbientWallpaperSourceMode) {
 export function setWallpaperImagePath(path: string) {
   const trimmed = path.trim();
   batch(() => {
-    setPluginSettingValue(OFFICIAL_AMBIENT_WALLPAPER_PLUGIN_ID, "imagePath", trimmed);
+    extension.api.settings.set("imagePath", trimmed);
     if (trimmed) {
-      setPluginSettingValue(OFFICIAL_AMBIENT_WALLPAPER_PLUGIN_ID, "sourceMode", "image");
+      extension.api.settings.set("sourceMode", "image");
     }
   });
 }
@@ -194,101 +189,85 @@ export function setWallpaperImagePath(path: string) {
 export function setWallpaperFolderPath(folderPath: string) {
   const trimmed = folderPath.trim();
   batch(() => {
-    setPluginSettingValue(OFFICIAL_AMBIENT_WALLPAPER_PLUGIN_ID, "folderPath", trimmed);
+    extension.api.settings.set("folderPath", trimmed);
     if (trimmed) {
-      setPluginSettingValue(OFFICIAL_AMBIENT_WALLPAPER_PLUGIN_ID, "sourceMode", "folder");
+      extension.api.settings.set("sourceMode", "folder");
     }
   });
   void rescanWallpaperFolder(true);
 }
 
 export function setWallpaperImageOpacity(val: number, persist = true) {
-  setPluginSettingValue(
-    OFFICIAL_AMBIENT_WALLPAPER_PLUGIN_ID,
-    "imageOpacity",
+  extension.api.settings.set("imageOpacity",
     clampNumber(val, 0, 100),
     { persist },
   );
 }
 
 export function setWallpaperImageBlur(val: number, persist = true) {
-  setPluginSettingValue(
-    OFFICIAL_AMBIENT_WALLPAPER_PLUGIN_ID,
-    "imageBlur",
+  extension.api.settings.set("imageBlur",
     clampNumber(val, 0, 24),
     { persist },
   );
 }
 
 export function setWallpaperImageFit(fit: AmbientWallpaperFit) {
-  setPluginSettingValue(OFFICIAL_AMBIENT_WALLPAPER_PLUGIN_ID, "imageFit", fit);
+  extension.api.settings.set("imageFit", fit);
 }
 
 export function setWallpaperSurfaceOpacity(val: number, persist = true) {
-  setPluginSettingValue(
-    OFFICIAL_AMBIENT_WALLPAPER_PLUGIN_ID,
-    "surfaceOpacity",
+  extension.api.settings.set("surfaceOpacity",
     clampNumber(val, 0, 100),
     { persist },
   );
 }
 
 export function setWallpaperAutoRotate(enabled: boolean) {
-  setPluginSettingValue(OFFICIAL_AMBIENT_WALLPAPER_PLUGIN_ID, "autoRotate", enabled);
+  extension.api.settings.set("autoRotate", enabled);
 }
 
 export function setWallpaperRotateMinutes(minutes: number) {
   const safe = WALLPAPER_ROTATE_INTERVAL_OPTIONS.includes(minutes)
     ? minutes
     : DEFAULT_WALLPAPER_ROTATE_MINUTES;
-  setPluginSettingValue(OFFICIAL_AMBIENT_WALLPAPER_PLUGIN_ID, "rotateMinutes", safe);
+  extension.api.settings.set("rotateMinutes", safe);
 }
 
 export function clearWallpaperImage() {
   if (wallpaperSourceMode() === "folder") {
-    setPluginSettingValue(OFFICIAL_AMBIENT_WALLPAPER_PLUGIN_ID, "folderPath", "");
+    extension.api.settings.set("folderPath", "");
     _lastScannedFolder = "";
     batch(() => {
       _folderImages.set([]);
       _folderActivePath.set("");
     });
   } else {
-    setPluginSettingValue(OFFICIAL_AMBIENT_WALLPAPER_PLUGIN_ID, "imagePath", "");
+    extension.api.settings.set("imagePath", "");
   }
 }
 
 export function resetWallpaperDefaults() {
   batch(() => {
-    setPluginSettingValue(
-      OFFICIAL_AMBIENT_WALLPAPER_PLUGIN_ID,
-      "imageOpacity",
+    extension.api.settings.set("imageOpacity",
       DEFAULT_WALLPAPER_IMAGE_OPACITY,
       { persist: false },
     );
-    setPluginSettingValue(
-      OFFICIAL_AMBIENT_WALLPAPER_PLUGIN_ID,
-      "imageBlur",
+    extension.api.settings.set("imageBlur",
       DEFAULT_WALLPAPER_IMAGE_BLUR,
       { persist: false },
     );
-    setPluginSettingValue(
-      OFFICIAL_AMBIENT_WALLPAPER_PLUGIN_ID,
-      "imageFit",
+    extension.api.settings.set("imageFit",
       DEFAULT_WALLPAPER_IMAGE_FIT,
       { persist: false },
     );
-    setPluginSettingValue(
-      OFFICIAL_AMBIENT_WALLPAPER_PLUGIN_ID,
-      "surfaceOpacity",
+    extension.api.settings.set("surfaceOpacity",
       DEFAULT_WALLPAPER_SURFACE_OPACITY,
       { persist: false },
     );
-    setPluginSettingValue(OFFICIAL_AMBIENT_WALLPAPER_PLUGIN_ID, "autoRotate", false, {
+    extension.api.settings.set("autoRotate", false, {
       persist: false,
     });
-    setPluginSettingValue(
-      OFFICIAL_AMBIENT_WALLPAPER_PLUGIN_ID,
-      "rotateMinutes",
+    extension.api.settings.set("rotateMinutes",
       DEFAULT_WALLPAPER_ROTATE_MINUTES,
       { persist: true },
     );

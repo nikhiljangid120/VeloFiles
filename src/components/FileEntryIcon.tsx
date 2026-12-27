@@ -1,4 +1,4 @@
-import { EntryOverlay } from "./ExtensionSlots";
+import { PluginViews } from "./ExtensionSlots";
 import type { Signal } from "nsh";
 import { batch, Image, signal, View } from "nsh";
 import type { FileEntry } from "explorer-fs";
@@ -303,7 +303,7 @@ export function FileEntryIcon(props: {
         </If>
       </View>
       <If when={props.showOverlays !== false}>
-        <EntryOverlay path={props.entry.path} iconSize={size()} />
+        <PluginViews slot="explorer.overlay" path={props.entry.path} iconSize={size()} />
       </If>
     </View>
   );

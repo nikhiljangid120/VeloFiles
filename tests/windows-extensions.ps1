@@ -18,7 +18,7 @@ try {
   $config = @{
     name = 'ExtensionProbe'; id = $hostId; version = '1.0.0'; build = 1
     capabilities = @{ windows = $true; application = $true; fs = @{ read = @($stage); write = @($stage) } }
-    extensions = @{api = '1.0'; roots = @((Get-Content "$token-root.pub" -Raw).Trim())}
+    extensions = @{api = '2.0'; roots = @((Get-Content "$token-root.pub" -Raw).Trim())}
   }
   $config | ConvertTo-Json -Depth 8 | Set-Content nsh.json -Encoding utf8NoBOM
   $source = Get-Content "$PSScriptRoot/fixtures/windowsExtensionHost.tsx" -Raw
@@ -31,7 +31,7 @@ try {
   foreach ($dir in $entries) {
     $name = $dir.Directory.Parent.Name
     $id = "io.github.shixiaozhong.velofiles.official.$name"
-    $common = @('--extension','--host',$hostId,'--api','1.0','--key',"$token-release.secret",'--cert',"$token-release.cert",'--id',$id,'--app-version','1.0.0')
+    $common = @('--extension','--host',$hostId,'--api','2.0','--key',"$token-release.secret",'--cert',"$token-release.cert",'--id',$id,'--app-version','1.0.0')
     Invoke-TestNsh publish $dir.FullName @common --build 1 -o "$name.nshpkg"
     if ($name -eq 'image-tools') {
       Invoke-TestNsh publish $dir.FullName @common --build 2 -o upgrade.nshpkg

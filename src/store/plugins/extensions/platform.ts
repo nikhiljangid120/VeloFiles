@@ -1,12 +1,12 @@
 import { Storage, colorScheme, effect, locale, untracked } from "nsh";
-import { FileSystem } from "explorer-fs";
+import { capabilities, controls } from "./capabilities";
+import { getSavedPluginSettingValue } from "../settings";
+import registry from "../../../../plugin-registry.json";
 import { registerTask } from "../../backgroundTasks";
-import { canUndo, canRedo } from "../../actionsHistory";
 import { PluginHost } from "plugin-host";
-import type { Events, Json, Platform, PluginAPI, View } from "../../../../sdk";
+import type { Events, Json, Platform, View } from "../../../../sdk";
 import { VIEW_SLOTS } from "../../../../sdk/platform";
 import { logWarn } from "../../../logger";
-import { showNotice } from "../../actionsCore";
 import { activeTabId, currentPath, openNewTab, selectedEntries } from "../../tabs";
 import { focusedWindowId } from "../../windows";
 import { localizedPluginText } from "../registry";
@@ -93,10 +93,19 @@ export function observeWorkspace(active: () => Resources[], emit: <K extends key
   watch("locale.changed", locale);
 }
 
+export interface ContributionsAPI extends Pick<Platform["settings"], "schema" | "read" | "set"> {
+  ui: Omit<Platform["ui"], "controls" | "registerView">;
+  command: Platform["commands"]["register"];
+  getSelection: Platform["workspace"]["getSelection"];
+  runAction: Platform["native"]["runAction"];
+}
+
 export function platform(
   owner: Resources, requireActive: () => InstalledPlugin, active: () => Resources[],
-  api: Omit<PluginAPI, keyof Platform>, execute: (id: string) => Promise<void>,
+  api: ContributionsAPI, execute: (id: string) => Promise<void>, isCurrent: () => boolean,
 ): Platform {
+  const scoped = capabilities(owner.id, requireActive, isCurrent);
+  const imports = registry.imports.find((item) => item.id === owner.id);
   const keyFor = (key: string) => {
     requireActive();
     if (!key.length || key.length > 128) throw new Error("Invalid storage key");
@@ -104,34 +113,24 @@ export function platform(
   };
   const current = (name: string, range: string) => resolveProvider(active(), name, range);
   return {
+    ...scoped,
     id: owner.id,
     ui: {
+      ...api.ui, controls,
       registerView(view) {
         if (!validName(view.id) || !VIEW_SLOTS.includes(view.slot) || !Number.isFinite(view.priority ?? 0)
           || owner.views.some((v) => v.id === view.id)) throw new Error("Invalid or duplicate view: " + view.id);
         owner.views.push({ ...view });
       },
-      registerSettings: api.registerSettings,
-      openDialog: api.openDialog,
     },
     workspace: {
+      ...scoped.workspace,
       getSelection: api.getSelection,
       currentDirectory() { requireActive(); return currentPath(); },
-      openTab(path) { requireActive(); openNewTab(path); },
-    },
-    fs: {
-      async readDirectory(path, includeHidden = false) {
-        if (!requireActive().manifest.permissions?.includes("fs:read")) throw new Error("Requires fs:read");
-        const result = await FileSystem.listDir(path, includeHidden);
-        requireActive();
-        return result;
-      },
-    },
-    history: {
-      canUndo() { requireActive(); return canUndo(); },
-      canRedo() { requireActive(); return canRedo(); },
+      openTab(path, selected) { requireActive(); openNewTab(path, selected); },
     },
     tasks: {
+      ...scoped.tasks,
       async run(label, work) {
         requireActive();
         const task = registerTask("extension", { label, priority: "maintenance" });
@@ -148,13 +147,22 @@ export function platform(
         }
       },
     },
-    window: { notify(text, error) { requireActive(); showNotice(text, error); } },
     i18n: { locale, text: localizedPluginText },
-    commands: { register: api.registerCommand, execute },
-    settings: { read: api.getSettings, set: api.setSetting },
+    commands: { register: api.command, execute },
+    settings: {
+      read: api.read, set: api.set, schema: api.schema,
+      saved(key) { return isCurrent() ? getSavedPluginSettingValue(owner.id, key) : undefined; },
+    },
     storage: {
       async get(key) {
-        const raw = await Storage.getItem(keyFor(key));
+        const scopedKey = keyFor(key);
+        let raw = await Storage.getItem(scopedKey);
+        const previous = imports?.storage?.find((item) => item.key === key);
+        if (raw == null && previous) {
+          raw = await Storage.getItem(previous.source);
+          requireActive();
+          if (raw != null) await Storage.setItem(scopedKey, raw);
+        }
         requireActive();
         return raw == null ? undefined : JSON.parse(raw) as Json;
       },
@@ -163,7 +171,10 @@ export function platform(
         if (!raw || raw.length > 1_048_576) throw new Error("Invalid or oversized storage value");
         await Storage.setItem(keyFor(key), raw);
       },
-      async remove(key) { await Storage.removeItem(keyFor(key)); },
+      async remove(key) {
+        if (imports?.storage?.some((item) => item.key === key)) await Storage.setItem(keyFor(key), "null");
+        else await Storage.removeItem(keyFor(key));
+      },
     },
     events: {
       on(name, handler) {
@@ -174,7 +185,7 @@ export function platform(
       },
     },
     native: {
-      runAction: api.invokeAction,
+      ...scoped.native, runAction: api.runAction,
       async invoke(method, params = null, timeout = 5000) {
         const plugin = requireActive();
         const manifest = plugin.manifest;

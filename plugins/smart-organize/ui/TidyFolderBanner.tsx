@@ -1,3 +1,4 @@
+import { extension } from "./plugin";
 import { t } from "./i18n";
 import {
   executeTidyPlan,
@@ -7,19 +8,7 @@ import {
   tidyRulesVersion,
 } from "./tidyRules";
 import { getTidyRuleActions } from "./tidyTemplates";
-import {
-  isNonDirectoryPath,
-  openSettings,
-  showNotice,
-  tagsVersion,
-  requestSettingsSection,
-  Badge,
-  Button,
-  Icon,
-  Text,
-  TruncatedText,
-} from "../../compat/host";
-import { OFFICIAL_SMART_ORGANIZE_PLUGIN_ID, tidyEnabled } from "./provider";
+import { tidyEnabled } from "./provider";
 import { tidyBannerEnabled } from "./tidySettings";
 // Non-intrusive top banner shown inside folders that have matching Auto-Tidy rules.
 import { computed, resource, signal, View } from "nsh";
@@ -29,7 +18,7 @@ export function TidyFolderBanner(props: { path: string; entryKey: string }) {
 
   const matchingRules = computed(() => {
     if (!tidyEnabled() || !tidyBannerEnabled()) return [];
-    if (!props.path || isNonDirectoryPath(props.path)) return [];
+    if (!props.path || extension.api.workspace.isVirtual(props.path)) return [];
     void tidyRulesVersion();
     return tidyRulesForFolder(props.path);
   });
@@ -42,7 +31,7 @@ export function TidyFolderBanner(props: { path: string; entryKey: string }) {
         r.conditions.some((c) => c.field === "tag") ||
         getTidyRuleActions(r).some((a) => a.kind === "tag"),
     );
-    const tv = usesTags ? tagsVersion() : 0;
+    const tv = usesTags ? extension.api.tags.version() : 0;
     return `${props.path}\0${tidyRulesVersion()}\0${props.entryKey}\0${tv}`;
   });
 
@@ -83,7 +72,7 @@ export function TidyFolderBanner(props: { path: string; entryKey: string }) {
     try {
       await executeTidyPlan(p);
     } catch (error) {
-      showNotice(String(error), true);
+      extension.api.window.notify(String(error), true);
     } finally {
       runningNow.set(false);
     }
@@ -98,20 +87,20 @@ export function TidyFolderBanner(props: { path: string; entryKey: string }) {
         >
           <View class="flex-1 min-w-52 overflow-hidden flex-row items-center gap-2">
             <View class="size-6 shrink-0 items-center justify-center rounded-(--radius) bg-primary/15">
-              <Icon name="sparkles" size={13} tone="primary" />
+              <extension.ui.Icon name="sparkles" size={13} tone="primary" />
             </View>
             <View class="flex-1 min-w-0 overflow-hidden flex-row items-center gap-2">
-              <Text class="shrink-0 font-semibold text-foreground">
+              <extension.ui.Text class="shrink-0 font-semibold text-foreground">
                 {t("tidyRules.bannerMatches", { count: plan().items.length })}
-              </Text>
+              </extension.ui.Text>
               <If when={ruleSummary().length > 0}>
-                <TruncatedText
+                <extension.ui.TruncatedText
                   text={ruleSummary()}
                   variant="caption" class="min-w-0 flex-1 truncate text-muted-foreground"
                 />
               </If>
               <If when={plan().skippedTempCount > 0}>
-                <Badge
+                <extension.ui.Badge
                   label={t("tidyRules.tempSkippedBadge", { count: plan().skippedTempCount })}
                   class="shrink-0"
                 />
@@ -120,7 +109,7 @@ export function TidyFolderBanner(props: { path: string; entryKey: string }) {
           </View>
 
           <View class="shrink-0 flex-row items-center gap-1.5">
-            <Button
+            <extension.ui.Button
               testID="tidy-banner-preview-btn"
               label={t("tidyRules.previewPlan")}
               icon="eye"
@@ -130,7 +119,7 @@ export function TidyFolderBanner(props: { path: string; entryKey: string }) {
               onPress={() => void openTidyDryRunForFolder(props.path, plan())}
             />
             <If when={actionableCount() > 0}>
-              <Button
+              <extension.ui.Button
                 testID="tidy-banner-run-btn"
                 label={runningNow() ? t("common.working") : t("tidyRules.tidyNow")}
                 icon="sparkles"
@@ -140,15 +129,14 @@ export function TidyFolderBanner(props: { path: string; entryKey: string }) {
                 onPress={() => void handleTidyNow()}
               />
             </If>
-            <Button
+            <extension.ui.Button
               testID="tidy-banner-rules-btn"
               label={t("tidyRules.manageRulesShort")}
               icon="sliders-horizontal"
               variant="ghost"
               size="xs"
               onPress={() => {
-                requestSettingsSection("plugins", OFFICIAL_SMART_ORGANIZE_PLUGIN_ID);
-                openSettings();
+                extension.api.window.openSettings();
               }}
             />
           </View>

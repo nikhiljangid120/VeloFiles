@@ -1,3 +1,4 @@
+import { panelInventory } from "./fixtures/panelInventory";
 import "./fixtures/plugins";
 // Official plugin installation, execution, migration and trust boundaries.
 import { expect, open, test } from "nsh/test";
@@ -536,7 +537,7 @@ test("wallpaper file picker filters images, checks typed names and reopens the c
     FileSystem.createDir(root, "Album");
     FileSystem.createFile(root, "notes.txt");
     const photo = FileSystem.createFile(root, "Photo.PNG");
-    const app = await open("./fixtures/pluginFolders.tsx", DESKTOP);
+    const app = await open("./fixtures/pluginFolders.tsx", { ...DESKTOP, modules: panelInventory });
     await app.waitFor("id:wallpaper-pick-image-btn");
     await app.press("id:wallpaper-pick-image-btn");
     await enterPickerPath(app, root);
@@ -571,7 +572,7 @@ test("wallpaper file picker filters images, checks typed names and reopens the c
 });
 
 test("wallpaper folder picker starts at home and preserves the selected folder on cancel", async () => {
-  const app = await open("./fixtures/pluginFolders.tsx", DESKTOP);
+  const app = await open("./fixtures/pluginFolders.tsx", { ...DESKTOP, modules: panelInventory });
   await app.waitFor("id:wallpaper-mode-folder");
   await app.press("id:wallpaper-mode-folder");
   await app.press("id:wallpaper-pick-folder-btn");

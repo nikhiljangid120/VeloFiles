@@ -2,11 +2,13 @@ import { View } from "nsh";
 import type { VeloFilesAPI } from "../../../sdk/velofiles";
 
 export default function activate(api: VeloFilesAPI) {
-  const { Text, OptionChip, panelStyle, localizedPluginText } = api.services;
   return api.register("official.image-tools", (plugin) => {
-    plugin.registerSettings(() => (
+    const { Text, OptionChip } = plugin.ui.controls;
+    const { panelStyle } = plugin.theme;
+    const localizedPluginText = plugin.i18n.text;
+    plugin.ui.registerSettings(() => (
       <View class="gap-3" testID="image-tools-extension-settings">
-        <Each of={plugin.settingSchema().slice()} key={(row) => row.key}>
+        <Each of={plugin.settings.schema().slice()} key={(row) => row.key}>
           {(row) => (
             <View class="gap-2 border px-4 py-3" style={panelStyle("card")}>
               <Text variant="setting" class="text-foreground">
@@ -21,8 +23,8 @@ export default function activate(api: VeloFilesAPI) {
                     <OptionChip
                       label={localizedPluginText(option().label, option().labelZh)}
                       testID={"image-option-" + row().key + "-" + option().value}
-                      selected={plugin.getSettings()[row().key] === option().value}
-                      onPress={() => plugin.setSetting(row().key, option().value)}
+                      selected={plugin.settings.read()[row().key] === option().value}
+                      onPress={() => plugin.settings.set(row().key, option().value)}
                     />
                   )}
                 </Each>

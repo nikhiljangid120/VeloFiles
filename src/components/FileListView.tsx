@@ -1,6 +1,5 @@
 import { PluginViews } from "./ExtensionSlots";
 import { observeDirectory, folderFor } from "../store/plugins/extensions/kernel";
-import { FolderBanners } from "./ExtensionSlots";
 import { containerShape, panelStyle } from "../ui/chrome";
 import type { ListRef, ViewRef, WheelEvent } from "nsh";
 import { cleanup, computed, effect, linkedSignal, signal, View } from "nsh";
@@ -963,7 +962,7 @@ export function FileListView(props: {
           </If>
           <PluginViews slot="explorer.header" />
           <If when={!paneIsGlobalSearch(pane())}>
-            <FolderBanners path={state().path} pane={pane()} entries={entries()} />
+            <PluginViews slot="explorer.banner" path={state().path} pane={pane()} entries={entries()} />
           </If>
           <If
             when={paneListingError(pane())}

@@ -153,7 +153,7 @@ test("discovers a new RPC plugin outside the built-in catalog and offers local i
   const assetName = id + "-" + platform + ".vfplugin";
   const item: OfficialPluginCatalogItem = {
     ...release("1.0.0"), id, name: "Standalone counter", sandbox: "rpc-v1", permissions: [],
-    ui: { runtime: "nsh-extension", entry: "ui.nshpkg", api: "1.0", build: 1 },
+    ui: { runtime: "nsh-extension", entry: "ui.nshpkg", api: "2.0", build: 1 },
     packages: { [platform]: {
       assetName, sha256: "a".repeat(64),
       url: pluginRepo + "/releases/download/plugin-word-counter-v1.0.0/" + assetName,

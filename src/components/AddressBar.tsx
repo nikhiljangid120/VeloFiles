@@ -1,5 +1,4 @@
 import { PluginViews } from "./ExtensionSlots";
-import { ExtensionSlot } from "./ExtensionSlots";
 import { CompactButton } from "../ui/Button";
 import { addressStyle, focusRing, panelStyle, rowFeedback, rowShape } from "../ui/chrome";
 import type { InputRef, ViewRef } from "nsh";
@@ -782,7 +781,7 @@ export function AddressBar(props: {
                 onEscape={escapeSearchInput}
               />
             </If>
-            <ExtensionSlot name="search" />
+            <PluginViews slot="search.actions" />
             <If when={searchQuery().length > 0}>
               <IconButton
                 icon="x"

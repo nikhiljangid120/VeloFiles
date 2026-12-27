@@ -1,4 +1,4 @@
-import type { ConflictPolicy } from "explorer-fs";
+import type { ConflictPolicy } from "../../../sdk/types";
 import { t } from "./i18n";
 import type { TagColor } from "../../../sdk/types";
 import type { TidyAction, TidyActionKind } from "./tidyRules";

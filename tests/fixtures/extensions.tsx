@@ -1,7 +1,7 @@
 import { effect, mount, signal, View } from "nsh";
 import { Button, Text } from "../../src/ui";
-import { reconcileFeatures, extensionService } from "../../src/store/plugins/extensions/kernel";
-import { ExtensionButtons, ExtensionStatus, ExtensionSlot, PluginViews } from "../../src/components/ExtensionSlots";
+import { reconcileFeatures } from "../../src/store/plugins/extensions/kernel";
+import { ExtensionButtons, PluginViews } from "../../src/components/ExtensionSlots";
 import { pluginsHydrated, setPluginEnabled } from "../../src/store/plugins";
 import {
   emit, createAPI, previewFor, setReady, settingsPanel, visibleCommands,
@@ -29,18 +29,21 @@ function update() {
       await plugin.storage.set("count", service.read());
       result.set("Stored " + await plugin.storage.get("count"));
     } };
+    plugin.services.provide("greeting", "1.0.0", { text: "Injected" });
+    plugin.ui.registerView({
+      id: "greeting", slot: "search.actions",
+      render: () => <Text>{plugin.services.resolve<{ text: string }>("greeting", "^1.0.0")?.text}</Text>,
+    });
     plugin.contribute({
       start() { starts.update((value) => value + 1); },
       stop() { stops.update((value) => value + 1); },
-      services: { greeting: "Injected" },
-      search: () => <Text>{extensionService<string>(id, "greeting")}</Text>,
     });
-    plugin.registerToolbar(command);
+    plugin.ui.registerToolbar(command);
     plugin.commands.register(command);
-    plugin.registerSidebar(command);
-    plugin.registerContextMenu(command, ["file"]);
-    plugin.registerStatusBar(() => <Text>Extension status</Text>);
-    plugin.registerPreview([".DEMO"], () => <Text>Demo preview</Text>);
+    plugin.ui.registerSidebar(command);
+    plugin.ui.registerContextMenu(command, ["file"]);
+    plugin.ui.registerView({ id: "status", slot: "statusbar.left", render: () => <Text>Extension status</Text> });
+    plugin.ui.registerPreview([".DEMO"], () => <Text>Demo preview</Text>);
   });
   previous();
 }
@@ -61,14 +64,14 @@ mount(() => {
       </View>
       <If when={settingsPanel(id)}>{(panel) => panel().render()}</If>
       <ExtensionButtons slot="toolbar" />
-      <ExtensionStatus />
+      <PluginViews slot="statusbar.left" />
       <PluginViews slot="statusbar.right" />
       <Text>{result() + " events " + events()}</Text>
       <Button label="Signal" onPress={() => emit("file.created", "demo")} />
       <Button label="Check stale" onPress={() => {
         try { stale?.(); result.set("Leak"); } catch { result.set("Blocked"); }
       }} />
-      <ExtensionSlot name="search" />
+      <PluginViews slot="search.actions" />
       <Text>{"Lifecycle " + starts() + "/" + stops()}</Text>
       <If when={previewFor("demo") && visibleCommands("context", "file").length === 1 &&
           visibleCommands("sidebar").length === 1 && visibleCommands("command").length === 1 &&

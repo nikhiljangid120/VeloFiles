@@ -104,7 +104,7 @@ jobs:
             ext/os-shell
             ext/plugin-host
             ext/quick-search
-            ext/smart-rules-core
+            plugins/rules/native
 
       - name: Setup NSH CLI
         uses: native-shell/setup-nsh@v1

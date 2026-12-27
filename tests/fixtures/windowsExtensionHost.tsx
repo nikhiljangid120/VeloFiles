@@ -11,15 +11,8 @@ mount(() => <Window id="probe"><Text>Extension check</Text></Window>);
 async function check() {
   const active = new Map<string, number>();
   let generation = 0;
-  let migrated = false;
   await Extensions.activate({
-    services: {
-      getSavedPluginSettingValue: () => undefined,
-      legacyPreference: (key: string) => key === "previewModel3dDetail" ? "fast" : undefined,
-      adoptPluginSettings: (id: string, values: { detail?: string }) => {
-        migrated = id === "official.file-preview-pack" && values.detail === "fast";
-      },
-    },
+    version: "2.0",
     register(id: string, setup: (api: object) => void) {
       const current = ++generation;
       function mark() { active.set(id, current); }
@@ -30,8 +23,8 @@ async function check() {
       }) {
         if (id === "official.file-preview-pack") {
           features.start?.();
-          if (!migrated || features.preview?.options().maxTris !== 150000) {
-            throw new Error("Packaged preview did not read and migrate preferences");
+          if (features.preview?.options().maxTris !== 150000) {
+            throw new Error("Packaged preview did not read SDK settings");
           }
         }
         if (id === "official.smart-collections" && !features.folder?.title()) {
@@ -39,7 +32,11 @@ async function check() {
         }
         mark();
       }
-      setup({ services: { provide() {} }, contribute, registerSettings: mark, registerToolbar: mark, registerContextMenu: mark, registerStatusBar: mark });
+      setup({
+        id, contribute, theme: {}, i18n: {}, services: { provide() {} },
+        ui: { controls: {}, registerSettings: mark, registerToolbar: mark, registerContextMenu: mark, registerView: mark },
+        settings: { read: () => ({ detail: "fast" }) },
+      });
       return () => { if (active.get(id) === current) active.delete(id); };
     },
   });

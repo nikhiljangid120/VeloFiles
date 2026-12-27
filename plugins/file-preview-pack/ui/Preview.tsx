@@ -1,6 +1,6 @@
-import type { FileEntry } from "explorer-fs";
-import type { FilePreviewResult } from "file-preview";
-import { panelStyle, Text } from "../../compat/host";
+import { extension } from "./plugin";
+import type { FileEntry } from "../../../sdk/types";
+import type { FilePreviewResult } from "../../../sdk/preview";
 import { t } from "./i18n";
 import { Model3dViewer } from "./Model3dViewer";
 import { View } from "nsh";
@@ -32,18 +32,18 @@ export function CompactPreview(props: { data?: FilePreviewResult | null; pending
   return (
     <View
       testID="details-3d-preview"
-      style={panelStyle("card")}
+      style={extension.api.theme.panelStyle("card")}
       class="h-52 w-full overflow-hidden border bg-background"
     >
       <If
         when={props.data?.model3d}
         else={
           <View class="flex-1 items-center justify-center p-4">
-            <Text variant="detail" class="text-muted-foreground">
+            <extension.ui.Text variant="detail" class="text-muted-foreground">
               {props.pending
                 ? t("detailsPane.preview3dLoading")
                 : t("detailsPane.preview3dUnavailable")}
-            </Text>
+            </extension.ui.Text>
           </View>
         }
       >

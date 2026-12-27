@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Install signed plugins from a local file in Settings → Plugins. UI extensions can be updated while the app is running.
-- [Plugin SDK 1.1](docs/EXTENSIONS.md) supports independent plugin projects, 18 UI slots, commands, events, per-plugin storage, versioned services and sandboxed Rust computation.
+- [Plugin SDK 2.0](docs/EXTENSIONS.md) supports independent plugin projects, 20 UI slots, commands, events, per-plugin storage, versioned services and sandboxed Rust computation. All ten official plugins now use the SDK. Update older UI packages before use.
 
 ### Changed
 - Upgraded NSH to 0.11.1 for fixes to keyboard focus after menu actions, multi-window shortcuts and local image caching.

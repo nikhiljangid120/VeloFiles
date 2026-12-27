@@ -295,8 +295,11 @@ test("background Auto-Watch respects opt-in gates, writes audit log, and support
     });
 
     // Master Auto-Tidy OFF (even if Smart Collections & Auto-Watch are ON): flush must do nothing
-    setPluginEnabled("official.smart-organize", false);
     setTidyAutoWatchEnabled(true);
+    setPluginEnabled("official.smart-organize", false);
+    let rejected = false;
+    try { setTidyAutoWatchEnabled(false); } catch { rejected = true; }
+    expect(rejected).toBe(true);
     await flushAutoWatchFolderNow(fixture);
     expect((await FileSystem.statEntries([samplePath])).length).toBe(1);
     expect(tidyAuditLog().length).toBe(0);
@@ -341,10 +344,11 @@ test("background Auto-Watch respects opt-in gates, writes audit log, and support
     expect(toasts().length).toBe(0);
   } finally {
     while (toasts().length > 0) dismissNotice();
+    setPluginEnabled("official.smart-organize", true);
     setTidyAutoWatchNotify(true);
     setTidyAutoWatchEnabled(false);
-    setPluginEnabled("official.smart-organize", false);
     clearTidyAuditLog();
+    setPluginEnabled("official.smart-organize", false);
     FileSystem.deleteEntries([fixture]);
   }
 }));
@@ -1024,7 +1028,7 @@ test("organizer keeps an archive if its output exists or appears after preview",
   }
 }));
 
-test("an archive replaced after extraction is excluded from the recycle request", async () => {
+test("an archive replaced after extraction is excluded from the recycle request", () => withProvider(async () => {
   const root = makeTempFixture("recycle");
   try {
     const seedDir = FileSystem.createDir(root, "seed");
@@ -1044,7 +1048,7 @@ test("an archive replaced after extraction is excluded from the recycle request"
   } finally {
     FileSystem.deleteEntries([root]);
   }
-});
+}));
 
 test("a failed extraction never schedules its archive for recycling", () => withProvider(async () => {
   const root = makeTempFixture("badzip");
@@ -1081,7 +1085,7 @@ test("query slots apply backpressure and release on failure", async () => {
   expect(finished[11]).toBe(11);
 });
 
-test("retry resumes a partially completed replay without moving the committed prefix twice", async () => {
+test("retry resumes a partially completed replay without moving the committed prefix twice", () => withProvider(async () => {
   const root = makeTempFixture("retry");
   try {
     const dest = FileSystem.createDir(root, "out");
@@ -1120,7 +1124,7 @@ test("retry resumes a partially completed replay without moving the committed pr
     clearTagsOnPaths([root]);
     FileSystem.deleteEntries([root]);
   }
-});
+}));
 
 test("audit can undo only the completed part of a redo after the redo stack is cleared", () => withProvider(async () => {
   const root = makeTempFixture("partial_redo");
@@ -1310,7 +1314,7 @@ test("dry-run retry preserves exclusions until a different plan opens", async ()
   }
 });
 
-test("mixed-depth rules only recheck tags within the tag filter's scope", async () => {
+test("mixed-depth rules only recheck tags within the tag filter's scope", () => withProvider(async () => {
   const root = "C:\\mixed_" + Date.now();
   const direct = pdfEntry(root + "\\first.pdf"), nested = pdfEntry(root + "\\sub\\second.pdf");
   const shallow: TidyRule = {
@@ -1337,9 +1341,9 @@ test("mixed-depth rules only recheck tags within the tag filter's scope", async 
   } finally {
     clearTagsOnPaths([direct.path, nested.path]);
   }
-});
+}));
 
-test("tag requests respect directory boundaries and batch updates bump the version once", () => {
+test("tag requests respect directory boundaries and batch updates bump the version once", () => withProvider(async () => {
   const root = "D:\\test_" + Date.now();
   const paths = Array.from({ length: 2000 }, (_, i) => root + "\\" + i + ".txt");
   const others = [root + "2\\other.txt", root + "\\sub\\old.txt"];
@@ -1364,7 +1368,7 @@ test("tag requests respect directory boundaries and batch updates bump the versi
   } finally {
     clearTagsOnPaths([root, ...others]);
   }
-});
+}));
 
 test("2000 historical matches do not block a single new arrival", () => withProvider(async () => {
   const root = makeTempFixture("many");
@@ -1621,7 +1625,7 @@ test("a vacated file path cannot become a directory that blocks batch undo", () 
   }
 }));
 
-test("retry after a chain interruption refuses an external file in the vacated slot", async () => {
+test("retry after a chain interruption refuses an external file in the vacated slot", () => withProvider(async () => {
   const root = makeTempFixture("chain_retry");
   try {
     const a = root + "\\a.txt", b = root + "\\b.txt", c = root + "\\c.txt";
@@ -1654,7 +1658,7 @@ test("retry after a chain interruption refuses an external file in the vacated s
   } finally {
     FileSystem.deleteEntries([root]);
   }
-});
+}));
 
 test("a root replaced during enumeration cannot donate its listing to the new baseline", () => withProvider(async () => {
   const root = makeTempFixture("mid_scan");

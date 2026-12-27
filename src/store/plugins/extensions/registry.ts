@@ -1,23 +1,21 @@
 import { dispatch, platform, resources, satisfied, type Resources } from "./platform";
-import type { Events, Platform, ViewSlot } from "../../../../sdk";
+import type { Events, ViewContext, ViewSlot } from "../../../../sdk";
 import type { Features } from "../../../../sdk/features";
 import { computed, signal, type JSX } from "nsh";
 import type { FileEntry } from "explorer-fs";
-import type { Command, PluginAPI, Render, SettingsPanel, VeloFilesAPI } from "../../../../sdk/velofiles";
+import type { Command, PluginAPI, SettingsPanel, VeloFilesAPI } from "../../../../sdk/velofiles";
 import { currentPath, selectedEntries } from "../../tabs";
 import { currentWindowId } from "../../windows";
 import { getMatchingPluginActions, invokePluginAction } from "../actions";
 import { getInstalledPlugin } from "../registry";
-import { getResolvedPluginSettings, setPluginSettingValue } from "../settings";
+import { getResolvedPluginSettings, getSavedPluginSettingValue, importPluginPreferences, setPluginSettingValue } from "../settings";
 import type { PluginActionContext } from "../types";
-import { panelServices } from "./services";
 
 export type Slot = "toolbar" | "sidebar" | "command" | "context";
 interface Contributions extends Resources {
   features: Features;
   commands: (Command & { slot: Slot; contexts?: PluginActionContext[] })[];
   previews: { extensions: string[]; render: (file: FileEntry) => JSX.Element }[];
-  status?: Render;
   settings?: SettingsPanel & { generation: number };
 }
 let generation = 0;
@@ -32,6 +30,7 @@ export const extensionDialog = signal<{
 export const closeExtensionDialog = () => extensionDialog.set(null);
 
 export function setReady(id: string, build?: number) {
+  if (build) importPluginPreferences(id);
   ready.update((old) => ({ ...old, [id]: build ?? 0 }));
 }
 export const activeExtensions = computed(() => satisfied(registered().filter((owner) => {
@@ -44,9 +43,9 @@ export function emit<K extends keyof Events>(name: K, data: Events[K]) {
   dispatch(activeExtensions(), name, data);
 }
 
-export function viewsFor(slot: ViewSlot) {
+export function viewsFor(slot: ViewSlot, context: ViewContext = {}) {
   return activeExtensions().flatMap((owner) => owner.views
-    .filter((view) => view.slot === slot && (view.when?.() ?? true))
+    .filter((view) => view.slot === slot && (view.when?.(context) ?? true))
     .map((view) => ({ ...view, key: owner.generation + ":" + view.id, ownerId: owner.id })))
     .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0) || a.ownerId.localeCompare(b.ownerId)
       || a.id.localeCompare(b.id));
@@ -95,34 +94,44 @@ function register(id: string, setup: (api: PluginAPI) => void) {
       return command.run();
     } });
   }
-  const api: Omit<PluginAPI, keyof Platform> = {
-    contribute(features) { owner.features = features; },
-    registerSettings(render, replaces) { owner.settings = { render, replaces, generation: owner.generation }; },
-    registerCommand: (c) => add("command", c),
-    registerToolbar: (c) => add("toolbar", c),
-    registerSidebar: (c) => add("sidebar", c),
-    registerContextMenu: (c, contexts) => add("context", c, contexts),
-    registerStatusBar(render) { owner.status = render; },
-    registerPreview(extensions, render) {
-      owner.previews.push({ extensions: extensions.map((ext) => ext.replace(/^\./, "").toLowerCase()), render });
+  const contributions = {
+    ui: {
+      registerSettings(render, replaces) { owner.settings = { render, replaces, generation: owner.generation }; },
+      registerToolbar: (c) => add("toolbar", c),
+      registerSidebar: (c) => add("sidebar", c),
+      registerContextMenu: (c, contexts) => add("context", c, contexts),
+      registerPreview(extensions, render) {
+        owner.previews.push({ extensions: extensions.map((ext) => ext.replace(/^\./, "").toLowerCase()), render });
+      },
+      openDialog(title, render) {
+        requireActive();
+        extensionDialog.set({ owner, title, render, window: currentWindowId() });
+      },
     },
-    openDialog(title, render) {
-      requireActive();
-      extensionDialog.set({ owner, title, render, window: currentWindowId() });
-    },
+    command: (c) => add("command", c),
     getSelection() {
       if (!activeExtensions().includes(owner)) return [];
       return selectedEntries().map((entry) => ({ ...entry }));
     },
-    getSettings: () => activeExtensions().includes(owner) ? getResolvedPluginSettings(requireActive()) : {},
-    settingSchema: () => activeExtensions().includes(owner) ? requireActive().manifest.contributes?.settings ?? [] : [],
-    setSetting(key, value) {
-      const schema = requireActive().manifest.contributes?.settings?.find((s) => s.key === key);
-      if (!schema || (schema.type === "select" ? !schema.options?.some((opt) => opt.value === value)
-        : typeof value !== schema.type)) throw new Error("Invalid plugin setting: " + key);
-      setPluginSettingValue(id, key, value);
+    read() {
+      const plugin = requireActive();
+      const values = getResolvedPluginSettings(plugin);
+      for (const key of Object.keys(plugin.manifest.contributes?.privateSettings ?? {})) {
+        const value = getSavedPluginSettingValue(id, key);
+        if (value !== undefined) values[key] = value;
+      }
+      return values;
     },
-    async invokeAction(actionId) {
+    schema: () => activeExtensions().includes(owner) ? requireActive().manifest.contributes?.settings ?? [] : [],
+    set(key, value, options) {
+      const definitions = requireActive().manifest.contributes;
+      const row = definitions?.settings?.find((s) => s.key === key);
+      const type = row?.type ?? definitions?.privateSettings?.[key];
+      if (!type || (type === "select" ? !row?.options?.some((o) => o.value === value) : typeof value !== type)
+          || (typeof value === "number" && !Number.isFinite(value))) throw new Error("Invalid plugin setting: " + key);
+      setPluginSettingValue(id, key, value, options);
+    },
+    async runAction(actionId) {
       requireActive();
       const entries = selectedEntries();
       const context = !entries.length ? "background" : entries.every((e) => e.isDir) ? "dir" : "file";
@@ -131,7 +140,7 @@ function register(id: string, setup: (api: PluginAPI) => void) {
       if (!match) throw new Error("Action unavailable for this selection");
       await invokePluginAction(match, context, entries, currentPath());
     },
-  };
+  } satisfies import("./platform").ContributionsAPI;
   const execute = async (key: string) => {
     requireActive();
     const [idPart, commandId] = key.includes(":") ? key.split(":") : [id, key];
@@ -140,7 +149,10 @@ function register(id: string, setup: (api: PluginAPI) => void) {
     if (!command || !(command.when?.() ?? true)) throw new Error("Command unavailable: " + key);
     await command.run();
   };
-  setup({ ...api, ...platform(owner, requireActive, activeExtensions, api, execute) });
+  setup({
+    contribute(features) { owner.features = features; },
+    ...platform(owner, requireActive, activeExtensions, contributions, execute, () => registration(id) === owner),
+  });
   restoreRegistration(id, owner);
   return () => {
     if (registration(id) === owner) restoreRegistration(id);
@@ -149,5 +161,5 @@ function register(id: string, setup: (api: PluginAPI) => void) {
 }
 
 export function createAPI(): VeloFilesAPI {
-  return { version: "1.1", services: panelServices(), register };
+  return { version: "2.0", register };
 }

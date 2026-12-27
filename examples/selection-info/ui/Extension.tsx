@@ -22,8 +22,8 @@ export default function activate(api: VeloFilesAPI) {
         ));
       },
     };
-    plugin.registerToolbar(command);
-    plugin.registerContextMenu(command, ["file", "dir"]);
-    plugin.registerStatusBar(() => <Text class="text-muted-foreground">{summary()}</Text>);
+    plugin.ui.registerToolbar(command);
+    plugin.ui.registerContextMenu(command, ["file", "dir"]);
+    plugin.ui.registerView({ id: "selection", slot: "statusbar.left", render: () => <Text class="text-muted-foreground">{summary()}</Text> });
   });
 }

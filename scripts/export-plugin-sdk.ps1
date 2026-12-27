@@ -9,6 +9,10 @@ $null = New-Item -ItemType Directory -Path "$Destination/scripts","$Destination/
 Copy-Item -LiteralPath "$repo/sdk/README.md" -Destination $Destination
 Copy-Item -LiteralPath $signer,"$repo/plugin-registry.json" -Destination $Destination
 Copy-Item -LiteralPath "$repo/ext/plugin-host/official-keys.json" -Destination "$Destination/ext/plugin-host"
+foreach ($crate in Get-ChildItem "$repo/sdk/rust" -Directory) {
+  $out = New-Item -ItemType Directory -Path "$Destination/sdk/rust/$($crate.Name)"
+  Copy-Item -LiteralPath "$($crate.FullName)/src","$($crate.FullName)/Cargo.toml" -Recurse -Destination $out
+}
 Copy-Item "$repo/sdk/*.ts","$repo/sdk/package.json","$repo/sdk/velofiles.ps1","$repo/sdk/template" -Recurse -Destination "$Destination/sdk"
 Copy-Item "$PSScriptRoot/plugin-signing.ps1","$PSScriptRoot/plugin-ui.ps1","$PSScriptRoot/publish-plugin-registry.ps1" -Destination "$Destination/scripts"
 Get-Content "$repo/nsh.json" -Raw | ConvertFrom-Json | Select-Object id,version,extensions |

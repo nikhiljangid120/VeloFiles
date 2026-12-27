@@ -1,3 +1,4 @@
+import { panelInventory } from "./fixtures/panelInventory";
 // Headless desktop E2E tests for opt-in Smart Organizer, Settings toggle, Sidebar, and Rule Editor.
 import { expect, open, test } from "nsh/test";
 import { FileSystem } from "explorer-fs";
@@ -32,7 +33,7 @@ test("organizer folder picker preserves the rule and move step across quick add 
   try {
     const source = FileSystem.createDir(root, "Source");
     const dest = FileSystem.createDir(root, "Destination");
-    const app = await open("./fixtures/organizer.tsx", { ...DESKTOP, height: 1060 });
+    const app = await open("./fixtures/organizer.tsx", { modules: panelInventory, ...DESKTOP, height: 1060 });
     await app.waitFor("id:settings-tidy-new-btn");
     await app.press("id:settings-tidy-new-btn");
     await app.waitFor("id:tidy-rule-name-input");
@@ -75,10 +76,10 @@ test("organizer drags reorder rules and action steps on drop only", async () => 
     id, name: id, targetFolder: FileSystem.currentDir(), conditions: [],
     actions: [{ kind: "tag", color: "red" }, { kind: "move", destTemplate: "Sorted" }],
   }));
-  const app = await open("./fixtures/organizer.tsx", {
+  const app = await open("./fixtures/organizer.tsx", { modules: panelInventory,
     ...DESKTOP, height: 1060, storage: { [key]: JSON.stringify(rules) },
   });
-  const saved = () => JSON.parse(app.storage()[key]);
+  const saved = () => JSON.parse(app.storage()["velofiles.data.v1/official.smart-organize/rules"] ?? "[]");
   const from = "id:settings-tidy-drag-first";
   const to = "id:settings-tidy-rule-second";
   await app.waitFor(from);
@@ -137,7 +138,7 @@ test("partial recycling keeps surviving moves undoable and removes only recycled
     await app.waitFor("id:tidy-plan-row-first.txt");
     await app.press("id:tidy-dryrun-apply-btn");
     await app.waitFor("id:tidy-dryrun-dialog", { state: "gone" });
-    const audit = () => JSON.parse(app.storage()["explorer.tidyAudit.v1"] ?? "[]")[0];
+    const audit = () => JSON.parse(app.storage()["velofiles.data.v1/official.smart-organize/audit"] ?? "[]")[0];
     const tags = () => Object.keys(JSON.parse(app.storage()["explorer.tags.v1"] ?? "{}"));
     await app.waitUntil(() => !!audit());
     expect(audit().appliedCount).toBe(3);

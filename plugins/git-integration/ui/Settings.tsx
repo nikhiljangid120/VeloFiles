@@ -1,14 +1,4 @@
-import {
-  panelStyle,
-  Switch,
-  Badge,
-  Button,
-  Input,
-  Text,
-  OptionChip,
-  SettingCard,
-  SettingGroupRow,
-} from "../../compat/host";
+import { extension } from "./plugin";
 import { t } from "./i18n";
 import { applyGitExecutablePath, clearGitStatusCache, gitEnvironment, refreshGitEnvironment } from "./gitStatus";
 import {
@@ -87,12 +77,12 @@ export function createPanel() {
     return (
       <View testID="settings-git-section" class="gap-4">
         {/* Card 1: Git CLI detection & optional custom executable path */}
-        <SettingCard
+        <extension.ui.SettingCard
           title={t("settings.git.cliTitle")}
           description={t("settings.git.cliDesc")}
           right={
             <View class="flex-row items-center gap-2">
-              <Badge
+              <extension.ui.Badge
                 tone={env().available ? "success" : "muted"}
                 label={
                   env().available
@@ -100,7 +90,7 @@ export function createPanel() {
                     : t("settings.git.notDetected")
                 }
               />
-              <Button
+              <extension.ui.Button
                 testID="settings-git-detect-btn"
                 label={t("settings.git.redetect")}
                 icon="refresh-cw"
@@ -114,23 +104,23 @@ export function createPanel() {
         >
           <View class="gap-3 border-t border-border pt-3">
             <If when={env().available && env().executablePath.length > 0}>
-              <Text variant="detail" class="truncate text-muted-foreground">
+              <extension.ui.Text variant="detail" class="truncate text-muted-foreground">
                 {t("settings.git.resolvedPath", { path: env().executablePath })}
-              </Text>
+              </extension.ui.Text>
             </If>
 
             <If when={!env().available}>
-              <Text variant="detail" class="text-muted-foreground">
+              <extension.ui.Text variant="detail" class="text-muted-foreground">
                 {t("settings.git.fallbackHint")}
-              </Text>
+              </extension.ui.Text>
             </If>
 
             <View class="gap-1.5">
-              <Text class="font-medium text-foreground">
+              <extension.ui.Text class="font-medium text-foreground">
                 {t("settings.git.executablePathLabel")}
-              </Text>
+              </extension.ui.Text>
               <View class="flex-row items-center gap-2">
-                <Input
+                <extension.ui.Input
                   testID="settings-git-exe-input"
                   value={exeDraft()}
                   onChange={exeDraft.set}
@@ -139,7 +129,7 @@ export function createPanel() {
                   accessibilityLabel={t("settings.git.executablePathA11y")}
                   class="h-8 flex-1"
                 />
-                <Button
+                <extension.ui.Button
                   testID="settings-git-exe-apply-btn"
                   label={t("settings.git.applyPath")}
                   variant="outline"
@@ -148,7 +138,7 @@ export function createPanel() {
                   onPress={applyDraftPath}
                 />
                 <If when={gitExecutablePath().length > 0 || exeDraft().trim().length > 0}>
-                  <Button
+                  <extension.ui.Button
                     testID="settings-git-exe-reset-btn"
                     label={t("settings.git.autoDetect")}
                     variant="ghost"
@@ -160,16 +150,16 @@ export function createPanel() {
               </View>
             </View>
           </View>
-        </SettingCard>
+        </extension.ui.SettingCard>
 
         {/* Card 2: Display options & TortoiseGit badge legend */}
-        <View style={panelStyle("card")} class="overflow-hidden border">
-            <SettingGroupRow
+        <View style={extension.api.theme.panelStyle("card")} class="overflow-hidden border">
+            <extension.ui.SettingGroupRow
               icon="check"
               title={t("settings.git.showCleanTitle")}
               description={t("settings.git.showCleanDesc")}
               right={
-                <Switch
+                <extension.ui.Switch
                   testID="settings-git-show-clean-switch"
                   checked={gitShowCleanBadge()}
                   onCheckedChange={(checked) => setGitShowCleanBadge(checked)}
@@ -177,12 +167,12 @@ export function createPanel() {
                 />
               }
             />
-            <SettingGroupRow
+            <extension.ui.SettingGroupRow
               icon="eye-off"
               title={t("settings.git.showIgnoredTitle")}
               description={t("settings.git.showIgnoredDesc")}
               right={
-                <Switch
+                <extension.ui.Switch
                   testID="settings-git-show-ignored-switch"
                   checked={gitShowIgnoredBadge()}
                   onCheckedChange={(checked) => setGitShowIgnoredBadge(checked)}
@@ -190,12 +180,12 @@ export function createPanel() {
                 />
               }
             />
-            <SettingGroupRow
+            <extension.ui.SettingGroupRow
               icon="git-branch"
               title={t("settings.git.statusBarBranchTitle")}
               description={t("settings.git.statusBarBranchDesc")}
               right={
-                <Switch
+                <extension.ui.Switch
                   testID="settings-git-statusbar-switch"
                   checked={gitShowStatusBarBranch()}
                   onCheckedChange={(checked) => setGitShowStatusBarBranch(checked)}
@@ -204,15 +194,15 @@ export function createPanel() {
               }
             />
             <View class="gap-2 px-4 py-3">
-              <Text variant="detail" class="font-medium text-muted-foreground">
+              <extension.ui.Text variant="detail" class="font-medium text-muted-foreground">
                 {t("settings.git.legendTitle")}
-              </Text>
+              </extension.ui.Text>
               <View class="flex-row flex-wrap items-center gap-3">
                 <Each of={LEGEND_KINDS} key={(k) => k}>
                   {(kind) => (
                     <View class="flex-row items-center gap-1.5">
                       <GitStatusGlyph status={kind()} badgeSize={16} />
-                      <Text class="text-foreground">{gitStatusLabel(kind())}</Text>
+                      <extension.ui.Text class="text-foreground">{gitStatusLabel(kind())}</extension.ui.Text>
                     </View>
                   )}
                 </Each>
@@ -221,21 +211,21 @@ export function createPanel() {
           </View>
 
           {/* Card 3: Scope & performance tuning */}
-          <SettingCard
+          <extension.ui.SettingCard
             title={t("settings.git.performanceTitle")}
             description={t("settings.git.performanceDesc")}
           >
             <View class="gap-4 border-t border-border pt-3">
               <View class="flex-row items-center justify-between gap-4">
                 <View class="flex-1 min-w-0 gap-0.5">
-                  <Text class="font-medium text-foreground">
+                  <extension.ui.Text class="font-medium text-foreground">
                     {t("settings.git.liveWatchTitle")}
-                  </Text>
-                  <Text variant="detail" class="text-muted-foreground">
+                  </extension.ui.Text>
+                  <extension.ui.Text variant="detail" class="text-muted-foreground">
                     {t("settings.git.liveWatchDesc")}
-                  </Text>
+                  </extension.ui.Text>
                 </View>
-                <Switch
+                <extension.ui.Switch
                   testID="settings-git-live-watch-switch"
                   checked={gitLiveWatchEnabled()}
                   onCheckedChange={(checked) => setGitLiveWatchEnabled(checked)}
@@ -245,14 +235,14 @@ export function createPanel() {
 
               <View class="flex-row items-center justify-between gap-4">
                 <View class="flex-1 min-w-0 gap-0.5">
-                  <Text class="font-medium text-foreground">
+                  <extension.ui.Text class="font-medium text-foreground">
                     {t("settings.git.scanChildReposTitle")}
-                  </Text>
-                  <Text variant="detail" class="text-muted-foreground">
+                  </extension.ui.Text>
+                  <extension.ui.Text variant="detail" class="text-muted-foreground">
                     {t("settings.git.scanChildReposDesc")}
-                  </Text>
+                  </extension.ui.Text>
                 </View>
-                <Switch
+                <extension.ui.Switch
                   testID="settings-git-child-repos-switch"
                   checked={gitScanChildRepos()}
                   onCheckedChange={(checked) => setGitScanChildRepos(checked)}
@@ -262,14 +252,14 @@ export function createPanel() {
 
               <View class="flex-row items-center justify-between gap-4">
                 <View class="flex-1 min-w-0 gap-0.5">
-                  <Text class="font-medium text-foreground">
+                  <extension.ui.Text class="font-medium text-foreground">
                     {t("settings.git.localDrivesOnlyTitle")}
-                  </Text>
-                  <Text variant="detail" class="text-muted-foreground">
+                  </extension.ui.Text>
+                  <extension.ui.Text variant="detail" class="text-muted-foreground">
                     {t("settings.git.localDrivesOnlyDesc")}
-                  </Text>
+                  </extension.ui.Text>
                 </View>
-                <Switch
+                <extension.ui.Switch
                   testID="settings-git-local-drives-switch"
                   checked={gitLocalDrivesOnly()}
                   onCheckedChange={(checked) => setGitLocalDrivesOnly(checked)}
@@ -278,13 +268,13 @@ export function createPanel() {
               </View>
 
               <View class="gap-1.5">
-                <Text class="font-medium text-foreground">
+                <extension.ui.Text class="font-medium text-foreground">
                   {t("settings.git.timeoutTitle")}
-                </Text>
+                </extension.ui.Text>
                 <View class="flex-row gap-2">
                   <Each of={TIMEOUT_OPTIONS} key={(s) => String(s)}>
                     {(secs) => (
-                      <OptionChip
+                      <extension.ui.OptionChip
                         label={t("settings.git.secondsValue", { secs: secs() })}
                         a11y={t("settings.git.timeoutOptionA11y", { secs: secs() })}
                         selected={gitTimeoutSecs() === secs()}
@@ -297,13 +287,13 @@ export function createPanel() {
 
               <If when={gitScanChildRepos()}>
                 <View class="gap-1.5">
-                  <Text class="font-medium text-foreground">
+                  <extension.ui.Text class="font-medium text-foreground">
                     {t("settings.git.maxChildReposTitle")}
-                  </Text>
+                  </extension.ui.Text>
                   <View class="flex-row gap-2">
                     <Each of={MAX_CHILD_REPO_OPTIONS} key={(n) => String(n)}>
                       {(limit) => (
-                        <OptionChip
+                        <extension.ui.OptionChip
                           label={t("settings.git.reposValue", { count: limit() })}
                           a11y={t("settings.git.maxChildReposOptionA11y", { count: limit() })}
                           selected={gitMaxChildRepos() === limit()}
@@ -315,13 +305,13 @@ export function createPanel() {
                 </View>
 
                 <View class="gap-1.5">
-                  <Text class="font-medium text-foreground">
+                  <extension.ui.Text class="font-medium text-foreground">
                     {t("settings.git.concurrencyTitle")}
-                  </Text>
+                  </extension.ui.Text>
                   <View class="flex-row gap-2">
                     <Each of={CONCURRENCY_OPTIONS} key={(n) => String(n)}>
                       {(workers) => (
-                        <OptionChip
+                        <extension.ui.OptionChip
                           label={t("settings.git.workersValue", { count: workers() })}
                           a11y={t("settings.git.concurrencyOptionA11y", { count: workers() })}
                           selected={gitMaxConcurrency() === workers()}
@@ -333,18 +323,18 @@ export function createPanel() {
                 </View>
               </If>
             </View>
-          </SettingCard>
+          </extension.ui.SettingCard>
 
           {/* Card 4: Cache control */}
-          <SettingCard
+          <extension.ui.SettingCard
             title={t("settings.git.cacheTitle")}
             description={t("settings.git.cacheDesc")}
             right={
               <View class="flex-row items-center gap-2">
                 <If when={cacheCleared()}>
-                  <Badge tone="success" label={t("settings.git.cacheCleared")} />
+                  <extension.ui.Badge tone="success" label={t("settings.git.cacheCleared")} />
                 </If>
-                <Button
+                <extension.ui.Button
                   testID="settings-git-clear-cache-btn"
                   label={t("settings.git.clearCache")}
                   icon="rotate-ccw"

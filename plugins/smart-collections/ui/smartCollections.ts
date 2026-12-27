@@ -1,3 +1,4 @@
+import { extension } from "./plugin";
 import { dedupeRoots } from "../../rules/conditions";
 import {
   type SmartCollection,
@@ -5,7 +6,7 @@ import {
   type SmartQueryMeta,
   type SmartCollectionDialogState,
   nextConditionId,
-  buildDefaultSmartCollections,
+  buildDefaultSmartCollections as buildPresets,
   smartConditionError,
   sanitizeSmartCollection,
   smartCollectionDisplayName,
@@ -14,22 +15,12 @@ import {
   toRustCondition,
 } from "../../rules/conditions";
 import { inSmartScope } from "../../rules/smartScope";
-import {
-  FileSystem,
-  folderTitleFromPath,
-  formatBytes,
-  getSavedPluginSettingValue,
-  setPluginSettingValue,
-  allTaggedRecords,
-  isTagColor,
-} from "../../compat/host";
-import type { DirListing } from "explorer-fs";
+import type { DirListing } from "../../../sdk/types";
 import { t } from "./i18n";
 import { callProvider, queryCollection } from "../../rules/smartQueryService";
-import { activeSmartCollectionsPlugin, OFFICIAL_SMART_COLLECTIONS_PLUGIN_ID as PLUGIN_ID } from "./provider";
-import type { TagColor } from "../../../sdk/types";
+import { activeSmartCollectionsPlugin } from "./provider";
 // Dynamic multi-directory Smart Collections (`smart://`) store, presets, query runner, and editor state.
-import { batch, signal, Storage } from "nsh";
+import { batch, signal } from "nsh";
 
 export const SMART_VIEW_PREFIX = "smart://";
 
@@ -47,21 +38,21 @@ export function smartIdFromPath(path: string): string | null {
   return id || null;
 }
 
-const SMART_STORAGE_KEY = "explorer.smartCollections.v1";
+const SMART_STORAGE_KEY = "collections";
 
 const _collections = signal<SmartCollection[]>([]);
 export const smartCollectionsDefaultRecursive = () =>
-  getSavedPluginSettingValue(PLUGIN_ID, "recursive") !== false;
+  extension.api.settings.saved("recursive") !== false;
 export const setSmartCollectionsDefaultRecursive = (value: boolean) =>
-  setPluginSettingValue(PLUGIN_ID, "recursive", value);
+  extension.api.settings.set("recursive", value);
 export const smartCollectionsMaxDepth = () =>
-  Math.max(1, Math.min(4, Number(getSavedPluginSettingValue(PLUGIN_ID, "depth")) || 4));
+  Math.max(1, Math.min(4, Number(extension.api.settings.saved("depth")) || 4));
 export const setSmartCollectionsMaxDepth = (value: number) =>
-  setPluginSettingValue(PLUGIN_ID, "depth", value);
+  extension.api.settings.set("depth", value);
 
 export function smartQuickFolders(): string[] {
   try {
-    const saved = JSON.parse(String(getSavedPluginSettingValue(PLUGIN_ID, "quickFolders") || "[]"));
+    const saved = JSON.parse(String(extension.api.settings.saved("quickFolders") || "[]"));
     return Array.isArray(saved) ? saved.filter((v): v is string => typeof v === "string") : [];
   } catch {
     return [];
@@ -69,11 +60,11 @@ export function smartQuickFolders(): string[] {
 }
 export function addSmartQuickFolder(path: string) {
   const next = dedupeRoots([...smartQuickFolders(), path]);
-  setPluginSettingValue(PLUGIN_ID, "quickFolders", JSON.stringify(next));
+  extension.api.settings.set("quickFolders", JSON.stringify(next));
 }
 export function removeSmartQuickFolder(path: string) {
   const next = smartQuickFolders().filter((p) => p !== path);
-  setPluginSettingValue(PLUGIN_ID, "quickFolders", JSON.stringify(next));
+  extension.api.settings.set("quickFolders", JSON.stringify(next));
 }
 const _collectionsVersion = signal(0);
 const _queryMetaMap = signal<Record<string, SmartQueryMeta>>({});
@@ -81,15 +72,15 @@ const _dialogState = signal<SmartCollectionDialogState>(null);
 const _pendingDeleteId = signal<string | null>(null);
 
 function persistCollections(list: SmartCollection[]) {
-  void Storage.setItem(SMART_STORAGE_KEY, JSON.stringify(list)).catch(() => {});
+  void extension.api.storage.set(SMART_STORAGE_KEY, list as unknown as import("../../../sdk").Json).catch(() => {});
 }
 
 // Resolve known folders only once the user has enabled the plugin.
 let hydration: Promise<void> | undefined;
 export function loadSmartCollections(): Promise<void> {
-  return hydration ??= Storage.getItem(SMART_STORAGE_KEY)
+  return hydration ??= extension.api.storage.get(SMART_STORAGE_KEY)
     .then((raw) => {
-      const parsed = raw ? JSON.parse(raw) : buildDefaultSmartCollections();
+      const parsed = raw ? raw : buildDefaultSmartCollections();
       if (!Array.isArray(parsed) || _collectionsVersion() !== 0) return;
       const clean = parsed
         .map(sanitizeSmartCollection)
@@ -372,7 +363,7 @@ export async function executeSmartCollectionQuery(
   latestQueries.set(id, token);
   const usesTags = smartCollectionUsesTags(col);
   const taggedEntries = usesTags
-    ? allTaggedRecords().filter((r) => col.roots.some((root) =>
+    ? extension.api.tags.records().filter((r) => col.roots.some((root) =>
         inSmartScope(r.path, root, col.recursive ? col.maxDepth : 1)))
     : [];
 
@@ -431,3 +422,7 @@ export async function executeSmartCollectionQuery(
 }
 
 export * from "../../rules/conditions";
+
+export function buildDefaultSmartCollections() {
+  return buildPresets(extension.api.fs);
+}

@@ -1,6 +1,7 @@
-import type { FileEntry } from "explorer-fs";
+import { extension } from "./plugin";
+import { folderTitleFromPath } from "../../../sdk/format";
+import type { FileEntry } from "../../../sdk/types";
 import { t } from "./i18n";
-import { folderTitleFromPath, allTaggedRecords, tagsForPath, normalizePathKey } from "../../compat/host";
 import { activeOrganizerPlugin } from "./provider";
 import { activeSmartConditions, smartConditionError, toRustCondition } from "../../rules/conditions";
 import { queryCollection } from "../../rules/smartQueryService";
@@ -14,7 +15,7 @@ function tagKey(tags: readonly TagColor[]) {
 }
 
 export function tidyTagsMatch(path: string, expected?: string) {
-  return expected === undefined || tagKey(tagsForPath(path)) === expected;
+  return expected === undefined || tagKey(extension.api.tags.list(path)) === expected;
 }
 
 export function organizerQuery(path: string, rules: TidyRule[], snapshot: boolean) {
@@ -36,7 +37,7 @@ export function organizerQuery(path: string, rules: TidyRule[], snapshot: boolea
     tagDepth,
     roots: [path], recursive: maxDepth > 1, maxDepth, includeHidden: false,
     conditions: [], matchMode: "all", maxResults: 10000, rules: filters, snapshot,
-    taggedEntries: tagDepth ? allTaggedRecords().filter((r) => inSmartScope(r.path, path, tagDepth)) : [],
+    taggedEntries: tagDepth ? extension.api.tags.records().filter((r) => inSmartScope(r.path, path, tagDepth)) : [],
   };
 }
 
@@ -56,10 +57,10 @@ export async function scanOrganizer(
   if (!tagDepth) return result.entries as Match[];
   // Within tag scope even an untagged file can change rule priority. Beyond
   // that depth tags were never queried and cannot affect the winning rule.
-  const tags = new Map(request.taggedEntries.map((r) => [normalizePathKey(r.path), tagKey(r.tags)]));
+  const tags = new Map(request.taggedEntries.map((r) => [extension.api.format.pathKey(r.path), tagKey(r.tags)]));
   return result.entries.map((entry): Match => {
     if (tagDepth < request.maxDepth && !inSmartScope(entry.path, path, tagDepth)) return entry;
-    return { ...entry, queryTags: tags.get(normalizePathKey(entry.path)) ?? "" };
+    return { ...entry, queryTags: tags.get(extension.api.format.pathKey(entry.path)) ?? "" };
   });
 }
 

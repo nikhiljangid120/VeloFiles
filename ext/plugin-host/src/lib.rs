@@ -537,7 +537,7 @@ fn scan_inventory(root: &Path) -> PluginInventory {
                 }
                 let Ok(identity) = trust::inspect(&path, &minimal, true) else { continue; };
                 // Scripts and unsandboxed packages are migration hints only. Never expose their entry or contributions.
-                if minimal.runtime == "script" || (minimal.runtime == "sidecar" && minimal.sandbox.is_none()) {
+                if extension::requires_update(&minimal) || minimal.runtime == "script" || (minimal.runtime == "sidecar" && minimal.sandbox.is_none()) {
                     inventory.legacy_official_ids.push(minimal.id);
                     continue;
                 }

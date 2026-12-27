@@ -1,12 +1,5 @@
+import { extension } from "./plugin";
 import type { TidySnapshot } from "./tidyIdentity";
-import {
-  FileSystem,
-  normalizePathKey,
-  addTagToPaths,
-  hasTag,
-  migrateMovedTags,
-  removeTagFromPaths,
-} from "../../compat/host";
 import { t } from "./i18n";
 import type { TagColor } from "../../../sdk/types";
 import type { TidyRunLogEntry } from "./tidyRules";
@@ -18,8 +11,8 @@ export function applyTidyTags(tags: { path: string; color: TagColor }[], undo: b
     else groups.set(color, [path]);
   }
   for (const [color, paths] of groups) {
-    if (undo) removeTagFromPaths(paths, color);
-    else addTagToPaths(paths, color);
+    if (undo) extension.api.tags.remove(paths, color);
+    else extension.api.tags.add(paths, color);
   }
 }
 
@@ -43,32 +36,32 @@ export async function replayTidyFiles(
   // Validate every real file first, then simulate the remaining moves in order.
   // A path occupied by an earlier step becomes available once that step runs.
   const locations = pairs.map((step, i) => i < done ? step.to : step.from);
-  const stamps = await FileSystem.fileStamps(locations);
+  const stamps = await extension.api.fs.fileStamps(locations);
   const paths = [...new Set(pairs.flatMap((p) => [p.from, p.to]))];
-  const occupied = new Set((await FileSystem.statEntries(paths)).map((e) => normalizePathKey(e.path)));
+  const occupied = new Set((await extension.api.fs.statEntries(paths)).map((e) => extension.api.format.pathKey(e.path)));
   const tagPaths = new Map<string, string>();
   const finalPaths = new Map<string, string>();
   pairs.forEach(({ from, to, snapshot }, i) => {
     const current = i < done ? to : from;
     if (!snapshot?.stamp || stamps[i] !== snapshot.stamp) throw stale();
     if (i >= done) {
-      const source = normalizePathKey(from);
-      const dest = normalizePathKey(to);
+      const source = extension.api.format.pathKey(from);
+      const dest = extension.api.format.pathKey(to);
       if (!occupied.delete(source) || occupied.has(dest)) throw stale();
       occupied.add(dest);
     }
-    const key = normalizePathKey(undo ? from : to);
+    const key = extension.api.format.pathKey(undo ? from : to);
     tagPaths.set(key, current);
     finalPaths.set(key, to);
   });
   const tags = reversingRedo ? [] : entry.tagOps ?? [];
-  const standalone = tags.filter((op) => !tagPaths.has(normalizePathKey(op.path)));
+  const standalone = tags.filter((op) => !tagPaths.has(extension.api.format.pathKey(op.path)));
   if (standalone.length) {
-    const stamps = await FileSystem.fileStamps(standalone.map((op) => op.path));
+    const stamps = await extension.api.fs.fileStamps(standalone.map((op) => op.path));
     if (standalone.some((op, i) => !op.stamp || op.stamp !== stamps[i])) throw stale();
   }
   for (const op of tags) {
-    if (hasTag(tagPaths.get(normalizePathKey(op.path)) ?? op.path, op.color) !== undo) throw stale();
+    if (extension.api.tags.has(tagPaths.get(extension.api.format.pathKey(op.path)) ?? op.path, op.color) !== undo) throw stale();
   }
   const committed: Step[] = [];
   try {
@@ -83,9 +76,9 @@ export async function replayTidyFiles(
         : { undo, completed: i + 1 };
     }
   } finally {
-    if (committed.length) migrateMovedTags(committed);
+    if (committed.length) extension.api.tags.move(committed);
   }
   applyTidyTags(tags.map((op) => ({
-    ...op, path: finalPaths.get(normalizePathKey(op.path)) ?? op.path,
+    ...op, path: finalPaths.get(extension.api.format.pathKey(op.path)) ?? op.path,
   })), undo);
 }

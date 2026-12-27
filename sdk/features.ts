@@ -1,7 +1,6 @@
 import type { JSX } from "nsh";
 import type { DirListing, FileEntry } from "./types";
 import type { FilePreviewResult } from "./preview";
-import type { InstalledPlugin, PaneId } from "./types";
 import type { PluginActionContribution } from "./manifest";
 import type { Render } from "./velofiles";
 
@@ -13,7 +12,6 @@ export interface FolderProvider {
   };
   list(id: string, hidden: boolean, current: () => boolean): Promise<DirListing>;
   empty(props: { path: string }): JSX.Element;
-  banner(props: { path: string; pane: PaneId }): JSX.Element;
   sidebar: Render;
   title(): string;
   label(): string;
@@ -33,7 +31,6 @@ export interface PreviewProvider {
 }
 
 interface ActionRequest {
-  plugin: InstalledPlugin;
   action: PluginActionContribution;
   entries: FileEntry[];
   currentDir: string;
@@ -47,15 +44,9 @@ export interface Features {
   stop?(): void;
   focus?(): void;
   cancelJobs?(): void;
-  services?: Record<string, unknown>;
   modals?: [() => unknown, () => void][];
-  dialogs?: Render;
-  search?: Render;
-  background?: Render;
   translucent?(): boolean;
   tint?(): number | undefined;
-  overlay?(props: { path: string; iconSize?: number }): JSX.Element;
-  banner?(props: { path: string; entries: FileEntry[] }): JSX.Element;
   folder?: FolderProvider;
   preview?: PreviewProvider;
   compareEntries?(left: FileEntry, right: FileEntry): number;

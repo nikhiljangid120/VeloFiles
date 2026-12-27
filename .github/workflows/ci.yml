@@ -38,7 +38,7 @@ jobs:
             plugins/git-integration
             plugins/smart-collections
             plugins/smart-organize
-            ext/smart-rules-core
+            plugins/rules/native
             ext/os-shell
             ext/quick-search
 
@@ -48,7 +48,7 @@ jobs:
           path: |
             target/debug
             target/describe
-          key: ${{ runner.os }}-nsh-target-0.11.1-${{ hashFiles('nsh.json', 'nsh.lock', 'ext/**/Cargo.lock', 'ext/**/Cargo.toml') }}
+          key: ${{ runner.os }}-nsh-target-0.11.1-${{ hashFiles('nsh.json', 'nsh.lock', 'ext/**/Cargo.lock', 'ext/**/Cargo.toml', 'sdk/rust/**/Cargo.toml') }}
           restore-keys: |
             ${{ runner.os }}-nsh-target-0.11.1-
 
@@ -83,7 +83,9 @@ jobs:
         run: nsh build
 
       - name: Verify plugin isolation and translations
-        run: ./tests/plugin-boundaries.ps1
+        run: |
+          ./tests/plugin-boundaries.ps1
+          ./tests/sdk-isolation.ps1
 
       - name: Test plugin versions and registry publication against a local Git repository
         run: ./tests/plugin-release.ps1
@@ -94,13 +96,19 @@ jobs:
 
       - name: Run Rust crate unit tests
         run: |
-          $crates = @("disk-tree", "explorer-fs", "file-preview", "plugin-host", "plugin-process", "quick-search", "smart-rules-core")
+          $crates = @("disk-tree", "explorer-fs", "file-preview", "plugin-host", "quick-search")
           foreach ($crate in $crates) {
             Write-Host "=== cargo test ext/$crate ==="
             cargo test --manifest-path "ext/$crate/Cargo.toml"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          cargo test --manifest-path ext/plugin-io/Cargo.toml --features host
+          cargo test --manifest-path plugins/rules/native/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --manifest-path sdk/rust/plugin-action/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --manifest-path sdk/rust/plugin-process/Cargo.toml --features host
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --manifest-path sdk/rust/plugin-io/Cargo.toml --features host
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           foreach ($manifest in Get-ChildItem -Path "plugins/*/plugin.json") {
             if (!(Test-Path (Join-Path $manifest.Directory.FullName "Cargo.toml"))) { continue }
@@ -182,7 +190,7 @@ jobs:
             plugins/git-integration
             plugins/smart-collections
             plugins/smart-organize
-            ext/smart-rules-core
+            plugins/rules/native
             ext/os-shell
             ext/quick-search
 

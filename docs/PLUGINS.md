@@ -121,7 +121,7 @@ VeloFiles 支持纯原生、纯界面和混合插件。请参阅 [NSH 界面扩�
 
 ### 常驻服务与访问范围
 
-`ext/plugin-io` 通过独立的双向管道处理资源请求。只有来自应用的服务请求能授权访问。插件提交的路径不能自行扩大范围。查询、监听、执行命令和传递句柄相互独立。
+`sdk/rust/plugin-io` 通过独立的双向管道处理资源请求。只有来自应用的服务请求能授权访问。插件提交的路径不能自行扩大范围。查询、监听、执行命令和传递句柄相互独立。
 
 - `directory-query-v1` 和 `directory-plan-v1` 仅获取本次查询的目录元数据，按查询 ID、根目录和递归深度校验，每页最多 512 项。查询完成、取消或到期后撤销授权。智能整理需要检查文件占用时由宿主完成，再把布尔值交给插件。插件负责条件匹配和分组，宿主执行实际文件变更。
 - `repository-status-v1` 只请求 Git 探测、仓库状态与变更监听。系统 Git 由宿主在沙箱外使用用户配置的可执行文件或 PATH 中的 Git 启动，命令参数固定为版本查询和只读状态查询。仓库须属于应用发起的目录查询范围。工作区监听使用只读目录变更句柄。插件负责解析状态、缓存和监听事件。
@@ -274,7 +274,7 @@ cargo run --release --manifest-path ext/plugin-host/Cargo.toml --example worker_
 
 编辑智能合集或自动整理规则的文件大小条件时，清空数值会保留当前选择的单位。
 
-宿主每次查询最多展示 2,000 项。共享 Rust 库见 [smart-rules-core](../ext/smart-rules-core/src/lib.rs)，分页与异步查询协议见 [service.rs](../ext/smart-rules-core/src/service.rs)。智能合集在 AppContainer 内运行，通过宿主查询目录和元数据。
+宿主每次查询最多展示 2,000 项。共享 Rust 库见 [smart-rules-core](../plugins/rules/native/src/lib.rs)，分页与异步查询协议见 [service.rs](../plugins/rules/native/src/service.rs)。智能合集在 AppContainer 内运行，通过宿主查询目录和元数据。
 
 验证时先按上文为测试环境构建签名插件包，再运行 `nsh test src/store/smartCollections.test.tsx` 和 `nsh test tests/smartCollections.test.tsx`。Rust 单元测试可直接在这两个 crate 中分别运行 `cargo test`。
 

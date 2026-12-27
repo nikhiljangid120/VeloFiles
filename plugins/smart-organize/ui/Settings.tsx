@@ -1,19 +1,5 @@
-import {
-  CompactButton,
-  rowShape,
-  folderTitleFromPath,
-  formatDate,
-  Switch,
-  Badge,
-  Button,
-  Icon,
-  IconButton,
-  Text,
-  TooltipBubble,
-  TruncatedText,
-  OptionChip,
-  SettingCard,
-} from "../../compat/host";
+import { extension } from "./plugin";
+import { folderTitleFromPath } from "../../../sdk/format";
 import { TidyDragHandle } from "./TidyDragHandle";
 import { t } from "./i18n";
 import {
@@ -52,11 +38,11 @@ export function createPanel() {
   return function SmartOrganizePluginSettings() {
     return (
       <View class="gap-4">
-        <SettingCard
+        <extension.ui.SettingCard
           title={t("settings.smart.tidyBannerTitle")}
           description={t("settings.smart.tidyBannerDesc")}
           right={
-            <Switch
+            <extension.ui.Switch
               testID="settings-tidy-banner-toggle"
               checked={tidyBannerEnabled()}
               onCheckedChange={(checked) => setTidyBannerEnabled(checked)}
@@ -65,11 +51,11 @@ export function createPanel() {
           }
         />
 
-        <SettingCard
+        <extension.ui.SettingCard
           title={t("settings.smart.autoWatchTitle")}
           description={t("settings.smart.autoWatchDesc")}
           right={
-            <Switch
+            <extension.ui.Switch
               testID="settings-tidy-autowatch-toggle"
               checked={tidyAutoWatchEnabled()}
               onCheckedChange={(checked) => {
@@ -82,13 +68,13 @@ export function createPanel() {
         >
           <If when={tidyAutoWatchEnabled()}>
             <View class="gap-2 border-t border-border pt-3">
-              <Text variant="detail" class="font-medium text-muted-foreground">
+              <extension.ui.Text variant="detail" class="font-medium text-muted-foreground">
                 {t("settings.smart.autoWatchDebounceLabel")}
-              </Text>
+              </extension.ui.Text>
               <View class="flex-row flex-wrap gap-2">
                 <Each of={DEBOUNCE_PRESETS} key={(sec) => sec}>
                   {(sec) => (
-                    <OptionChip
+                    <extension.ui.OptionChip
                       label={t("settings.smart.secondsOption", { secs: sec() })}
                       a11y={t("settings.smart.secondsOption", { secs: sec() })}
                       selected={tidyAutoWatchDebounceSec() === sec()}
@@ -97,19 +83,19 @@ export function createPanel() {
                   )}
                 </Each>
               </View>
-              <Text variant="caption" class="text-muted-foreground">
+              <extension.ui.Text variant="caption" class="text-muted-foreground">
                 {t("settings.smart.autoWatchSafetyHint")}
-              </Text>
+              </extension.ui.Text>
               <View class="flex-row items-center justify-between gap-3 border-t border-border/60 pt-2.5">
                 <View class="min-w-0 flex-1 gap-0.5">
-                  <Text class="font-medium text-foreground">
+                  <extension.ui.Text class="font-medium text-foreground">
                     {t("settings.smart.autoWatchNotifyLabel")}
-                  </Text>
-                  <Text variant="caption" class="text-muted-foreground">
+                  </extension.ui.Text>
+                  <extension.ui.Text variant="caption" class="text-muted-foreground">
                     {t("settings.smart.autoWatchNotifyHint")}
-                  </Text>
+                  </extension.ui.Text>
                 </View>
-                <Switch size="sm"
+                <extension.ui.Switch size="sm"
                   testID="settings-tidy-autowatch-notify-toggle"
                   checked={tidyAutoWatchNotify()}
                   onCheckedChange={(checked) => setTidyAutoWatchNotify(checked)}
@@ -118,13 +104,13 @@ export function createPanel() {
               </View>
             </View>
           </If>
-        </SettingCard>
+        </extension.ui.SettingCard>
 
-        <SettingCard
+        <extension.ui.SettingCard
           title={t("settings.smart.tidyRulesTitle")}
           description={t("settings.smart.tidyRulesDesc")}
           right={
-            <Button
+            <extension.ui.Button
               testID="settings-tidy-new-btn"
               label={t("tidyRules.newRule")}
               icon="plus"
@@ -138,9 +124,9 @@ export function createPanel() {
             <If
               when={tidyRules().length > 0}
               else={
-                <Text variant="detail" class="text-muted-foreground">
+                <extension.ui.Text variant="detail" class="text-muted-foreground">
                   {t("settings.smart.tidyRulesEmpty")}
-                </Text>
+                </extension.ui.Text>
               }
             >
               <View class="gap-1.5">
@@ -149,7 +135,7 @@ export function createPanel() {
                     return (
                       <View
                         testID={`settings-tidy-rule-${rule().id}`}
-                        style={rowShape()}
+                        style={extension.api.theme.rowShape()}
                         class="relative h-14 flex-row items-center gap-2 border border-border bg-background/60 px-2.5"
                       >
                         <If when={tidyRules().length > 1}>
@@ -163,42 +149,42 @@ export function createPanel() {
                             reorder={reorderTidyRule}
                           />
                         </If>
-                        <Switch
+                        <extension.ui.Switch
                           checked={rule().enabled}
                           onCheckedChange={(checked) => toggleTidyRuleEnabled(rule().id, checked)}
                           accessibilityLabel={tidyRuleDisplayName(rule())}
                         />
                         <View class="flex-1 min-w-0 gap-0.5">
                           <View class="min-w-0 flex-row items-center gap-1.5">
-                            <TruncatedText
+                            <extension.ui.TruncatedText
                               text={tidyRuleDisplayName(rule())}
                               variant="control" class={`min-w-0 shrink truncate font-medium ${
                                 rule().enabled ? "text-foreground" : "text-muted-foreground"
                               }`}
                             />
-                            <Badge
+                            <extension.ui.Badge
                               label={folderTitleFromPath(rule().targetFolder)}
                               class="shrink-0"
                             />
                             <If when={tidyAutoWatchEnabled() && rule().autoWatch}>
-                              <Badge
+                              <extension.ui.Badge
                                 label={t("tidyRules.autoWatchBadge")}
                                 class="shrink-0"
                               />
                             </If>
                           </View>
-                          <TruncatedText
+                          <extension.ui.TruncatedText
                             text={formatTidyRuleActionsSummary(rule())}
                             variant="caption" class="truncate text-muted-foreground"
                           />
                         </View>
                         <View class="shrink-0 flex-row items-center gap-1">
                           <If when={tidyAutoWatchEnabled()}>
-                            <CompactButton
+                            <extension.ui.CompactButton
                               testID={`settings-tidy-autowatch-rule-${rule().id}`}
                               selected={Boolean(rule().autoWatch)}
                               tooltip={
-                                <TooltipBubble
+                                <extension.ui.TooltipBubble
                                   label={
                                     rule().autoWatch
                                       ? t("tidyRules.disableRuleAutoWatch")
@@ -214,21 +200,21 @@ export function createPanel() {
                               onPress={() => toggleTidyRuleAutoWatch(rule().id, !rule().autoWatch)}
                               class="size-6 items-center justify-center"
                             >
-                              <Icon
+                              <extension.ui.Icon
                                 name="zap"
                                 size={13}
                                 tone={rule().autoWatch ? "primary" : "muted"}
                               />
-                            </CompactButton>
+                            </extension.ui.CompactButton>
                           </If>
-                          <IconButton
+                          <extension.ui.IconButton
                             icon="eye"
                             size="xs"
                             tooltip={t("tidyRules.previewPlan")}
                             accessibilityLabel={t("tidyRules.previewPlan")}
                             onPress={() => void openTidyDryRunForRule(rule().id)}
                           />
-                          <IconButton
+                          <extension.ui.IconButton
                             testID={`settings-tidy-edit-${rule().id}`}
                             icon="pencil"
                             size="xs"
@@ -236,7 +222,7 @@ export function createPanel() {
                             accessibilityLabel={t("tidyRules.editRule")}
                             onPress={() => openEditTidyRuleDialog(rule().id)}
                           />
-                          <IconButton
+                          <extension.ui.IconButton
                             testID={`settings-tidy-del-${rule().id}`}
                             icon="trash-2"
                             size="xs"
@@ -251,15 +237,15 @@ export function createPanel() {
                 </Each>
               </View>
               <If when={tidyRules().length > 1}>
-                <Text variant="caption" class="text-muted-foreground">
+                <extension.ui.Text variant="caption" class="text-muted-foreground">
                   {t("settings.smart.tidyRulesOrderHint")}
-                </Text>
+                </extension.ui.Text>
               </If>
             </If>
 
             <View class="flex-row flex-wrap items-center justify-between gap-2 pt-0.5">
               <View class="flex-row flex-wrap items-center gap-2">
-                <Button
+                <extension.ui.Button
                   testID="settings-rules-export-btn"
                   label={t("tidyRules.transfer.exportBtn")}
                   icon="external-link"
@@ -267,7 +253,7 @@ export function createPanel() {
                   size="sm"
                   onPress={() => openSmartRulesTransferDialog("export", { scope: "tidy" })}
                 />
-                <Button
+                <extension.ui.Button
                   testID="settings-rules-import-btn"
                   label={t("tidyRules.transfer.importBtn")}
                   icon="folder-input"
@@ -276,21 +262,21 @@ export function createPanel() {
                   onPress={() => openSmartRulesTransferDialog("import", { scope: "tidy" })}
                 />
               </View>
-              <Badge
+              <extension.ui.Badge
                 label={t("settings.smart.tidyRulesCount", {
                   count: tidyRules().length,
                 })}
               />
             </View>
           </View>
-        </SettingCard>
+        </extension.ui.SettingCard>
 
-        <SettingCard
+        <extension.ui.SettingCard
           title={t("settings.smart.auditTitle")}
           description={t("settings.smart.auditDesc")}
           right={
             tidyAuditLog().length > 0 ? (
-              <Button
+              <extension.ui.Button
                 testID="settings-tidy-clear-audit-btn"
                 label={t("common.clearAll")}
                 variant="ghost"
@@ -303,9 +289,9 @@ export function createPanel() {
           <If
             when={tidyAuditLog().length > 0}
             else={
-              <Text variant="detail" class="text-muted-foreground">
+              <extension.ui.Text variant="detail" class="text-muted-foreground">
                 {t("settings.smart.auditEmpty")}
-              </Text>
+              </extension.ui.Text>
             }
           >
             <View class="gap-1.5">
@@ -321,7 +307,7 @@ export function createPanel() {
                     >
                       <View class="flex-1 min-w-0 gap-0.5">
                         <View class="min-w-0 flex-row items-center gap-1.5">
-                          <Badge
+                          <extension.ui.Badge
                             label={
                               log().trigger === "auto"
                                 ? t("tidyRules.triggerAuto")
@@ -329,7 +315,7 @@ export function createPanel() {
                             }
                             class="shrink-0"
                           />
-                          <TruncatedText
+                          <extension.ui.TruncatedText
                             text={t("tidyRules.auditRowSummary", {
                               count: log().appliedCount,
                               folder: folderTitleFromPath(log().folderPath),
@@ -337,20 +323,20 @@ export function createPanel() {
                             class="min-w-0 flex-1 truncate font-medium text-foreground"
                           />
                         </View>
-                        <Text variant="caption" class="truncate text-muted-foreground tabular-nums">
-                          {formatDate(log().timestampMs)}
+                        <extension.ui.Text variant="caption" class="truncate text-muted-foreground tabular-nums">
+                          {extension.api.format.date(log().timestampMs)}
                           {log().ruleNames.length > 0 ? ` · ${log().ruleNames.join(", ")}` : ""}
-                        </Text>
+                        </extension.ui.Text>
                       </View>
                       <If
                         when={canRollback()}
                         else={
                           <If when={log().rolledBack}>
-                            <Badge label={t("tidyRules.rolledBackBadge")} class="shrink-0" />
+                            <extension.ui.Badge label={t("tidyRules.rolledBackBadge")} class="shrink-0" />
                           </If>
                         }
                       >
-                        <Button
+                        <extension.ui.Button
                           testID={`settings-audit-rollback-${log().id}`}
                           label={t("tidyRules.rollbackBtn")}
                           icon="undo-2"
@@ -365,7 +351,7 @@ export function createPanel() {
               </Each>
             </View>
           </If>
-        </SettingCard>
+        </extension.ui.SettingCard>
       </View>
     );
   };

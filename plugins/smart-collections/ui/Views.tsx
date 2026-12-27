@@ -1,13 +1,5 @@
+import { extension } from "./plugin";
 import { t } from "./i18n";
-import {
-  IconButton,
-  EmptyState,
-  Button,
-  currentPath,
-  searchScope,
-  searchQuery,
-  isNonDirectoryPath,
-} from "../../compat/host";
 import {
   openCreateSmartCollectionDialog,
   smartCollectionsDefaultRecursive,
@@ -23,20 +15,20 @@ export function SaveFilter() {
     <If
       when={
         smartCollectionsEnabled() &&
-        searchQuery().trim().length > 0 &&
-        searchScope() === "folder" &&
-        !isNonDirectoryPath(currentPath())
+        extension.api.workspace.searchQuery().trim().length > 0 &&
+        extension.api.workspace.searchScope() === "folder" &&
+        !extension.api.workspace.isVirtual(extension.api.workspace.currentDirectory())
       }
     >
-      <IconButton
+      <extension.ui.IconButton
         testID="save-filter-smart-btn"
         icon="sparkles"
         size="xs"
         tooltip={t("smartCollections.saveFilterTooltip")}
         accessibilityLabel={t("smartCollections.saveFilterTooltip")}
         onPress={() => {
-          const q = searchQuery().trim();
-          const dir = currentPath();
+          const q = extension.api.workspace.searchQuery().trim();
+          const dir = extension.api.workspace.currentDirectory();
           openCreateSmartCollectionDialog({
             name: q,
             icon: "sparkles",
@@ -63,7 +55,7 @@ export function SaveFilter() {
 
 export function CollectionEmpty(props: { path: string }) {
   return (
-    <EmptyState
+    <extension.ui.EmptyState
       icon={smartCollectionForPath(props.path)?.icon ?? "sparkles"}
       title={
         smartCollectionForPath(props.path)
@@ -78,7 +70,7 @@ export function CollectionEmpty(props: { path: string }) {
       action={
         smartIdFromPath(props.path) &&
         smartCollectionForPath(props.path) ? (
-          <Button
+          <extension.ui.Button
             label={t("smartCollections.editRules")}
             icon="sliders-horizontal"
             variant="outline"

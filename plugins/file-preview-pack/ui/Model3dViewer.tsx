@@ -1,5 +1,5 @@
-import { colors, parseCssColorToRgba, Badge, Button, Text } from "../../compat/host";
-import type { Model3dPreview } from "file-preview";
+import { extension } from "./plugin";
+import type { Model3dPreview } from "../../../sdk/preview";
 import { t } from "./i18n";
 import {
   previewModel3dAutoRotate,
@@ -114,8 +114,8 @@ export function Model3dViewer(props: { model: Model3dPreview; compact?: boolean 
     if (previewModel3dBackground() !== "theme") {
       return { cssBg: getModel3dViewportTheme(isDark()).cssBg, themeRgb: -1 };
     }
-    const cssBg = colors.card;
-    const [r, g, b] = parseCssColorToRgba(cssBg);
+    const cssBg = extension.api.theme.card();
+    const [r, g, b] = extension.api.theme.rgba(cssBg);
     const byte = (c: number) => Math.max(0, Math.min(255, Math.round(c * 255)));
     return { cssBg, themeRgb: (byte(r) << 16) | (byte(g) << 8) | byte(b) };
   });
@@ -204,38 +204,38 @@ export function Model3dViewer(props: { model: Model3dPreview; compact?: boolean 
       <If when={!props.compact}>
         <View class="h-9 flex-row items-center justify-between gap-2 border-b border-border bg-card px-3">
           <View class="flex-row items-center gap-1">
-            <Button
+            <extension.ui.Button
               label={t("quickLook.modelIso")}
               variant="ghost"
               size="xs"
               onPress={() => setView("iso")}
             />
-            <Button
+            <extension.ui.Button
               label={t("quickLook.modelFront")}
               variant="ghost"
               size="xs"
               onPress={() => setView("front")}
             />
-            <Button
+            <extension.ui.Button
               label={t("quickLook.modelTop")}
               variant="ghost"
               size="xs"
               onPress={() => setView("top")}
             />
-            <Button
+            <extension.ui.Button
               label={t("quickLook.modelRight")}
               variant="ghost"
               size="xs"
               onPress={() => setView("right")}
             />
-            <Button
+            <extension.ui.Button
               label="+"
               variant="outline"
               size="xs"
               accessibilityLabel={t("quickLook.zoomIn")}
               onPress={() => zoomBy(0.8)}
             />
-            <Button
+            <extension.ui.Button
               label="-"
               variant="outline"
               size="xs"
@@ -245,28 +245,28 @@ export function Model3dViewer(props: { model: Model3dPreview; compact?: boolean 
           </View>
 
           <View class="flex-row items-center gap-1">
-            <Button
+            <extension.ui.Button
               label={t("quickLook.ortho")}
               variant="outline"
               size="xs"
               selected={ortho()}
               onPress={() => ortho.update((v) => !v)}
             />
-            <Button
+            <extension.ui.Button
               label={t("quickLook.wireframe")}
               variant="outline"
               size="xs"
               selected={wireframe()}
               onPress={() => wireframe.update((v) => !v)}
             />
-            <Button
+            <extension.ui.Button
               label={t("quickLook.grid")}
               variant="outline"
               size="xs"
               selected={showGrid()}
               onPress={() => showGrid.update((v) => !v)}
             />
-            <Button
+            <extension.ui.Button
               label={t("quickLook.autoRotate")}
               variant="outline"
               size="xs"
@@ -274,7 +274,7 @@ export function Model3dViewer(props: { model: Model3dPreview; compact?: boolean 
               onPress={() => autoRotate.update((v) => !v)}
             />
             <If when={props.model.thumbnailUrl.length > 0}>
-              <Button
+              <extension.ui.Button
                 label={showThumb() ? t("quickLook.view3d") : t("quickLook.thumbnail")}
                 variant="outline"
                 size="xs"
@@ -402,35 +402,35 @@ export function Model3dViewer(props: { model: Model3dPreview; compact?: boolean 
           class="min-h-8 flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border bg-card px-3 py-1.5"
         >
           <View class="flex-row flex-wrap items-center gap-x-2 gap-y-1">
-            <Text variant="detail" class="font-medium text-foreground tabular-nums">
+            <extension.ui.Text variant="detail" class="font-medium text-foreground tabular-nums">
               {fmtDim(props.model.sizeX)} × {fmtDim(props.model.sizeY)} ×{" "}
               {fmtDim(props.model.sizeZ)} {props.model.unit}
-            </Text>
-            <Text variant="detail" class="text-muted-foreground tabular-nums">
+            </extension.ui.Text>
+            <extension.ui.Text variant="detail" class="text-muted-foreground tabular-nums">
               • {t("quickLook.tris", { count: props.model.triangleCount.toLocaleString() })}
-            </Text>
-            <Text variant="detail" class="text-muted-foreground tabular-nums">
+            </extension.ui.Text>
+            <extension.ui.Text variant="detail" class="text-muted-foreground tabular-nums">
               • {t("quickLook.verts", { count: props.model.vertexCount.toLocaleString() })}
-            </Text>
+            </extension.ui.Text>
             <If when={props.model.objectCount > 1}>
-              <Text variant="detail" class="text-muted-foreground tabular-nums">
+              <extension.ui.Text variant="detail" class="text-muted-foreground tabular-nums">
                 • {t("quickLook.objects", { count: props.model.objectCount })}
-              </Text>
+              </extension.ui.Text>
             </If>
             <If when={props.model.generator.length > 0}>
-              <Badge label={props.model.generator} />
+              <extension.ui.Badge label={props.model.generator} />
             </If>
             <If when={props.model.decimated}>
-              <Badge
+              <extension.ui.Badge
                 label={t("quickLook.simplified", {
                   count: Math.round(props.model.renderedTriangles / 1000),
                 })}
               />
             </If>
           </View>
-          <Text variant="detail" class="shrink-0 text-muted-foreground">
+          <extension.ui.Text variant="detail" class="shrink-0 text-muted-foreground">
             {t("quickLook.modelHints")}
-          </Text>
+          </extension.ui.Text>
         </View>
       </If>
     </View>

@@ -1,4 +1,4 @@
-import { NshIcon } from "../../compat/host";
+import { extension } from "./plugin";
 import { t } from "./i18n";
 import { gitVisibleBadgeFor } from "./gitStatus";
 import type { GitStatusKind } from "./gitTypes";
@@ -95,14 +95,14 @@ export function GitStatusGlyph(props: {
     >
       <If when={props.withHalo}>
         <View style={{ position: "absolute", left: 0, top: 0 }}>
-          <NshIcon icon={haloSvg()} size={size()} class="text-card opacity-90" />
+          <extension.ui.SvgIcon icon={haloSvg()} size={size()} class="text-card opacity-90" />
         </View>
       </If>
       <View style={{ position: "absolute", left: 0, top: 0 }}>
-        <NshIcon icon={fillSvg()} size={size()} class={"text-[" + BADGE_COLORS[props.status][colorScheme() === "dark" ? 1 : 0] + "]"} />
+        <extension.ui.SvgIcon icon={fillSvg()} size={size()} class={"text-[" + BADGE_COLORS[props.status][colorScheme() === "dark" ? 1 : 0] + "]"} />
       </View>
       <View style={{ position: "absolute", left: 0, top: 0 }}>
-        <NshIcon icon={GLYPH_SVG[props.status]} size={size()} class="text-white" />
+        <extension.ui.SvgIcon icon={GLYPH_SVG[props.status]} size={size()} class="text-white" />
       </View>
     </View>
   );

@@ -1,5 +1,5 @@
-import type { FileEntry } from "explorer-fs";
-import { PluginHost, createJobChannels } from "../../compat/host";
+import { extension } from "./plugin";
+import type { FileEntry } from "../../../sdk/types";
 import {
   type GitEntryStatus,
   type GitEnvironment,
@@ -7,7 +7,7 @@ import {
   type GitRepoSummary,
   type GitStatusKind,
 } from "./gitTypes";
-import { getActiveGitPlugin, isGitPluginActive, OFFICIAL_GIT_PLUGIN_ID } from "./provider";
+import { isGitPluginActive } from "./provider";
 import {
   gitExecutablePath,
   gitLocalDrivesOnly,
@@ -42,9 +42,9 @@ const _gitEnv = signal<GitEnvironment>({
 let envInitialized = false;
 let envProbed = false;
 let envProbeGen = 0;
-let jobs: ReturnType<typeof createJobChannels> | undefined;
+let jobs: import("../../../sdk").JobChannels | undefined;
 function channels() {
-  return jobs ??= createJobChannels("extension", GIT_POLL_MS);
+  return jobs ??= extension.api.tasks.channels(GIT_POLL_MS);
 }
 
 /** True when the optional Git plugin is installed and enabled. */
@@ -68,7 +68,7 @@ function resetService() {
   serviceGeneration++;
   if (retryTimer !== undefined) clearTimeout(retryTimer);
   retryTimer = undefined;
-  PluginHost.stopService(OFFICIAL_GIT_PLUGIN_ID);
+  extension.api.native.stop();
 }
 
 function handleServiceFailure() {
@@ -91,12 +91,11 @@ export function callGitServiceAsync<T>(req: Record<string, unknown>): Promise<T 
   const generation = serviceGeneration;
   pendingCalls++;
   const call = serviceTail.then(async () => {
-    const plugin = getActiveGitPlugin();
+    const plugin = isGitPluginActive() ? extension.api : null;
     if (!plugin || generation !== serviceGeneration) return null;
     try {
-      const raw = await PluginHost.serviceCallAsync(plugin.id, plugin.manifest.entry, JSON.stringify(req));
+      const parsed = await plugin.native.request<ServiceEnvelope<T>>(req);
       if (!isGitPluginActive() || generation !== serviceGeneration) return null;
-      const parsed = JSON.parse(raw) as ServiceEnvelope<T>;
       if (typeof parsed?.ok !== "boolean") throw new Error("Invalid service response");
       if (req.op === "pollJob" || req.op === "takeDirtyRepos") failures = 0;
       return parsed.ok ? parsed.data ?? null : null;
@@ -382,7 +381,6 @@ export function cleanupGitStatusJobs() {
   try {
     resetService();
     failures = 0;
-    PluginHost.stopAllServices();
   } catch {
     // Ignore during headless teardown if mocked.
   }

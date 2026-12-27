@@ -4,7 +4,7 @@ export type PluginRuntime = "sidecar" | "nsh-extension";
 export interface PluginUI {
   runtime: "nsh-extension";
   entry: "ui.nshpkg";
-  api: "1.0";
+  api: "2.0";
   build: number;
 }
 export type PluginActionContext = "file" | "dir" | "background";
@@ -77,6 +77,7 @@ export interface PluginManifest {
   permissions?: PluginPermission[];
   contributes?: {
     rpc?: string[];
+    privateSettings?: Record<string, "string" | "number" | "boolean">;
     virtualFolders?: { scheme: string; protocol: string }[];
     previewers?: PluginPreviewerContribution[];
     actions?: PluginActionContribution[];

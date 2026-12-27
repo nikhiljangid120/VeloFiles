@@ -1,8 +1,7 @@
-import type { DirListing } from "explorer-fs";
-import { PluginHost } from "../compat/host";
+import type { DirListing } from "../../sdk/types";
 import { t } from "./i18n";
-import type { InstalledPlugin } from "../../sdk/types";
-type Provider = () => InstalledPlugin | null;
+import type { PluginAPI } from "../../sdk";
+type Provider = () => PluginAPI | null;
 
 interface ProviderReply {
   writable?: boolean;
@@ -21,9 +20,9 @@ interface ProviderReply {
 export async function callProvider(active: Provider, request: object): Promise<ProviderReply> {
   const plugin = active();
   if (!plugin) throw new Error(t("smartCollections.errors.unavailable"));
-  const raw = await PluginHost.serviceCallAsync(plugin.id, plugin.manifest.entry, JSON.stringify(request));
+  const reply = await plugin.native.request<ProviderReply>(request);
   if (!active()) throw new Error(t("smartCollections.errors.unavailable"));
-  return JSON.parse(raw);
+  return reply;
 }
 
 // Bound each service separately. Leave capacity for cleanup and short requests.
@@ -46,7 +45,7 @@ export async function withQuerySlot<T>(pluginId: string, work: () => Promise<T>)
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-async function cancelQuery(active: Provider, id: number, pluginId: string) {
+async function cancelQuery(active: Provider, id: number) {
   // A network drive may block inside an OS call past the cooperative deadline.
   // Never kill another service for an unknown (already released) job.
   for (const pause of [0, 50, 200, 500]) {
@@ -55,7 +54,7 @@ async function cancelQuery(active: Provider, id: number, pluginId: string) {
     const reply = await callProvider(active, { op: "cancel", id });
     if (!reply.pending) return;
   }
-  if (active()) PluginHost.stopService(pluginId);
+  active()?.native.stop();
 }
 
 export async function queryCollection(active: Provider, query: object, current = () => true) {
@@ -93,7 +92,7 @@ export async function queryCollection(active: Provider, query: object, current =
         }
       }
     } finally {
-      if (!complete) await cancelQuery(active, id, plugin.id).catch(() => {});
+      if (!complete) await cancelQuery(active, id).catch(() => {});
     }
   });
 }

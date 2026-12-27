@@ -1,20 +1,4 @@
-import {
-  CompactButton,
-  RowCheckMark,
-  checkedRow,
-  focusRing,
-  rowShape,
-  segmentTrack,
-  FileSystem,
-  showNotice,
-  Badge,
-  Button,
-  Dialog,
-  Icon,
-  Input,
-  Text,
-  TruncatedText,
-} from "../../compat/host";
+import { extension } from "./plugin";
 import { t } from "./i18n";
 import {
   closeSmartRulesTransferDialog,
@@ -153,15 +137,15 @@ export function SmartRulesTransferDialog() {
     if (selectedExportCount() === 0) return;
     try {
       const downloads =
-        FileSystem.quickAccess().find((q) => q.id === "downloads")?.path ?? FileSystem.homeDir();
+        extension.api.fs.quickAccess().find((q) => q.id === "downloads")?.path ?? extension.api.fs.homeDirectory();
       const stamp = new Date().toISOString().replace(/[:.]/g, "-");
       const dest = `${downloads.replace(/\\+$/, "")}\\velofiles-rules-${stamp}.json`;
-      FileSystem.writeTextFile(dest, buildSelectedExportText());
-      showNotice(t("tidyRules.transfer.savedFile", { path: dest }), false, undefined, {
+      extension.api.fs.writeTextFile(dest, buildSelectedExportText());
+      extension.api.window.notify(t("tidyRules.transfer.savedFile", { path: dest }), false, {
         tone: "success",
       });
     } catch (err) {
-      showNotice(err instanceof Error ? err.message : String(err), true);
+      extension.api.window.notify(err instanceof Error ? err.message : String(err), true);
     }
   };
 
@@ -202,23 +186,21 @@ export function SmartRulesTransferDialog() {
       if (!current()) return;
       closeSmartRulesTransferDialog();
       if (res.autoWatchDisabledCount > 0) {
-        showNotice(
+        extension.api.window.notify(
           t("tidyRules.transfer.importSuccessAutoPaused", {
             rules: res.rulesImported,
             paused: res.autoWatchDisabledCount,
             names: res.autoWatchDisabledNames.join("、"),
           }),
           false,
-          undefined,
           { tone: "warning", durationMs: 8000 },
         );
       } else {
-        showNotice(
+        extension.api.window.notify(
           t("tidyRules.transfer.importSuccess", {
             rules: res.rulesImported,
           }),
           false,
-          undefined,
           { tone: "success" },
         );
       }
@@ -230,7 +212,7 @@ export function SmartRulesTransferDialog() {
   };
 
   return (
-    <Dialog
+    <extension.ui.Dialog
       open={Boolean(smartRulesTransferDialog())}
       onOpenChange={(open) => {
         if (!open) closeSmartRulesTransferDialog();
@@ -241,14 +223,14 @@ export function SmartRulesTransferDialog() {
       testID="smart-rules-transfer-dialog"
       footer={
         <>
-          <Button
+          <extension.ui.Button
             label={t("common.close")}
             variant="ghost"
             size="sm"
             onPress={closeSmartRulesTransferDialog}
           />
           <If when={tab() === "export"}>
-            <Button
+            <extension.ui.Button
               testID="rules-export-save-btn"
               label={t("tidyRules.transfer.saveToDownloads")}
               icon="download"
@@ -257,7 +239,7 @@ export function SmartRulesTransferDialog() {
               disabled={selectedExportCount() === 0}
               onPress={handleSaveToDownloads}
             />
-            <Button
+            <extension.ui.Button
               testID="rules-export-copy-btn"
               label={copied() ? t("common.copied") : t("tidyRules.transfer.copyJson")}
               icon={copied() ? "check" : "copy"}
@@ -268,7 +250,7 @@ export function SmartRulesTransferDialog() {
             />
           </If>
           <If when={tab() === "import"}>
-            <Button
+            <extension.ui.Button
               testID="rules-import-commit-btn"
               label={t("tidyRules.transfer.importAction")}
               icon="check"
@@ -283,8 +265,8 @@ export function SmartRulesTransferDialog() {
     >
       <View class="gap-3">
         {/* Mode Switcher Tabs */}
-        <View style={segmentTrack()} class="flex-row items-center gap-1 border border-transparent p-1">
-          <CompactButton
+        <View style={extension.api.theme.segmentTrack()} class="flex-row items-center gap-1 border border-transparent p-1">
+          <extension.ui.CompactButton
             testID="rules-tab-export"
             selected={tab() === "export"}
             accessibilityLabel={t("tidyRules.transfer.exportTab")}
@@ -292,15 +274,15 @@ export function SmartRulesTransferDialog() {
             kind="segment"
             class="h-7 flex-1 items-center justify-center"
           >
-            <Text
+            <extension.ui.Text
               variant="control" class={`${
                 tab() === "export" ? "font-semibold text-foreground" : "text-muted-foreground"
               }`}
             >
               {t("tidyRules.transfer.exportTab")}
-            </Text>
-          </CompactButton>
-          <CompactButton
+            </extension.ui.Text>
+          </extension.ui.CompactButton>
+          <extension.ui.CompactButton
             testID="rules-tab-import"
             selected={tab() === "import"}
             accessibilityLabel={t("tidyRules.transfer.importTab")}
@@ -308,35 +290,35 @@ export function SmartRulesTransferDialog() {
             kind="segment"
             class="h-7 flex-1 items-center justify-center"
           >
-            <Text
+            <extension.ui.Text
               variant="control" class={`${
                 tab() === "import" ? "font-semibold text-foreground" : "text-muted-foreground"
               }`}
             >
               {t("tidyRules.transfer.importTab")}
-            </Text>
-          </CompactButton>
+            </extension.ui.Text>
+          </extension.ui.CompactButton>
         </View>
 
         {/* Export Tab: Selectable rule checklist (single / multi / all) */}
         <If when={tab() === "export"}>
           <View class="gap-2">
             <View class="flex-row items-center justify-between gap-2 rounded-(--radius) border border-border bg-background/60 px-3 py-1.5">
-              <Text variant="detail" class="text-muted-foreground tabular-nums">
+              <extension.ui.Text variant="detail" class="text-muted-foreground tabular-nums">
                 {t("tidyRules.transfer.exportSelectedSummary", {
                   selected: selectedExportCount(),
                   total: exportableItems().length,
                 })}
-              </Text>
+              </extension.ui.Text>
               <View class="flex-row items-center gap-1">
-                <Button
+                <extension.ui.Button
                   testID="rules-export-select-all-btn"
                   label={t("tidyRules.dryRun.selectAll")}
                   variant="ghost"
                   size="xs"
                   onPress={selectAllExport}
                 />
-                <Button
+                <extension.ui.Button
                   testID="rules-export-clear-all-btn"
                   label={t("tidyRules.dryRun.deselectAll")}
                   variant="ghost"
@@ -349,9 +331,9 @@ export function SmartRulesTransferDialog() {
             <If
               when={exportableItems().length > 0}
               else={
-                <Text variant="detail" class="py-6 text-center text-muted-foreground">
+                <extension.ui.Text variant="detail" class="py-6 text-center text-muted-foreground">
                   {t("tidyRules.transfer.noExportItems")}
-                </Text>
+                </extension.ui.Text>
               }
             >
               <Scroll class="max-h-[320px]" contentClass="gap-1.5 pr-1">
@@ -364,19 +346,19 @@ export function SmartRulesTransferDialog() {
                         selected={checked()}
                         accessibilityLabel={item().name}
                         onPress={() => toggleExportItem(item().key)}
-                        style={rowShape()}
-                        focusVisibleStyle={focusRing()}
-                        class={`flex-row items-center gap-2.5 border px-2.5 py-2 ${checkedRow(checked())}`}
+                        style={extension.api.theme.rowShape()}
+                        focusVisibleStyle={extension.api.theme.focusRing()}
+                        class={`flex-row items-center gap-2.5 border px-2.5 py-2 ${extension.api.theme.checkedRow(checked())}`}
                       >
-                        <RowCheckMark checked={checked()} />
+                        <extension.ui.RowCheckMark checked={checked()} />
                         <View class="flex-1 min-w-0 gap-0.5">
                           <View class="min-w-0 flex-row items-center gap-1.5">
-                            <TruncatedText
+                            <extension.ui.TruncatedText
                               text={item().name}
                               class="min-w-0 flex-1 truncate font-medium text-foreground"
                             />
                             <If when={scope() === "all"}>
-                              <Badge
+                              <extension.ui.Badge
                                 label={
                                   item().kind === "smart"
                                     ? t("sidebar.smartCollections")
@@ -386,7 +368,7 @@ export function SmartRulesTransferDialog() {
                               />
                             </If>
                           </View>
-                          <TruncatedText
+                          <extension.ui.TruncatedText
                             text={item().subtitle}
                             variant="caption" class="truncate text-muted-foreground"
                           />
@@ -404,10 +386,10 @@ export function SmartRulesTransferDialog() {
         <If when={tab() === "import"}>
           <View class="gap-2.5">
             <View class="flex-row items-center justify-between gap-2">
-              <Text variant="detail" class="text-muted-foreground">
+              <extension.ui.Text variant="detail" class="text-muted-foreground">
                 {t("tidyRules.transfer.pasteHint")}
-              </Text>
-              <Button
+              </extension.ui.Text>
+              <extension.ui.Button
                 label={t("tidyRules.transfer.pasteClipboard")}
                 icon="clipboard-paste"
                 variant="outline"
@@ -416,7 +398,7 @@ export function SmartRulesTransferDialog() {
               />
             </View>
 
-            <Input
+            <extension.ui.Input
               testID="rules-import-input"
               multiline
               value={importText()}
@@ -430,62 +412,62 @@ export function SmartRulesTransferDialog() {
             />
 
             <View class="flex-row items-center gap-2">
-              <Text variant="detail" class="text-muted-foreground">
+              <extension.ui.Text variant="detail" class="text-muted-foreground">
                 {t("tidyRules.transfer.importModeLabel")}:
-              </Text>
+              </extension.ui.Text>
               <View class="flex-row items-center gap-1.5">
-                <CompactButton
+                <extension.ui.CompactButton
                   testID="rules-import-merge-btn"
                   selected={importMode() === "merge"}
                   accessibilityLabel={t("tidyRules.transfer.modeMerge")}
                   onPress={() => importMode.set("merge")}
                   class="h-7 border px-2.5 items-center justify-center"
                 >
-                  <Text class="text-foreground">
+                  <extension.ui.Text class="text-foreground">
                     {t("tidyRules.transfer.modeMerge")}
-                  </Text>
-                </CompactButton>
-                <CompactButton
+                  </extension.ui.Text>
+                </extension.ui.CompactButton>
+                <extension.ui.CompactButton
                   testID="rules-import-replace-btn"
                   selected={importMode() === "replace"}
                   accessibilityLabel={t("tidyRules.transfer.modeReplace")}
                   onPress={() => importMode.set("replace")}
                   class="h-7 border px-2.5 items-center justify-center"
                 >
-                  <Text class="text-foreground">
+                  <extension.ui.Text class="text-foreground">
                     {t("tidyRules.transfer.modeReplace")}
-                  </Text>
-                </CompactButton>
+                  </extension.ui.Text>
+                </extension.ui.CompactButton>
               </View>
             </View>
 
             <If when={preview().valid}>
               <View class="gap-1.5 rounded-(--radius) border border-border bg-background/60 p-2.5">
                 <View class="flex-row items-center gap-1.5">
-                  <Icon name="check" size={13} tone="primary" />
-                  <Text class="font-medium text-foreground">
+                  <extension.ui.Icon name="check" size={13} tone="primary" />
+                  <extension.ui.Text class="font-medium text-foreground">
                     {t("tidyRules.transfer.detectedSummary", {
                       rules: preview().tidyRulesCount,
                     })}
-                  </Text>
+                  </extension.ui.Text>
                 </View>
                 <View class="flex-row flex-wrap gap-1">
                   <Each of={preview().collections} key={(c) => `c:${c.id}`}>
-                    {(col) => <Badge label={smartCollectionDisplayName(col())} />}
+                    {(col) => <extension.ui.Badge label={smartCollectionDisplayName(col())} />}
                   </Each>
                   <Each of={preview().tidyRules} key={(r) => `r:${r.id}`}>
-                    {(rule) => <Badge label={tidyRuleDisplayName(rule())} />}
+                    {(rule) => <extension.ui.Badge label={tidyRuleDisplayName(rule())} />}
                   </Each>
                 </View>
                 <If when={importAutoWatchConflicts().length > 0}>
-                  <View style={rowShape()} class="mt-1 flex-row items-start gap-1.5 bg-muted/70 px-2 py-1.5">
-                    <Icon name="alert-circle" size={13} tone="muted" class="mt-0.5 shrink-0" />
-                    <Text variant="caption" class="flex-1 text-muted-foreground">
+                  <View style={extension.api.theme.rowShape()} class="mt-1 flex-row items-start gap-1.5 bg-muted/70 px-2 py-1.5">
+                    <extension.ui.Icon name="alert-circle" size={13} tone="muted" class="mt-0.5 shrink-0" />
+                    <extension.ui.Text variant="caption" class="flex-1 text-muted-foreground">
                       {t("tidyRules.transfer.importAutoWatchWarning", {
                         count: importAutoWatchConflicts().length,
                         names: importAutoWatchConflicts().join("、"),
                       })}
-                    </Text>
+                    </extension.ui.Text>
                   </View>
                 </If>
               </View>
@@ -493,15 +475,15 @@ export function SmartRulesTransferDialog() {
 
             <If when={importError() || preview().error}>
               <View class="flex-row items-center gap-2 rounded-(--radius) border border-destructive/40 bg-destructive/10 px-3 py-2">
-                <Icon name="alert-circle" size={14} tone="destructive" />
-                <Text variant="detail" class="flex-1 text-destructive">
+                <extension.ui.Icon name="alert-circle" size={14} tone="destructive" />
+                <extension.ui.Text variant="detail" class="flex-1 text-destructive">
                   {importError() ?? preview().error}
-                </Text>
+                </extension.ui.Text>
               </View>
             </If>
           </View>
         </If>
       </View>
-    </Dialog>
+    </extension.ui.Dialog>
   );
 }

@@ -1,4 +1,4 @@
-import "./plugins";
+import "./panelRuntime";
 // Exercise the plugin settings and editor without downloading plugin packages.
 import { mount, View } from "nsh";
 import { PathPickerDialog } from "../../src/components/PathPickerDialog";

@@ -1,13 +1,6 @@
+import { extension } from "./plugin";
+import { folderTitleFromPath } from "../../../sdk/format";
 import { colorScheme } from "nsh";
-import {
-  folderTitleFromPath,
-  bumpRefreshTick,
-  Badge,
-  Button,
-  Icon,
-  Text,
-  TruncatedText,
-} from "../../compat/host";
 import { t } from "./i18n";
 import { activeSmartConditions, formatSmartConditionSummary, smartCollectionDisplayName } from "../../rules/conditions";
 import {
@@ -70,49 +63,49 @@ export function SmartCollectionBanner(props: { path: string; pane: PaneId }) {
     >
       <View class="flex-1 min-w-52 overflow-hidden flex-row items-center gap-2.5">
         <View class="size-7 shrink-0 items-center justify-center rounded-(--radius) bg-primary/12">
-          <Icon name={collection()?.icon ?? "sparkles"} size={15} tone="primary" />
+          <extension.ui.Icon name={collection()?.icon ?? "sparkles"} size={15} tone="primary" />
         </View>
         <View class="flex-1 min-w-0 overflow-hidden gap-0.5">
           <View class="min-w-0 flex-row items-center gap-2">
-            <TruncatedText
+            <extension.ui.TruncatedText
               text={title()}
               class="min-w-0 shrink truncate font-semibold text-foreground"
             />
             <If when={scopeChip().length > 0}>
-              <Badge label={scopeChip()} class="shrink-0" />
+              <extension.ui.Badge label={scopeChip()} class="shrink-0" />
             </If>
             <If when={statusText().length > 0}>
-              <Text variant="caption" class="shrink-0 text-muted-foreground tabular-nums">
+              <extension.ui.Text variant="caption" class="shrink-0 text-muted-foreground tabular-nums">
                 {statusText()}
-              </Text>
+              </extension.ui.Text>
             </If>
           </View>
-          <TruncatedText
+          <extension.ui.TruncatedText
             text={summary()}
             variant="caption" class="truncate text-muted-foreground"
           />
           <If when={(meta()?.missingRoots.length ?? 0) > 0}>
-            <Text variant="caption" style={{ color: colorScheme() === "dark" ? "#fce100" : "#9d5d00" }} class="truncate">
+            <extension.ui.Text variant="caption" style={{ color: colorScheme() === "dark" ? "#fce100" : "#9d5d00" }} class="truncate">
               {t("smartCollections.missingRootsWarn", {
                 count: meta()!.missingRoots.length,
               })}
-            </Text>
+            </extension.ui.Text>
           </If>
         </View>
       </View>
 
       <View class="shrink-0 flex-row items-center gap-1.5">
-        <Button
+        <extension.ui.Button
           testID="smart-banner-refresh-btn"
           label={t("common.refresh")}
           icon="refresh-cw"
           variant="ghost"
           size="xs"
-          onPress={() => bumpRefreshTick(props.pane)}
+          onPress={() => extension.api.workspace.refresh(props.pane)}
         />
         <If when={collection()}>
           {(col) => (
-            <Button
+            <extension.ui.Button
               testID="smart-banner-edit-btn"
               label={t("smartCollections.editRules")}
               icon="sliders-horizontal"

@@ -7,9 +7,6 @@ import activate4 from "../../plugins/image-tools/ui/Extension";
 import activate5 from "../../plugins/smart-collections/ui/Extension";
 import activate6 from "../../plugins/smart-organize/ui/Extension";
 import { provideTestSources } from "../../src/store/plugins/extensions/runtime";
-import { panelServices } from "../../src/store/plugins/extensions/services";
-import { bindHost } from "../../plugins/compat/host";
-bindHost(panelServices());
 provideTestSources({
   "official.ambient-wallpaper": activate0,
   "official.batch-number": activate1,

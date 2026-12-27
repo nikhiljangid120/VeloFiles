@@ -1,6 +1,3 @@
-import { getInstalledPlugin, activeVirtualFolderProvider } from "../../compat/host";
-import type { InstalledPlugin } from "../../../sdk/types";
-export const OFFICIAL_SMART_COLLECTIONS_PLUGIN_ID = "official.smart-collections";
-export const activeSmartCollectionsPlugin = () =>
-  activeVirtualFolderProvider(OFFICIAL_SMART_COLLECTIONS_PLUGIN_ID, "smart", "collections-v1");
-export const smartCollectionsEnabled = () => activeSmartCollectionsPlugin() !== null;
+import { extension } from "./plugin";
+export const smartCollectionsEnabled = () => extension.api.supportsFolder("smart", "collections-v1");
+export const activeSmartCollectionsPlugin = () => smartCollectionsEnabled() ? extension.api : null;

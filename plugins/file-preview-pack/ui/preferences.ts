@@ -1,7 +1,6 @@
-import { adoptPluginSettings, getSavedPluginSettingValue, setPluginSettingValue, legacyPreference } from "../../compat/host";
+import { extension } from "./plugin";
 import { signal } from "nsh";
 
-const ID = "official.file-preview-pack";
 export type PreviewModel3dCamera = "iso" | "front" | "top" | "right";
 export type PreviewModel3dBackground = "theme" | "light" | "dark";
 export type PreviewModel3dColor = "blue" | "clay" | "amber" | "teal" | "silver";
@@ -48,27 +47,8 @@ const _previewModel3dGrid = signal(true);
 const _previewModel3dWireframe = signal(false);
 const _previewModel3dAutoRotate = signal(false);
 
-const preferences = {
-  previewDetailsPane3d: ["previewDetailsPane3d", _previewDetailsPane3d],
-  previewModel3dCamera: ["previewModel3dCamera", _previewModel3dCamera],
-  previewModel3dBackground: ["previewModel3dBackground", _previewModel3dBackground],
-  previewModel3dColor: ["previewModel3dColor", _previewModel3dColor],
-  previewModel3dProjection: ["previewModel3dProjection", _previewModel3dProjection],
-  previewModel3dDetail: ["detail", _previewModel3dDetail],
-  previewModel3dGrid: ["previewModel3dGrid", _previewModel3dGrid],
-  previewModel3dWireframe: ["previewModel3dWireframe", _previewModel3dWireframe],
-  previewModel3dAutoRotate: ["previewModel3dAutoRotate", _previewModel3dAutoRotate],
-} as const;
-
 export function restorePreferences() {
-  const saved: Partial<Record<keyof typeof preferences, unknown>> = {};
-  const migrate: Array<keyof typeof preferences> = [];
-  for (const legacy of Object.keys(preferences) as Array<keyof typeof preferences>) {
-    const [key] = preferences[legacy];
-    const value = getSavedPluginSettingValue(ID, key);
-    saved[legacy] = value ?? legacyPreference(legacy);
-    if (value === undefined && saved[legacy] !== undefined) migrate.push(legacy);
-  }
+  const saved = extension.api.settings.read();
   if (typeof saved.previewDetailsPane3d === "boolean") {
     _previewDetailsPane3d.set(saved.previewDetailsPane3d);
   }
@@ -103,12 +83,12 @@ export function restorePreferences() {
     _previewModel3dProjection.set(saved.previewModel3dProjection);
   }
   if (
-    saved.previewModel3dDetail === "fast" ||
-    saved.previewModel3dDetail === "balanced" ||
-    saved.previewModel3dDetail === "high" ||
-    saved.previewModel3dDetail === "original"
+    saved.detail === "fast" ||
+    saved.detail === "balanced" ||
+    saved.detail === "high" ||
+    saved.detail === "original"
   ) {
-    _previewModel3dDetail.set(saved.previewModel3dDetail);
+    _previewModel3dDetail.set(saved.detail);
   }
   if (typeof saved.previewModel3dGrid === "boolean") {
     _previewModel3dGrid.set(saved.previewModel3dGrid);
@@ -119,12 +99,6 @@ export function restorePreferences() {
   if (typeof saved.previewModel3dAutoRotate === "boolean") {
     _previewModel3dAutoRotate.set(saved.previewModel3dAutoRotate);
   }
-  const values: Record<string, string | number | boolean> = {};
-  for (const legacy of migrate) {
-    const [key, normalized] = preferences[legacy];
-    values[key] = normalized();
-  }
-  adoptPluginSettings(ID, values);
 }
 
 export const previewDetailsPane3d = () => _previewDetailsPane3d();
@@ -139,53 +113,53 @@ export const previewModel3dAutoRotate = () => _previewModel3dAutoRotate();
 export function setPreviewDetailsPane3d(enabled: boolean) {
   if (_previewDetailsPane3d() === enabled) return;
   _previewDetailsPane3d.set(enabled);
-  setPluginSettingValue(ID, "previewDetailsPane3d", _previewDetailsPane3d());
+  extension.api.settings.set("previewDetailsPane3d", _previewDetailsPane3d());
 }
 
 export function setPreviewModel3dCamera(camera: PreviewModel3dCamera) {
   if (_previewModel3dCamera() === camera) return;
   _previewModel3dCamera.set(camera);
-  setPluginSettingValue(ID, "previewModel3dCamera", _previewModel3dCamera());
+  extension.api.settings.set("previewModel3dCamera", _previewModel3dCamera());
 }
 
 export function setPreviewModel3dBackground(bg: PreviewModel3dBackground) {
   if (_previewModel3dBackground() === bg) return;
   _previewModel3dBackground.set(bg);
-  setPluginSettingValue(ID, "previewModel3dBackground", _previewModel3dBackground());
+  extension.api.settings.set("previewModel3dBackground", _previewModel3dBackground());
 }
 
 export function setPreviewModel3dColor(color: PreviewModel3dColor) {
   if (_previewModel3dColor() === color) return;
   _previewModel3dColor.set(color);
-  setPluginSettingValue(ID, "previewModel3dColor", _previewModel3dColor());
+  extension.api.settings.set("previewModel3dColor", _previewModel3dColor());
 }
 
 export function setPreviewModel3dProjection(projection: PreviewModel3dProjection) {
   if (_previewModel3dProjection() === projection) return;
   _previewModel3dProjection.set(projection);
-  setPluginSettingValue(ID, "previewModel3dProjection", _previewModel3dProjection());
+  extension.api.settings.set("previewModel3dProjection", _previewModel3dProjection());
 }
 
 export function setPreviewModel3dDetail(detail: PreviewModel3dDetail) {
   if (_previewModel3dDetail() === detail) return;
   _previewModel3dDetail.set(detail);
-  setPluginSettingValue(ID, "detail", _previewModel3dDetail());
+  extension.api.settings.set("detail", _previewModel3dDetail());
 }
 
 export function setPreviewModel3dGrid(enabled: boolean) {
   if (_previewModel3dGrid() === enabled) return;
   _previewModel3dGrid.set(enabled);
-  setPluginSettingValue(ID, "previewModel3dGrid", _previewModel3dGrid());
+  extension.api.settings.set("previewModel3dGrid", _previewModel3dGrid());
 }
 
 export function setPreviewModel3dWireframe(enabled: boolean) {
   if (_previewModel3dWireframe() === enabled) return;
   _previewModel3dWireframe.set(enabled);
-  setPluginSettingValue(ID, "previewModel3dWireframe", _previewModel3dWireframe());
+  extension.api.settings.set("previewModel3dWireframe", _previewModel3dWireframe());
 }
 
 export function setPreviewModel3dAutoRotate(enabled: boolean) {
   if (_previewModel3dAutoRotate() === enabled) return;
   _previewModel3dAutoRotate.set(enabled);
-  setPluginSettingValue(ID, "previewModel3dAutoRotate", _previewModel3dAutoRotate());
+  extension.api.settings.set("previewModel3dAutoRotate", _previewModel3dAutoRotate());
 }

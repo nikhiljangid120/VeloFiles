@@ -1,6 +1,5 @@
 import { PluginViews } from "./src/components/ExtensionSlots";
 import { features, extensionTint } from "./src/store/plugins/extensions/kernel";
-import { ExtensionSlot } from "./src/components/ExtensionSlots";
 import { ExtensionDialog } from "./src/components/ExtensionSlots";
 import { startExtensions } from "./src/store/plugins/extensions/runtime";
 import { containerShape, panelStyle } from "./src/ui/chrome";
@@ -249,7 +248,6 @@ function App(props: { windowId: string; onCloseWindow: () => void }) {
         onDragLeave={windowTabDrop.leave}
         onDrop={windowTabDrop.drop}
       />
-      <ExtensionSlot name="background" />
       <PluginViews slot="window.background" />
 
       {/* One continuous tint over the wallpaper or DWM material. A separate
@@ -431,7 +429,6 @@ function App(props: { windowId: string; onCloseWindow: () => void }) {
 
       <ExplorerDialogs />
       <BatchRenameDialog />
-      <ExtensionSlot name="dialogs" />
       <PluginViews slot="window.dialogs" />
       <TransferConflictDialog />
       <PropertiesDialog />

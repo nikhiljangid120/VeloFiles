@@ -1,33 +1,5 @@
-import {
-  CompactButton,
-  Checkbox,
-  SelectField,
-  compactPress,
-  focusRing,
-  panelStyle,
-  rowFeedback,
-  rowShape,
-  segmentTrack,
-  FileSystem,
-  folderTitleFromPath,
-  localizedQuickAccessLabel,
-  activePathPicker,
-  pickFolder,
-  currentPath,
-  HOME_VIEW_PATH,
-  navigate,
-  TAG_COLORS,
-  Switch,
-  Button,
-  Dialog,
-  Field,
-  Icon,
-  IconButton,
-  Input,
-  Text,
-  TooltipBubble,
-  TruncatedText,
-} from "../../compat/host";
+import { extension } from "./plugin";
+import { folderTitleFromPath } from "../../../sdk/format";
 import {
   type SmartConditionField,
   SMART_OPS_BY_FIELD,
@@ -107,9 +79,9 @@ export function SmartCollectionDialog() {
 
   const quickFolders = () => {
     const allowed = new Set(["downloads", "desktop", "documents", "pictures", "videos"]);
-    return FileSystem.quickAccess()
+    return extension.api.fs.quickAccess()
       .filter((item) => allowed.has(item.id))
-      .map((item) => ({ ...item, label: localizedQuickAccessLabel(item.id, item.label) }));
+      .map((item) => ({ ...item, label: extension.api.format.quickAccessLabel(item.id, item.label) }));
   };
 
   const customQuickFolders = () => {
@@ -146,7 +118,7 @@ export function SmartCollectionDialog() {
     } else {
       const init = dlg.initial;
       const defaultDownloads =
-        FileSystem.quickAccess().find((q) => q.id === "downloads")?.path ?? FileSystem.homeDir();
+        extension.api.fs.quickAccess().find((q) => q.id === "downloads")?.path ?? extension.api.fs.homeDirectory();
       name.set(init?.name ?? "");
       icon.set(init?.icon ?? "sparkles");
       roots.set(init?.roots && init.roots.length > 0 ? [...init.roots] : [defaultDownloads]);
@@ -187,8 +159,8 @@ export function SmartCollectionDialog() {
 
   const pickRootFolder = async (saveQuick = false) => {
     const dialog = smartCollectionDialog();
-    const picked = await pickFolder(
-      roots()[roots().length - 1] ?? FileSystem.homeDir(),
+    const picked = await extension.api.window.pickFolder(
+      roots()[roots().length - 1] ?? extension.api.fs.homeDirectory(),
       saveQuick ? t("smartCollections.editor.pickQuickFolderTitle") : t("smartCollections.editor.pickFolderTitle"),
     );
     if (!picked || smartCollectionDialog() !== dialog) return;
@@ -274,7 +246,7 @@ export function SmartCollectionDialog() {
     } else {
       const created = createSmartCollection(draft);
       closeSmartCollectionDialog();
-      navigate(smartViewPath(created.id));
+      extension.api.workspace.navigate(smartViewPath(created.id));
     }
   };
 
@@ -282,16 +254,16 @@ export function SmartCollectionDialog() {
     const col = pendingDeleteSmartCollection();
     if (!col) return;
     const targetPath = smartViewPath(col.id);
-    const wasActive = currentPath() === targetPath;
+    const wasActive = extension.api.workspace.currentDirectory() === targetPath;
     cancelDeleteSmartCollection();
     deleteSmartCollection(col.id);
-    if (wasActive) navigate(HOME_VIEW_PATH);
+    if (wasActive) extension.api.workspace.navigate(extension.api.workspace.home);
   };
 
   return (
     <>
-    <Dialog
-      open={Boolean(smartCollectionDialog()) && !activePathPicker()}
+    <extension.ui.Dialog
+      open={Boolean(smartCollectionDialog()) && !extension.api.window.picking()}
       onOpenChange={(open) => {
         if (!open) closeSmartCollectionDialog();
       }}
@@ -305,13 +277,13 @@ export function SmartCollectionDialog() {
       testID="smart-collection-dialog"
       footer={
         <>
-          <Button
+          <extension.ui.Button
             label={t("common.cancel")}
             variant="ghost"
             size="sm"
             onPress={closeSmartCollectionDialog}
           />
-          <Button
+          <extension.ui.Button
             testID="smart-dialog-save-btn"
             label={isEdit() ? t("common.save") : t("common.create")}
             variant="primary"
@@ -325,7 +297,7 @@ export function SmartCollectionDialog() {
       <Scroll class="max-h-[480px]" contentClass="gap-4 pr-1">
         {/* 1. Name & Icon */}
         <View class="gap-2.5">
-          <Field
+          <extension.ui.Field
             label={t("smartCollections.editor.nameLabel")}
             ref={(r) => {
               nameInput = r;
@@ -341,22 +313,22 @@ export function SmartCollectionDialog() {
           />
 
           <View class="gap-1.5">
-            <Text variant="detail" class="font-medium text-muted-foreground">
+            <extension.ui.Text variant="detail" class="font-medium text-muted-foreground">
               {t("smartCollections.editor.iconLabel")}
-            </Text>
+            </extension.ui.Text>
             <View class="flex-row flex-wrap gap-1">
               <Each of={SMART_COLLECTION_ICONS} key={(ic) => ic}>
                 {(ic) => {
                   const selected = () => icon() === ic();
                   return (
-                    <CompactButton
+                    <extension.ui.CompactButton
                       selected={selected()}
                       accessibilityLabel={ic()}
                       onPress={() => icon.set(ic())}
                       class="size-7 items-center justify-center border"
                     >
-                      <Icon name={ic()} size={14} tone={selected() ? "primary" : "muted"} />
-                    </CompactButton>
+                      <extension.ui.Icon name={ic()} size={14} tone={selected() ? "primary" : "muted"} />
+                    </extension.ui.CompactButton>
                   );
                 }}
               </Each>
@@ -365,12 +337,12 @@ export function SmartCollectionDialog() {
         </View>
 
         {/* 2. Search Scopes (Directories) */}
-        <View style={panelStyle("card")} class="gap-2 border bg-card p-3">
+        <View style={extension.api.theme.panelStyle("card")} class="gap-2 border bg-card p-3">
           <View class="flex-row items-center justify-between gap-2">
-            <Text variant="section" class="text-foreground">
+            <extension.ui.Text variant="section" class="text-foreground">
               {t("smartCollections.editor.scopesTitle")}
-            </Text>
-            <Button
+            </extension.ui.Text>
+            <extension.ui.Button
               testID="smart-dialog-add-folder-btn"
               label={t("smartCollections.editor.addFolder")}
               icon="folder-plus"
@@ -383,21 +355,21 @@ export function SmartCollectionDialog() {
           <If
             when={roots().length > 0}
             else={
-              <Text variant="detail" class="text-muted-foreground">
+              <extension.ui.Text variant="detail" class="text-muted-foreground">
                 {t("smartCollections.editor.noScopes")}
-              </Text>
+              </extension.ui.Text>
             }
           >
             <View class="gap-1">
               <Each of={roots()} key={(r) => r}>
                 {(dir) => (
                   <View class="h-7 flex-row items-center gap-2 rounded-(--radius) border border-border bg-card px-2">
-                    <Icon name="folder" size={13} tone="folder" class="shrink-0" />
-                    <TruncatedText
+                    <extension.ui.Icon name="folder" size={13} tone="folder" class="shrink-0" />
+                    <extension.ui.TruncatedText
                       text={dir()}
                       class="flex-1 min-w-0 truncate text-foreground"
                     />
-                    <IconButton
+                    <extension.ui.IconButton
                       icon="x"
                       size="xs"
                       accessibilityLabel={t("smartCollections.editor.removeFolder", {
@@ -415,43 +387,43 @@ export function SmartCollectionDialog() {
           {/* Quick-add built-in folders (row 1) & user-saved custom folders (row 2) */}
           <View class="gap-1.5 pt-0.5">
             <View class="flex-row flex-wrap items-center gap-1.5">
-              <Text variant="caption" class="text-muted-foreground">
+              <extension.ui.Text variant="caption" class="text-muted-foreground">
                 {t("smartCollections.editor.quickAdd")}:
-              </Text>
+              </extension.ui.Text>
               <Each of={quickFolders()} key={(q) => q.id}>
                 {(q) => (
-                  <CompactButton
+                  <extension.ui.CompactButton
                     accessibilityLabel={q().label}
                     onPress={() => addRootPath(q().path)}
                     class="h-6 flex-row items-center gap-1 border px-2"
                   >
-                    <Icon name="plus" size={10} tone="muted" />
-                    <Text variant="control" class="text-foreground">{q().label}</Text>
-                  </CompactButton>
+                    <extension.ui.Icon name="plus" size={10} tone="muted" />
+                    <extension.ui.Text variant="control" class="text-foreground">{q().label}</extension.ui.Text>
+                  </extension.ui.CompactButton>
                 )}
               </Each>
             </View>
             <View class="flex-row flex-wrap items-center gap-1.5">
-              <Text variant="caption" class="text-muted-foreground">
+              <extension.ui.Text variant="caption" class="text-muted-foreground">
                 {t("smartCollections.editor.savedQuickAdd")}:
-              </Text>
+              </extension.ui.Text>
               <Each of={customQuickFolders()} key={(q) => q.path}>
                 {(q) => (
                   <View class="h-6 flex-row items-center rounded-full border border-border bg-card pl-2 pr-1">
                     <BaseButton
-                      tooltip={<TooltipBubble label={q().path} />}
+                      tooltip={<extension.ui.TooltipBubble label={q().path} />}
                       accessibilityLabel={q().label}
                       onPress={() => addRootPath(q().path)}
                       class="h-full flex-row items-center gap-1 pr-1 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-ring"
                     >
-                      <Icon name="plus" size={10} tone="primary" />
-                      <Text variant="control" class="max-w-[120px] truncate text-foreground">
+                      <extension.ui.Icon name="plus" size={10} tone="primary" />
+                      <extension.ui.Text variant="control" class="max-w-[120px] truncate text-foreground">
                         {q().label}
-                      </Text>
+                      </extension.ui.Text>
                     </BaseButton>
                     <BaseButton
                       tooltip={
-                        <TooltipBubble
+                        <extension.ui.TooltipBubble
                           label={t("smartCollections.editor.removeQuickFolder", { name: q().label })}
                         />
                       }
@@ -459,67 +431,67 @@ export function SmartCollectionDialog() {
                         name: q().label,
                       })}
                       onPress={() => removeSmartQuickFolder(q().path)}
-                      style={{ ...rowShape(), ...compactPress().transition }}
-                      activeStyle={compactPress().activeStyle}
-                      focusVisibleStyle={focusRing()}
-                      class={`size-4 items-center justify-center ${rowFeedback()}`}
+                      style={{ ...extension.api.theme.rowShape(), ...extension.api.theme.compactPress().transition }}
+                      activeStyle={extension.api.theme.compactPress().activeStyle}
+                      focusVisibleStyle={extension.api.theme.focusRing()}
+                      class={`size-4 items-center justify-center ${extension.api.theme.rowFeedback()}`}
                     >
-                      <Icon name="x" size={9} tone="muted" />
+                      <extension.ui.Icon name="x" size={9} tone="muted" />
                     </BaseButton>
                   </View>
                 )}
               </Each>
-              <CompactButton
+              <extension.ui.CompactButton
                 testID="smart-quick-add-custom-btn"
                 accessibilityLabel={t("smartCollections.editor.pickQuickFolderTitle")}
                 onPress={() => void pickRootFolder(true)}
                 class="h-6 flex-row items-center gap-1 border border-dashed px-2"
               >
-                <Icon name="folder-plus" size={10} tone="muted" />
-                <Text variant="caption" class="text-muted-foreground">
+                <extension.ui.Icon name="folder-plus" size={10} tone="muted" />
+                <extension.ui.Text variant="caption" class="text-muted-foreground">
                   {t("smartCollections.editor.addQuickFolder")}
-                </Text>
-              </CompactButton>
+                </extension.ui.Text>
+              </extension.ui.CompactButton>
             </View>
           </View>
 
           {/* Subfolder recursion & depth */}
           <View class="flex-row flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
             <View class="flex-row items-center gap-2">
-              <Switch size="sm"
+              <extension.ui.Switch size="sm"
                 testID="smart-dialog-recursive-switch"
                 checked={recursive()}
                 onCheckedChange={(checked) => recursive.set(checked)}
                 accessibilityLabel={t("smartCollections.editor.includeSubfolders")}
               />
-              <Text class="text-foreground">
+              <extension.ui.Text class="text-foreground">
                 {t("smartCollections.editor.includeSubfolders")}
-              </Text>
+              </extension.ui.Text>
             </View>
 
             <If when={recursive()}>
               <View class="flex-row items-center gap-1">
-                <Text variant="caption" class="text-muted-foreground">
+                <extension.ui.Text variant="caption" class="text-muted-foreground">
                   {t("smartCollections.editor.maxDepth")}:
-                </Text>
+                </extension.ui.Text>
                 <Each of={DEPTH_CHOICES} key={(d) => d}>
                   {(d) => {
                     const selected = () => maxDepth() === d();
                     return (
-                      <CompactButton
+                      <extension.ui.CompactButton
                         selected={selected()}
                         accessibilityLabel={String(d())}
                         onPress={() => maxDepth.set(d())}
                         class="h-6 min-w-6 items-center justify-center border px-1.5"
                       >
-                        <Text
+                        <extension.ui.Text
                           variant="control" class={`tabular-nums ${
                             selected() ? "font-semibold text-foreground" : "text-muted-foreground"
                           }`}
                         >
                           {d()}
-                        </Text>
-                      </CompactButton>
+                        </extension.ui.Text>
+                      </extension.ui.CompactButton>
                     );
                   }}
                 </Each>
@@ -529,14 +501,14 @@ export function SmartCollectionDialog() {
         </View>
 
         {/* 3. Match Mode & Dynamic Conditions */}
-        <View style={panelStyle("card")} class="gap-2 border bg-card p-3">
+        <View style={extension.api.theme.panelStyle("card")} class="gap-2 border bg-card p-3">
           <View class="flex-row flex-wrap items-center justify-between gap-2">
             <View class="flex-row items-center gap-1.5">
-              <Text variant="section" class="text-foreground">
+              <extension.ui.Text variant="section" class="text-foreground">
                 {t("smartCollections.editor.rulesTitle")}
-              </Text>
-              <View style={segmentTrack()} class="flex-row items-center border border-border p-0.5">
-                <CompactButton
+              </extension.ui.Text>
+              <View style={extension.api.theme.segmentTrack()} class="flex-row items-center border border-border p-0.5">
+                <extension.ui.CompactButton
                   testID="smart-match-all-btn"
                   selected={matchMode() === "all"}
                   accessibilityLabel={t("smartCollections.editor.matchAll")}
@@ -544,7 +516,7 @@ export function SmartCollectionDialog() {
                   kind="segment"
                   class="h-6 px-2 items-center justify-center"
                 >
-                  <Text
+                  <extension.ui.Text
                     variant="control" class={`${
                       matchMode() === "all"
                         ? "font-semibold text-foreground"
@@ -552,9 +524,9 @@ export function SmartCollectionDialog() {
                     }`}
                   >
                     {t("smartCollections.editor.matchAll")}
-                  </Text>
-                </CompactButton>
-                <CompactButton
+                  </extension.ui.Text>
+                </extension.ui.CompactButton>
+                <extension.ui.CompactButton
                   testID="smart-match-any-btn"
                   selected={matchMode() === "any"}
                   accessibilityLabel={t("smartCollections.editor.matchAny")}
@@ -562,7 +534,7 @@ export function SmartCollectionDialog() {
                   kind="segment"
                   class="h-6 px-2 items-center justify-center"
                 >
-                  <Text
+                  <extension.ui.Text
                     variant="control" class={`${
                       matchMode() === "any"
                         ? "font-semibold text-foreground"
@@ -570,10 +542,10 @@ export function SmartCollectionDialog() {
                     }`}
                   >
                     {t("smartCollections.editor.matchAny")}
-                  </Text>
-                </CompactButton>
+                  </extension.ui.Text>
+                </extension.ui.CompactButton>
               </View>
-              <CompactButton
+              <extension.ui.CompactButton
                 testID="smart-select-conditions-btn"
                 selected={selectConditions()}
                 accessibilityLabel={t("smartCollections.editor.selectConditionsA11y")}
@@ -581,9 +553,9 @@ export function SmartCollectionDialog() {
                 class="h-7 flex-row items-center gap-1 border px-2"
               >
                 <If when={selectConditions()}>
-                  <Icon name="check" size={11} tone="primary" />
+                  <extension.ui.Icon name="check" size={11} tone="primary" />
                 </If>
-                <Text
+                <extension.ui.Text
                   variant="control" class={`tabular-nums ${
                     selectConditions()
                       ? "font-semibold text-foreground"
@@ -593,11 +565,11 @@ export function SmartCollectionDialog() {
                   {selectConditions() && conditions().length > 0
                     ? `${t("smartCollections.editor.selectConditions")} (${selectedConditionCount()}/${conditions().length})`
                     : t("smartCollections.editor.selectConditions")}
-                </Text>
-              </CompactButton>
+                </extension.ui.Text>
+              </extension.ui.CompactButton>
             </View>
 
-            <Button
+            <extension.ui.Button
               testID="smart-dialog-add-cond-btn"
               label={t("smartCollections.editor.addCondition")}
               icon="plus"
@@ -610,9 +582,9 @@ export function SmartCollectionDialog() {
           <If
             when={conditions().length > 0}
             else={
-              <Text variant="detail" class="text-muted-foreground">
+              <extension.ui.Text variant="detail" class="text-muted-foreground">
                 {t("smartCollections.editor.noConditionsHint")}
-              </Text>
+              </extension.ui.Text>
             }
           >
             <View class="gap-1.5">
@@ -632,7 +604,7 @@ export function SmartCollectionDialog() {
                       }`}
                     >
                       <If when={selectConditions()}>
-                        <Checkbox
+                        <extension.ui.Checkbox
                           size="sm"
                           testID={`smart-cond-check-${cond().id}`}
                           checked={isRowSelected()}
@@ -642,7 +614,7 @@ export function SmartCollectionDialog() {
                         />
                       </If>
                       {/* Field Picker */}
-                      <SelectField
+                      <extension.ui.SelectField
                         compact
                         width={96}
                         accessibilityLabel={t("smartCollections.editor.fieldA11y")}
@@ -652,7 +624,7 @@ export function SmartCollectionDialog() {
                       />
 
                       {/* Operator Picker */}
-                      <SelectField
+                      <extension.ui.SelectField
                         compact
                         width={112}
                         accessibilityLabel={t("smartCollections.editor.operatorA11y")}
@@ -664,7 +636,7 @@ export function SmartCollectionDialog() {
                       {/* Value Editor adapted by field */}
                       <View class="flex-1 min-w-0 flex-row items-center gap-1">
                         <If when={cond().field === "name"}>
-                          <Input
+                          <extension.ui.Input
                             value={cond().value}
                             onChange={(val) => updateCondition(cond().id, { value: val })}
                             placeholder={
@@ -677,7 +649,7 @@ export function SmartCollectionDialog() {
                             accessibilityLabel={t("smartCollections.editor.valueA11y")}
                             class="h-7 flex-1"
                           />
-                          <CompactButton
+                          <extension.ui.CompactButton
                             selected={Boolean(cond().caseSensitive)}
                             accessibilityLabel={t("smartCollections.editor.caseSensitive")}
                             onPress={() =>
@@ -687,18 +659,18 @@ export function SmartCollectionDialog() {
                             }
                             class="h-7 px-1.5 shrink-0 items-center justify-center border"
                           >
-                            <Text
+                            <extension.ui.Text
                               variant="control" class={`font-medium ${
                                 cond().caseSensitive ? "text-primary" : "text-muted-foreground"
                               }`}
                             >
                               Aa
-                            </Text>
-                          </CompactButton>
+                            </extension.ui.Text>
+                          </extension.ui.CompactButton>
                         </If>
 
                         <If when={cond().field === "extension"}>
-                          <Input
+                          <extension.ui.Input
                             value={cond().value}
                             onChange={(val) => updateCondition(cond().id, { value: val })}
                             placeholder="stl, obj, glb, 3mf"
@@ -708,7 +680,7 @@ export function SmartCollectionDialog() {
                         </If>
 
                         <If when={cond().field === "category"}>
-                          <SelectField
+                          <extension.ui.SelectField
                             compact
                             width="fill"
                             accessibilityLabel={t("smartCollections.editor.valueA11y")}
@@ -719,7 +691,7 @@ export function SmartCollectionDialog() {
                         </If>
 
                         <If when={cond().field === "size"}>
-                          <Input
+                          <extension.ui.Input
                             value={sizeParts().amount}
                             onChange={(val) => updateCondition(cond().id, sizePatch(val, sizeParts().unit))}
                             placeholder="100"
@@ -731,13 +703,13 @@ export function SmartCollectionDialog() {
                               {(u) => {
                                 const selected = () => sizeParts().unit === u();
                                 return (
-                                  <CompactButton
+                                  <extension.ui.CompactButton
                                     selected={selected()}
                                     accessibilityLabel={u()}
                                     onPress={() => updateCondition(cond().id, sizePatch(sizeParts().amount, u()))}
                                     class="h-7 px-1.5 items-center justify-center border"
                                   >
-                                    <Text
+                                    <extension.ui.Text
                                       variant="control" class={`${
                                         selected()
                                           ? "font-semibold text-foreground"
@@ -745,8 +717,8 @@ export function SmartCollectionDialog() {
                                       }`}
                                     >
                                       {u()}
-                                    </Text>
-                                  </CompactButton>
+                                    </extension.ui.Text>
+                                  </extension.ui.CompactButton>
                                 );
                               }}
                             </Each>
@@ -754,7 +726,7 @@ export function SmartCollectionDialog() {
                         </If>
 
                         <If when={cond().field === "modified"}>
-                          <Input
+                          <extension.ui.Input
                             value={Number.isFinite(cond().numberValue) ? String(cond().numberValue) : cond().value}
                             onChange={(val) => {
                               const parsed = parseConditionNumber(val);
@@ -766,9 +738,9 @@ export function SmartCollectionDialog() {
                             accessibilityLabel={t("smartCollections.editor.daysA11y")}
                             class="h-7 w-20 tabular-nums"
                           />
-                          <Text variant="detail" class="text-muted-foreground">
+                          <extension.ui.Text variant="detail" class="text-muted-foreground">
                             {t("smartCollections.editor.daysUnit")}
-                          </Text>
+                          </extension.ui.Text>
                         </If>
 
                         <If when={cond().field === "entryType"}>
@@ -777,13 +749,13 @@ export function SmartCollectionDialog() {
                               {(et) => {
                                 const selected = () => (cond().value || "file") === et();
                                 return (
-                                  <CompactButton
+                                  <extension.ui.CompactButton
                                     selected={selected()}
                                     accessibilityLabel={t(`smartCollections.entryTypes.${et()}`)}
                                     onPress={() => updateCondition(cond().id, { value: et() })}
                                     class="h-7 flex-1 items-center justify-center border"
                                   >
-                                    <Text
+                                    <extension.ui.Text
                                       variant="control" class={`${
                                         selected()
                                           ? "font-semibold text-foreground"
@@ -791,8 +763,8 @@ export function SmartCollectionDialog() {
                                       }`}
                                     >
                                       {t(`smartCollections.entryTypes.${et()}`)}
-                                    </Text>
-                                  </CompactButton>
+                                    </extension.ui.Text>
+                                  </extension.ui.CompactButton>
                                 );
                               }}
                             </Each>
@@ -803,17 +775,17 @@ export function SmartCollectionDialog() {
                           <If
                             when={cond().op === "hasColor"}
                             else={
-                              <Text variant="detail" class="px-1 text-muted-foreground">
+                              <extension.ui.Text variant="detail" class="px-1 text-muted-foreground">
                                 {t("smartCollections.editor.noValueNeeded")}
-                              </Text>
+                              </extension.ui.Text>
                             }
                           >
                             <View class="flex-row items-center gap-1.5 px-1">
-                              <Each of={TAG_COLORS} key={(tc) => tc.id}>
+                              <Each of={extension.api.tags.colors} key={(tc) => tc.id}>
                                 {(tc) => {
                                   const selected = () => cond().value === tc().id;
                                   return (
-                                    <CompactButton
+                                    <extension.ui.CompactButton
                                       selected={selected()}
                                       accessibilityLabel={t(`tags.${tc().id}`)}
                                       onPress={() => updateCondition(cond().id, { value: tc().id })}
@@ -824,7 +796,7 @@ export function SmartCollectionDialog() {
                                         style={{ backgroundColor: tc().hex }}
                                         class="size-3 rounded-full"
                                       />
-                                    </CompactButton>
+                                    </extension.ui.CompactButton>
                                   );
                                 }}
                               </Each>
@@ -833,7 +805,7 @@ export function SmartCollectionDialog() {
                         </If>
                       </View>
 
-                      <IconButton
+                      <extension.ui.IconButton
                         icon="x"
                         size="xs"
                         accessibilityLabel={t("smartCollections.editor.removeCondition")}
@@ -854,15 +826,15 @@ export function SmartCollectionDialog() {
               testID="smart-dialog-error"
               class="flex-row items-center gap-2 rounded-(--radius) border border-destructive/40 bg-destructive/10 px-3 py-2"
             >
-              <Icon name="alert-circle" size={14} tone="destructive" class="shrink-0" />
-              <Text variant="detail" class="flex-1 text-destructive">{msg()}</Text>
+              <extension.ui.Icon name="alert-circle" size={14} tone="destructive" class="shrink-0" />
+              <extension.ui.Text variant="detail" class="flex-1 text-destructive">{msg()}</extension.ui.Text>
             </View>
           )}
         </If>
       </Scroll>
-    </Dialog>
+    </extension.ui.Dialog>
 
-    <Dialog
+    <extension.ui.Dialog
       open={Boolean(pendingDeleteSmartCollection())}
       onOpenChange={(open) => {
         if (!open) cancelDeleteSmartCollection();
@@ -879,13 +851,13 @@ export function SmartCollectionDialog() {
       testID="smart-delete-confirm-dialog"
       footer={
         <>
-          <Button
+          <extension.ui.Button
             label={t("common.cancel")}
             variant="ghost"
             size="sm"
             onPress={cancelDeleteSmartCollection}
           />
-          <Button
+          <extension.ui.Button
             testID="smart-delete-confirm-btn"
             label={t("common.delete")}
             variant="danger"

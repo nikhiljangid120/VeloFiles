@@ -62,7 +62,7 @@ export function parseManifestJson(raw: string): PluginManifest | null {
       (obj.runtime !== "sidecar" && obj.runtime !== "nsh-extension") ||
       (obj.runtime === "nsh-extension" && (!obj.ui || obj.entry !== "ui.nshpkg")) ||
       (obj.ui !== undefined && (obj.ui?.runtime !== "nsh-extension" || obj.ui.entry !== "ui.nshpkg" ||
-        obj.ui.api !== "1.0" || !Number.isSafeInteger(obj.ui.build) || obj.ui.build < 1)) ||
+        obj.ui.api !== "2.0" || !Number.isSafeInteger(obj.ui.build) || obj.ui.build < 1)) ||
       typeof obj.entry !== "string"
     ) {
       return null;

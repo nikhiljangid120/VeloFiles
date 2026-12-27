@@ -1,16 +1,6 @@
+import { extension } from "./plugin";
 import { colorScheme } from "nsh";
 import { t } from "./i18n";
-import {
-  currentPath,
-  isNonDirectoryPath,
-  rowShape,
-  rowFeedback,
-  focusRing,
-  Icon,
-  Separator,
-  Text,
-  TooltipBubble,
-} from "../../compat/host";
 import { isGitStatusActive, gitRepoSummaryFor, triggerGitStatusRefresh } from "./gitStatus";
 import { gitShowStatusBarBranch } from "./preferences";
 import { Button as BaseButton } from "nsh/base";
@@ -18,8 +8,8 @@ import { Button as BaseButton } from "nsh/base";
 export function Status() {
   const gitSummary = () => {
     if (!isGitStatusActive() || !gitShowStatusBarBranch()) return null;
-    const p = currentPath();
-    if (!p || isNonDirectoryPath(p)) return null;
+    const p = extension.api.workspace.currentDirectory();
+    if (!p || extension.api.workspace.isVirtual(p)) return null;
     return gitRepoSummaryFor(p);
   };
   return (
@@ -46,16 +36,16 @@ export function Status() {
         };
         return (
           <>
-            <Separator vertical class="h-3 shrink-0" />
+            <extension.ui.Separator vertical class="h-3 shrink-0" />
             <BaseButton
               testID="statusbar-git-pill"
               accessibilityLabel={tooltipText()}
-              onPress={() => triggerGitStatusRefresh(currentPath())}
-              style={rowShape()}
-              focusVisibleStyle={focusRing()}
-              class={`h-6 shrink-0 flex-row items-center gap-1 px-1.5 ${rowFeedback()}`}
+              onPress={() => triggerGitStatusRefresh(extension.api.workspace.currentDirectory())}
+              style={extension.api.theme.rowShape()}
+              focusVisibleStyle={extension.api.theme.focusRing()}
+              class={`h-6 shrink-0 flex-row items-center gap-1 px-1.5 ${extension.api.theme.rowFeedback()}`}
             >
-              <Icon
+              <extension.ui.Icon
                 name="git-branch"
                 size={11}
                 tone={
@@ -66,27 +56,27 @@ export function Status() {
                       : "primary"
                 }
               />
-              <Text variant="detail" class="max-w-36 truncate font-medium text-foreground">
+              <extension.ui.Text variant="detail" class="max-w-36 truncate font-medium text-foreground">
                 {repo().branch}
-              </Text>
+              </extension.ui.Text>
               <If when={repo().ahead > 0 || repo().behind > 0}>
-                <Text variant="detail" class="text-muted-foreground tabular-nums">
+                <extension.ui.Text variant="detail" class="text-muted-foreground tabular-nums">
                   {`${repo().ahead > 0 ? `↑${repo().ahead}` : ""}${
                     repo().ahead > 0 && repo().behind > 0 ? " " : ""
                   }${repo().behind > 0 ? `↓${repo().behind}` : ""}`}
-                </Text>
+                </extension.ui.Text>
               </If>
               <If when={repo().conflictCount > 0}>
-                <Text variant="detail" style={{ color: colorScheme() === "dark" ? "#fce100" : "#9d5d00" }} class="font-medium tabular-nums">
+                <extension.ui.Text variant="detail" style={{ color: colorScheme() === "dark" ? "#fce100" : "#9d5d00" }} class="font-medium tabular-nums">
                   {`${repo().conflictCount}!`}
-                </Text>
+                </extension.ui.Text>
               </If>
               <If when={repo().conflictCount === 0 && dirtyTotal() > 0}>
-                <Text variant="detail" class="text-destructive tabular-nums">
+                <extension.ui.Text variant="detail" class="text-destructive tabular-nums">
                   {`•${dirtyTotal()}`}
-                </Text>
+                </extension.ui.Text>
               </If>
-              <TooltipBubble label={tooltipText()} placement="top" />
+              <extension.ui.TooltipBubble label={tooltipText()} placement="top" />
             </BaseButton>
           </>
         );

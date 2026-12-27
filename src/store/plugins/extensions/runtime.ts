@@ -11,7 +11,11 @@ import { createAPI, registration, restoreRegistration, setReady } from "./regist
 type Factory = (api: ReturnType<typeof createAPI>) => () => void;
 let testSources: Record<string, Factory> = {};
 export function provideTestSources(sources: Record<string, Factory>) {
-  if (appInfo().development) testSources = sources;
+  if (!appInfo().development) return;
+  testSources = sources;
+  // Unit fixtures also exercise plugin domain functions outside mounted windows.
+  // Registration alone grants no active capabilities until a verified build is ready.
+  for (const activate of Object.values(sources)) activate(createAPI());
 }
 
 const prefix = app.id + ".";

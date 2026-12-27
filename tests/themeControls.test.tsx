@@ -1,11 +1,12 @@
 import { expect, open, test } from "nsh/test";
+import { panelInventory } from "./fixtures/panelInventory";
 import { DESKTOP } from "./testHelpers";
 
 const entry = "./fixtures/themeControls.tsx";
 
 for (const label of ["Collection", "Organizer"]) {
   test(label + " keeps checkbox state and updates dependent condition selectors", async () => {
-    const app = await open(entry, DESKTOP);
+    const app = await open(entry, { ...DESKTOP, modules: panelInventory });
     await app.press("label:" + label);
     const smart = label === "Collection";
     await app.waitFor(smart ? "id:smart-collection-dialog" : "id:tidy-rule-dialog");
@@ -31,7 +32,7 @@ for (const label of ["Collection", "Organizer"]) {
 }
 
 test("3D settings retain independent segment and swatch selections", async () => {
-  const app = await open(entry, DESKTOP);
+  const app = await open(entry, { ...DESKTOP, modules: panelInventory });
   const choices = ["camera-front", "proj-orthographic", "bg-dark", "color-clay", "detail-high"];
   for (const choice of choices) await app.press("id:preview-3d-" + choice);
   for (const choice of choices) {

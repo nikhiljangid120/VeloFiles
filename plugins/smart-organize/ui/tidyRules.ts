@@ -1,3 +1,5 @@
+import { extension } from "./plugin";
+import { folderTitleFromPath, isTagColor } from "../../../sdk/format";
 import { assertTidySource, confirmedTidyPaths, moveTidyFile, type TidySnapshot } from "./tidyIdentity";
 import { tidyTagsMatch } from "./tidyQuery";
 import { buildTidyPlan, draftItem, finalizeTidyItems } from "./tidyPlan";
@@ -12,27 +14,7 @@ import {
 } from "./tidyTemplates";
 import { applyTidyTags, replayTidyFiles } from "./tidyReplay";
 import { inSmartScope } from "../../rules/smartScope";
-import {
-  FileSystem,
-  OsShell,
-  folderTitleFromPath,
-  beginOperation,
-  showNotice,
-  pathConflict,
-  reservePaths,
-  discardPluginHistory,
-  pushUndo,
-  invalidateFolderSizesForPaths,
-  bumpRefreshTickAllWindows,
-  bumpTrashVersion,
-  normalizePathKey,
-  refreshGlobalDrives,
-  clearTagsOnPaths,
-  hasTag,
-  isTagColor,
-  migrateMovedTags,
-} from "../../compat/host";
-import type { ConflictPolicy, FileEntry, TransferPair } from "explorer-fs";
+import type { ConflictPolicy, FileEntry, TransferPair } from "../../../sdk/types";
 import { t } from "./i18n";
 import { rememberTidyOutput } from "./tidyWatch";
 import { activeOrganizerPlugin, tidyEnabled } from "./provider";
@@ -54,7 +36,7 @@ export {
   getTidyRuleActions, isTempDownloadEntry, resolveTidyDestDir, resolveTidyRenameTarget, tidyRuleDisplayName,
 } from "./tidyTemplates";
 
-import { batch, computed, linkedSignal, signal, Storage } from "nsh";
+import { batch, computed, linkedSignal, signal } from "nsh";
 
 interface TidyTagUndoOp {
   path: string;
@@ -256,13 +238,13 @@ export type TidyRuleDialogState =
   | { mode: "edit"; ruleId: string }
   | null;
 
-const TIDY_STORAGE_KEY = "explorer.tidyRules.v1";
-const TIDY_AUDIT_STORAGE_KEY = "explorer.tidyAudit.v1";
+const TIDY_STORAGE_KEY = "rules";
+const TIDY_AUDIT_STORAGE_KEY = "audit";
 const MAX_AUDIT_LOG_ENTRIES = 30;
 
 function resolveDownloadsFolder(): string {
-  const quick = FileSystem.quickAccess();
-  return quick.find((q) => q.id === "downloads")?.path ?? FileSystem.homeDir();
+  const quick = extension.api.fs.quickAccess();
+  return quick.find((q) => q.id === "downloads")?.path ?? extension.api.fs.homeDirectory();
 }
 
 export function buildDefaultTidyRules(): TidyRule[] {
@@ -448,14 +430,14 @@ const _auditLog = signal<TidyRunLogEntry[]>([]);
 const _transferDialog = signal<SmartRulesTransferDialogState>(null);
 
 function persistAuditLog(list: TidyRunLogEntry[]) {
-  void Storage.setItem(TIDY_AUDIT_STORAGE_KEY, JSON.stringify(list)).catch(() => {});
+  void extension.api.storage.set(TIDY_AUDIT_STORAGE_KEY, list as unknown as import("../../../sdk").Json).catch(() => {});
 }
 
 function loadAudit() {
-  return Storage.getItem(TIDY_AUDIT_STORAGE_KEY)
+  return extension.api.storage.get(TIDY_AUDIT_STORAGE_KEY)
     .then((raw) => {
       if (!raw) return;
-      const parsed = JSON.parse(raw);
+      const parsed: unknown = raw;
       if (!Array.isArray(parsed)) return;
       const clean = parsed.filter(
         (item): item is TidyRunLogEntry =>
@@ -475,15 +457,15 @@ function loadAudit() {
 }
 
 function persistTidyRules(list: TidyRule[]) {
-  void Storage.setItem(TIDY_STORAGE_KEY, JSON.stringify(list)).catch(() => {});
+  void extension.api.storage.set(TIDY_STORAGE_KEY, list as unknown as import("../../../sdk").Json).catch(() => {});
 }
 
 let hydration: Promise<void> | undefined;
 export function loadTidyRules(): Promise<void> {
-  return hydration ??= Promise.all([loadAudit(), Storage.getItem(TIDY_STORAGE_KEY)])
+  return hydration ??= Promise.all([loadAudit(), extension.api.storage.get(TIDY_STORAGE_KEY)])
     .then(async ([, raw]) => {
       if (_tidyRulesVersion()) return;
-      const parsed = raw ? JSON.parse(raw) : buildDefaultTidyRules();
+      const parsed = raw ? raw : buildDefaultTidyRules();
       if (!Array.isArray(parsed)) return;
       const clean = parsed
         .map((item) => sanitizeTidyRule(item))
@@ -497,7 +479,7 @@ export function loadTidyRules(): Promise<void> {
         if (error) {
           rule.enabled = false;
           rule.autoWatch = false;
-          showNotice(tidyRuleDisplayName(rule) + " — " + error, true);
+          extension.api.window.notify(tidyRuleDisplayName(rule) + " — " + error, true);
         }
       }
       batch(() => {
@@ -553,16 +535,16 @@ export function getTidyRule(id: string | null | undefined): TidyRule | undefined
 }
 
 export function tidyRulesForFolder(folderPath: string): TidyRule[] {
-  const key = normalizePathKey(folderPath);
+  const key = extension.api.format.pathKey(folderPath);
   if (!key) return [];
-  return _tidyRules().filter((r) => r.enabled && normalizePathKey(r.targetFolder) === key);
+  return _tidyRules().filter((r) => r.enabled && extension.api.format.pathKey(r.targetFolder) === key);
 }
 
 export function autoWatchTidyRulesForFolder(folderPath: string): TidyRule[] {
-  const key = normalizePathKey(folderPath);
+  const key = extension.api.format.pathKey(folderPath);
   if (!key) return [];
   return _tidyRules().filter(
-    (r) => r.enabled && Boolean(r.autoWatch) && normalizePathKey(r.targetFolder) === key,
+    (r) => r.enabled && Boolean(r.autoWatch) && extension.api.format.pathKey(r.targetFolder) === key,
   );
 }
 
@@ -575,7 +557,7 @@ export function autoWatchTargets(): AutoWatchTarget[] {
   const byKey = new Map<string, AutoWatchTarget>();
   for (const rule of _tidyRules()) {
     if (!rule.enabled || !rule.autoWatch || !rule.targetFolder.trim()) continue;
-    const k = normalizePathKey(rule.targetFolder);
+    const k = extension.api.format.pathKey(rule.targetFolder);
     if (!k) continue;
     const prev = byKey.get(k);
     if (!prev) {
@@ -632,7 +614,7 @@ function resolveStaticMoveDest(
   const hasToken = raw.includes("{");
   if (!hasToken) {
     const abs = isAbsoluteWindowsPath(raw) ? raw : joinPath(sourceFolder, raw);
-    const key = normalizePathKey(abs);
+    const key = extension.api.format.pathKey(abs);
     return key ? { baseKey: key, landsInSubdir: false } : null;
   }
 
@@ -640,13 +622,13 @@ function resolveStaticMoveDest(
   const firstTokenIdx = raw.indexOf("{");
   const staticHead = raw.slice(0, firstTokenIdx);
   if (!staticHead) {
-    const srcKey = normalizePathKey(sourceFolder);
+    const srcKey = extension.api.format.pathKey(sourceFolder);
     return srcKey ? { baseKey: srcKey, landsInSubdir: true } : null;
   }
   const abs = isAbsoluteWindowsPath(staticHead)
     ? staticHead
     : joinPath(sourceFolder, staticHead);
-  const key = normalizePathKey(abs);
+  const key = extension.api.format.pathKey(abs);
   return key ? { baseKey: key, landsInSubdir: true } : null;
 }
 
@@ -692,7 +674,7 @@ function detectTidyRuleCycleAgainst(
     return {
       id,
       displayName,
-      srcKey: normalizePathKey(rule.targetFolder),
+      srcKey: extension.api.format.pathKey(rule.targetFolder),
       recursive: rule.recursive,
       moveDest: lastMove ? resolveStaticMoveDest(lastMove.destTemplate, rule.targetFolder) : null,
     };
@@ -760,7 +742,7 @@ function validateAutoWatchLoopSafetyAgainst(
   if (actions.some((a) => a.kind === "trash" || a.kind === "extract")) {
     return t("tidyRules.manualOnly");
   }
-  const srcKey = normalizePathKey(candidate.targetFolder);
+  const srcKey = extension.api.format.pathKey(candidate.targetFolder);
   const visitedKeys = new Set<string>(srcKey ? [srcKey] : []);
   let curKey = srcKey;
   for (const act of actions) {
@@ -947,7 +929,7 @@ async function setRuleFlag(id: string, flag: "enabled" | "autoWatch", value: boo
     if (getTidyRule(id) !== existing) return false;
     const problem = err ?? validateAutoWatchLoopSafety({ ...existing, [flag]: true }, id);
     if (problem) {
-      showNotice(problem, true);
+      extension.api.window.notify(problem, true);
       return false;
     }
   }
@@ -1059,16 +1041,16 @@ async function ensureDirTracked(dirPath: string, createdDirs?: CreatedDir[]): Pr
   const missingChain: string[] = [];
   let cur: string | null = dirPath;
   while (cur) {
-    const found = await FileSystem.statEntries([cur]);
+    const found = await extension.api.fs.statEntries([cur]);
     if (found.length > 0 && found[0].isDir) break;
     missingChain.push(cur);
-    cur = FileSystem.parentDir(cur);
+    cur = extension.api.fs.parentDirectory(cur);
   }
   for (let i = missingChain.length - 1; i >= 0; i--) {
     const target = missingChain[i];
-    const parent = FileSystem.parentDir(target);
+    const parent = extension.api.fs.parentDirectory(target);
     if (!parent) continue;
-    const identity = await FileSystem.createTidyDir(target);
+    const identity = await extension.api.fs.createDirectory(target);
     if (identity) createdDirs?.push({ path: target, identity });
   }
 }
@@ -1095,7 +1077,7 @@ export async function executeTidyPlan(
         item.actions.some((a) => a.kind === "extract" || a.kind === "trash"))) return false;
     if (plan.rulesVersion !== undefined) {
       const rule = getTidyRule(item.ruleId);
-      if (!rule || normalizePathKey(rule.targetFolder) !== normalizePathKey(plan.folderPath) ||
+      if (!rule || extension.api.format.pathKey(rule.targetFolder) !== extension.api.format.pathKey(plan.folderPath) ||
           !inSmartScope(item.entry.path, rule.targetFolder, rule.recursive ? rule.maxDepth : 1)) {
         throw new Error(t("tidyRules.stale"));
       }
@@ -1106,13 +1088,13 @@ export async function executeTidyPlan(
     const paths = [item.entry.path];
     for (const { action, target } of item.steps) {
       if (!target) continue;
-      const parent = action.kind === "move" && FileSystem.parentDir(target);
+      const parent = action.kind === "move" && extension.api.fs.parentDirectory(target);
       if (parent) paths.push(parent);
       paths.push(target);
     }
-    if (trigger === "auto" && (pathConflict({ write: paths }) ||
-        item.requiresVacated?.some((path) => busySources.has(normalizePathKey(path))))) {
-      busySources.add(normalizePathKey(item.entry.path));
+    if (trigger === "auto" && (extension.api.fs.conflict({ write: paths }) ||
+        item.requiresVacated?.some((path) => busySources.has(extension.api.format.pathKey(path))))) {
+      busySources.add(extension.api.format.pathKey(item.entry.path));
       busyPaths.push(item.entry.path);
       return false;
     }
@@ -1136,14 +1118,14 @@ export async function executeTidyPlan(
     };
   }
 
-  const release = reservePaths({
+  const release = extension.api.fs.reserve({
     write,
     trash: targets.some((i) => i.willTrash) ? "add" : undefined,
   });
   if (typeof release === "string") throw new Error(release);
   const snapshots: TidySnapshot[] = [];
   const deferredPaths: string[] = [];
-  const operation = beginOperation("operation", { hidden: true });
+  const operation = extension.api.tasks.begin();
   const movedPairs: TransferPair[] = [];
   const affectedPaths = new Set<string>();
   const pendingTags: TidyTagUndoOp[] = [];
@@ -1171,8 +1153,8 @@ export async function executeTidyPlan(
       try {
         // Never start a rename/extract chain if its prerequisite was deselected,
         // deferred or failed. Only a completed move can release a path.
-        if (item.requiresVacated && (item.requiresVacated.some((p) => !vacated.has(normalizePathKey(p))) ||
-            (await FileSystem.statEntries(item.requiresVacated)).length)) {
+        if (item.requiresVacated && (item.requiresVacated.some((p) => !vacated.has(extension.api.format.pathKey(p))) ||
+            (await extension.api.fs.statEntries(item.requiresVacated)).length)) {
           skippedCount++;
           if (trigger === "auto") deferredPaths.push(origPath);
           else errors.push(t("tidyRules.dependencySkipped", { name: item.entry.name }));
@@ -1182,8 +1164,8 @@ export async function executeTidyPlan(
           if (!tidyTagsMatch(origPath, item.queryTags)) throw new Error(t("tidyRules.stale"));
         };
         const [live] = plan.rulesVersion === undefined
-          ? await FileSystem.statEntries([origPath])
-          : await FileSystem.statScopedFile(plan.folderPath, origPath);
+          ? await extension.api.fs.statEntries([origPath])
+          : await extension.api.fs.statScopedFile(plan.folderPath, origPath);
         if (!live || live.isDir || live.modifiedMs !== item.entry.modifiedMs || live.size !== item.entry.size) {
           if (trigger === "auto" && live) deferredPaths.push(origPath);
           else errors.push(t("tidyRules.stale"));
@@ -1205,11 +1187,11 @@ export async function executeTidyPlan(
           checkTags();
           if (from !== curPath) throw new Error(t("tidyRules.stale"));
           if (step.kind === "move" || step.kind === "rename") {
-            const parent = target && FileSystem.parentDir(target);
+            const parent = target && extension.api.fs.parentDirectory(target);
             if (!target || !parent) throw new Error(t("tidyRules.stale"));
             if (step.kind === "move") {
               await ensureDirTracked(parent, createdDirs);
-              if (step.conflictPolicy === "skip" && (await FileSystem.statEntries([target])).length) {
+              if (step.conflictPolicy === "skip" && (await extension.api.fs.statEntries([target])).length) {
                 if (stepApplied) errors.push(t("tidyRules.stale"));
                 skippedByConflict = true;
                 break;
@@ -1230,7 +1212,7 @@ export async function executeTidyPlan(
             }
           } else if (step.kind === "extract") {
             const destDir = target;
-            const parentDir = destDir && FileSystem.parentDir(destDir);
+            const parentDir = destDir && extension.api.fs.parentDirectory(destDir);
             if (!destDir || !parentDir) throw new Error(t("tidyRules.stale"));
             await ensureDirTracked(parentDir, createdDirs);
             if (!active()) break;
@@ -1239,7 +1221,7 @@ export async function executeTidyPlan(
             checkTags();
             // Extraction can leave partial output even when it reports an error.
             affectedPaths.add(destDir);
-            await FileSystem.extractArchiveFresh(curPath, destDir);
+            await extension.api.fs.extractArchiveFresh(curPath, destDir);
             extractedCount += 1;
             stepApplied = true;
             if (step.trashArchiveAfter) {
@@ -1270,8 +1252,8 @@ export async function executeTidyPlan(
         errors.push(`${item.entry.name}: ${msg}`);
       } finally {
         // Keep earlier successful steps undoable even when a later step fails.
-        if (normalizePathKey(curPath) !== normalizePathKey(origPath)) {
-          vacated.add(normalizePathKey(origPath));
+        if (extension.api.format.pathKey(curPath) !== extension.api.format.pathKey(origPath)) {
+          vacated.add(extension.api.format.pathKey(origPath));
           rememberTidyOutput(origPath, curPath, stamp);
           const pair = { from: origPath, to: curPath };
           movedPairs.push(pair);
@@ -1280,13 +1262,13 @@ export async function executeTidyPlan(
       }
     }
 
-    if (movedPairs.length) migrateMovedTags(movedPairs);
+    if (movedPairs.length) extension.api.tags.move(movedPairs);
     // Never undo an existing tag we did not add ourselves.
     if (pendingTags.length) {
       const expected = new Map(pendingTags.map((op) => [op.path, op.stamp!]));
       const confirmed = new Set(await confirmedTidyPaths(expected, expectedTags));
       if (confirmed.size !== expected.size) errors.push(t("tidyRules.stale"));
-      tagOps = pendingTags.filter((op) => confirmed.has(op.path) && !hasTag(op.path, op.color));
+      tagOps = pendingTags.filter((op) => confirmed.has(op.path) && !extension.api.tags.has(op.path, op.color));
     }
     applyTidyTags(tagOps, false);
     taggedCount = tagOps.length;
@@ -1301,15 +1283,15 @@ export async function executeTidyPlan(
           // or one missing destination will prevent undo of every surviving move.
           let partial = false;
           try {
-            trashedCount = await OsShell.trashEntriesAsync(confirmed);
+            trashedCount = await extension.api.fs.trash(confirmed);
           } catch (err) {
             errors.push(String(err));
             partial = true;
           }
-          const removed = new Set(await FileSystem.confirmedMissingPaths(confirmed));
+          const removed = new Set(await extension.api.fs.confirmedMissingPaths(confirmed));
           for (const path of removed) affectedPaths.add(path);
           if (partial) trashedCount = removed.size;
-          clearTagsOnPaths([...removed]);
+          extension.api.tags.clear([...removed]);
           for (let i = movedPairs.length - 1; i >= 0; i--) {
             if (removed.has(movedPairs[i].to)) {
               movedPairs.splice(i, 1);
@@ -1325,7 +1307,7 @@ export async function executeTidyPlan(
     release();
     operation.finish(errors.length > 0 ? "failed" : "completed");
     // The undo list excludes recycled files and extracted directories.
-    invalidateFolderSizesForPaths([...affectedPaths]);
+    extension.api.fs.invalidateSizes([...affectedPaths]);
   }
 
   const appliedCount = movedCount + renamedCount + taggedCount + extractedCount + trashedCount;
@@ -1351,25 +1333,24 @@ export async function executeTidyPlan(
     _auditLog.set(nextLog);
     persistAuditLog(nextLog);
   }
-  if (appliedCount && !undoable) pushUndo(null);
+  if (appliedCount && !undoable) extension.api.history.push(null);
   if (undoable && auditLogId) {
     const record = _auditLog().find((entry) => entry.id === auditLogId)!;
     const folderLabel = folderTitleFromPath(plan.folderPath);
     const undoCount = movedPairs.length + tagOps.length;
-    pushUndo({
-      kind: "plugin",
+    extension.api.history.push({
       pairs: movedPairs,
-      owner: "official.smart-organize", historyId: auditLogId,
-      replayPlugin: (undo) => replayTidy(record, undo),
+      historyId: auditLogId,
+      replay: (undo) => replayTidy(record, undo),
       label: t("tidyRules.histBatch", { count: undoCount, folder: folderLabel }),
     });
   }
   if (trashedCount > 0) {
-    bumpTrashVersion();
-    refreshGlobalDrives();
+    extension.api.workspace.refreshTrash();
+    extension.api.workspace.refreshDrives();
   }
   if (appliedCount > 0) {
-    bumpRefreshTickAllWindows();
+    extension.api.workspace.refreshAll();
   }
 
   const undoAction =
@@ -1383,12 +1364,11 @@ export async function executeTidyPlan(
       : undefined;
 
   if (errors.length > 0 && appliedCount === 0) {
-    showNotice(t("tidyRules.execFailed", { error: errors[0] }), true);
+    extension.api.window.notify(t("tidyRules.execFailed", { error: errors[0] }), true);
   } else if (errors.length > 0) {
-    showNotice(
+    extension.api.window.notify(
       t("tidyRules.execPartial", { count: appliedCount, failed: errors.length }),
       false,
-      undefined,
       { tone: "warning", action: undoAction, durationMs: 6500 },
     );
   } else if (appliedCount > 0 && (trigger !== "auto" || tidyAutoWatchNotify())) {
@@ -1399,7 +1379,7 @@ export async function executeTidyPlan(
         : undoable
           ? t("tidyRules.execSuccessUndoable", { count: appliedCount })
           : t("tidyRules.execSuccess", { count: appliedCount });
-    showNotice(msg, false, undefined, {
+    extension.api.window.notify(msg, false, {
       tone: "success",
       action: undoAction,
       durationMs: trigger === "auto" ? 7000 : 5000,
@@ -1443,14 +1423,14 @@ async function replayTidy(record: TidyRunLogEntry, undo: boolean): Promise<boole
   const paths = affected.flatMap((p) => [p.from, p.to]);
   // Older audit entries only stored strings and cannot establish ownership.
   const owned = (entry.createdDirs ?? []).filter((dir) => dir?.path && dir.identity);
-  const release = reservePaths({
+  const release = extension.api.fs.reserve({
     write: [...paths, ...tags.map((op) => op.path), ...owned.map((dir) => dir.path)],
   });
   if (typeof release === "string") {
-    showNotice(release, true);
+    extension.api.window.notify(release, true);
     return false;
   }
-  const operation = beginOperation("operation", { hidden: true });
+  const operation = extension.api.tasks.begin();
   let failed = false;
   try {
     if (!(await operation.ready) || operation.disposed) return false;
@@ -1464,7 +1444,7 @@ async function replayTidy(record: TidyRunLogEntry, undo: boolean): Promise<boole
     // those we actually created in this redo, including its completed prefix.
     const created = !undo && entry.progress ? owned : [];
     await replayTidyFiles(entry, pairs, undo, async (from, to, stamp) => {
-      const parent = FileSystem.parentDir(to);
+      const parent = extension.api.fs.parentDirectory(to);
       if (parent) await ensureDirTracked(parent, undo ? undefined : created);
       const next = await moveTidyFile(from, to, stamp);
       if (!undo) entry.createdDirs = created;
@@ -1473,12 +1453,12 @@ async function replayTidy(record: TidyRunLogEntry, undo: boolean): Promise<boole
     });
     if (undo) {
       for (const dir of owned.sort((a, b) => b.path.length - a.path.length)) {
-        await FileSystem.removeCreatedDir(dir.path, dir.identity).catch(() => false);
+        await extension.api.fs.removeCreatedDirectory(dir.path, dir.identity).catch(() => false);
       }
       entry.createdDirs = undefined;
     }
     save(true);
-    showNotice(t(undo ? "tidyRules.rollbackSuccess" : "tidyRules.execSuccessUndoable", {
+    extension.api.window.notify(t(undo ? "tidyRules.rollbackSuccess" : "tidyRules.execSuccessUndoable", {
       count: affected.length + tags.length,
       folder: folderTitleFromPath(entry.folderPath),
     }));
@@ -1486,11 +1466,11 @@ async function replayTidy(record: TidyRunLogEntry, undo: boolean): Promise<boole
   } catch (e) {
     failed = true;
     if (entry.progress) save(false);
-    showNotice(t("tidyRules.rollbackPartial", { error: String(e) }), true);
+    extension.api.window.notify(t("tidyRules.rollbackPartial", { error: String(e) }), true);
     return false;
   } finally {
-    invalidateFolderSizesForPaths(paths);
-    bumpRefreshTickAllWindows();
+    extension.api.fs.invalidateSizes(paths);
+    extension.api.workspace.refreshAll();
     release();
     operation.finish(failed ? "failed" : "completed");
   }
@@ -1500,7 +1480,7 @@ export async function rollbackTidyAuditEntry(logId: string): Promise<boolean> {
   const entry = _auditLog().find((e) => e.id === logId);
   if (!entry || entry.rolledBack || (!entry.pairs.length && !entry.tagOps?.length)) return false;
   if (!(await replayTidy(entry, true))) return false;
-  discardPluginHistory("official.smart-organize", logId);
+  extension.api.history.discard(logId);
   return true;
 }
 

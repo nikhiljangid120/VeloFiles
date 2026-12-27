@@ -10,7 +10,7 @@ import { parseManifestJson } from "../src/store/plugins/registry";
 test("only declared extension runtimes and positive builds enter the UI registry", () => {
   const pure = { ...manifest, runtime: "nsh-extension", entry: "ui.nshpkg", permissions: [], contributes: {} };
   expect(parseManifestJson(JSON.stringify(pure))?.runtime).toBe("nsh-extension");
-  for (const ui of [undefined, null, { ...pure.ui, api: "3.0" }, { ...pure.ui, build: 0 }]) {
+  for (const ui of [undefined, null, { ...pure.ui, api: "1.0" }, { ...pure.ui, api: "3.0" }, { ...pure.ui, build: 0 }]) {
     expect(parseManifestJson(JSON.stringify({ ...pure, ui }))).toBeNull();
   }
   expect(parseManifestJson(JSON.stringify({ ...manifest, ui: undefined }))?.runtime).toBe("sidecar");

@@ -1,4 +1,4 @@
-import type { FileEntry, FileKind } from "explorer-fs";
+import type { FileEntry, FileKind } from "../../../sdk/types";
 import { t } from "./i18n";
 import type { TidyAction, TidyRule } from "./tidyRules";
 const TEMP_DOWNLOAD_EXTS = new Set<string>([

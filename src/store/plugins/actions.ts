@@ -1,4 +1,3 @@
-import registry from "../../../plugin-registry.json";
 import { Clipboard } from "nsh";
 import type { FileEntry } from "explorer-fs";
 import { PluginHost } from "plugin-host";
@@ -81,11 +80,10 @@ export async function invokePluginAction(
   };
 
   try {
-    const request = { plugin, action, entries, currentDir, settings };
+    const request = { action, entries, currentDir, settings };
     if (await handler?.onAction?.(request)) return;
     let clipboardText = "";
-    if (plugin.manifest.permissions?.includes("clipboard:read") && (action.readClipboard ??
-        registry.legacyClipboardActions.includes(plugin.id + ":" + action.id))) {
+    if (plugin.manifest.permissions?.includes("clipboard:read") && action.readClipboard === true) {
       try {
         clipboardText =
           (await Promise.race([

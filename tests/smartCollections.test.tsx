@@ -1,3 +1,4 @@
+import { panelInventory } from "./fixtures/panelInventory";
 // Headless desktop E2E tests for opt-in Smart Collections (`smart://`), Settings toggle, Sidebar, and Rule Editor.
 import { expect, open, test } from "nsh/test";
 import { FileSystem } from "explorer-fs";
@@ -18,7 +19,7 @@ test("Smart Collection folder picker keeps the draft and distinguishes quick fol
   try {
     const dirA = FileSystem.createDir(fixture, "folderA");
     const dirB = FileSystem.createDir(fixture, "folderB");
-    const app = await open("./fixtures/pluginFolders.tsx", DESKTOP);
+    const app = await open("./fixtures/pluginFolders.tsx", { ...DESKTOP, modules: panelInventory });
     await app.press("label:Create collection");
     await app.waitFor("id:smart-dialog-name-input");
     await app.type("id:smart-dialog-name-input", "Unfinished draft");

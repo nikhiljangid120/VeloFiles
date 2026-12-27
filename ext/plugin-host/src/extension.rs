@@ -15,6 +15,11 @@ pub(super) struct UiPackage {
     build: u32,
 }
 
+// Older descriptors remain readable for migration and downgrade checks only.
+pub(super) fn requires_update(m: &MinimalManifest) -> bool {
+    m.ui.as_ref().is_some_and(|ui| ui.api != "2.0")
+}
+
 pub(super) fn validate(m: &MinimalManifest) -> Result<(), String> {
     if m.runtime == "nsh-extension" {
         if m.ui.is_none()
@@ -34,7 +39,7 @@ pub(super) fn validate(m: &MinimalManifest) -> Result<(), String> {
         if !matches!(m.runtime.as_str(), "nsh-extension" | "sidecar")
             || ui.runtime != "nsh-extension"
             || ui.entry != "ui.nshpkg"
-            || ui.api != "1.0"
+            || !matches!(ui.api.as_str(), "1.0" | "2.0")
             || ui.build == 0
             || (m.runtime == "sidecar" && m.entry.eq_ignore_ascii_case(&ui.entry))
         {
@@ -54,11 +59,12 @@ fn verify_ui(
     // capabilities, revocations and the persistent rollback floor on activation.
     let package = trust.verify(bytes, "").map_err(|e| e.to_string())?;
     let extension = package.extension.ok_or("Expected an NSH extension")?;
-    if package.app.id != format!("{APP_ID}.{}", m.id)
+    if ui.api != "2.0"
+        || package.app.id != format!("{APP_ID}.{}", m.id)
         || package.app.version != m.version
         || package.app.build != u64::from(ui.build)
         || extension.host != APP_ID
-        || extension.api != nsh_package::ApiVersion::new(1, 0)
+        || extension.api != nsh_package::ApiVersion::new(2, 0)
     {
         return Err("Extension does not match this plugin release".into());
     }
@@ -180,7 +186,7 @@ mod tests {
     fn require_matching_ui_and_no_native_access_for_ui_only() {
         let mut manifest = json!({"id":"official.demo","name":"Demo","version":"1.0.0",
             "runtime":"nsh-extension","entry":"ui.nshpkg",
-            "ui":{"runtime":"nsh-extension","entry":"ui.nshpkg","api":"1.0","build":3}});
+            "ui":{"runtime":"nsh-extension","entry":"ui.nshpkg","api":"2.0","build":3}});
         let m = serde_json::from_value(manifest.clone()).unwrap();
         validate(&m).unwrap();
         use nsh_package::{
@@ -202,12 +208,17 @@ mod tests {
             4_102_444_800,
         );
         let contents = Contents::new(app, "export default function activate() {}")
-            .extension(Extension::new(APP_ID, ApiVersion::new(1, 0)));
+            .extension(Extension::new(APP_ID, ApiVersion::new(2, 0)));
         let bytes = build(&contents, &leaf, &cert).unwrap();
         let mut trust = TrustStore::new();
         assert!(verify_ui(&bytes, &m, &trust).is_err());
         trust.add_root(root.public());
         verify_ui(&bytes, &m, &trust).unwrap();
+        let mut previous = manifest.clone();
+        previous["ui"]["api"] = json!("1.0");
+        let previous: MinimalManifest = serde_json::from_value(previous).unwrap();
+        assert!(requires_update(&previous));
+        assert!(verify_ui(&bytes, &previous, &trust).is_err());
         assert!(verify_ui(&bytes[..16], &m, &trust).is_err());
         manifest["ui"]["build"] = json!(4);
         assert!(

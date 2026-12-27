@@ -1,12 +1,6 @@
-import {
-  FileSystem,
-  archiveStemName,
-  folderTitleFromPath,
-  numberedCopyVariant,
-  normalizePathKey,
-  hasTag,
-} from "../../compat/host";
-import type { FileEntry } from "explorer-fs";
+import { extension } from "./plugin";
+import { folderTitleFromPath } from "../../../sdk/format";
+import type { FileEntry } from "../../../sdk/types";
 import { t } from "./i18n";
 import { inSmartScope } from "../../rules/smartScope";
 import type { TagColor } from "../../../sdk/types";
@@ -52,7 +46,7 @@ export async function buildTidyPlan(folderPath: string, rules: TidyRule[], versi
       if (entry.isDir) continue;
       if (!inSmartScope(entry.path, rule.targetFolder, rule.recursive ? rule.maxDepth : 1) ||
           entry.name !== folderTitleFromPath(entry.path)) throw new Error(t("tidyRules.stale"));
-      const entryKey = normalizePathKey(entry.path);
+      const entryKey = extension.api.format.pathKey(entry.path);
       if (claimedPaths.has(entryKey)) continue;
       if (isTempDownloadEntry(entry)) {
         skippedTempCount += 1;
@@ -117,17 +111,17 @@ export function draftItem(
     if (action.kind === "move" || action.kind === "rename") {
       target = action.kind === "move"
         ? copies.get(index) ?? joinPath(resolveTidyDestDir(action.destTemplate, current, base, now), current.name)
-        : joinPath(FileSystem.parentDir(from) ?? base, resolveTidyRenameTarget(action.nameTemplate, current, now));
-      if (normalizePathKey(from) === normalizePathKey(target)) continue;
+        : joinPath(extension.api.fs.parentDirectory(from) ?? base, resolveTidyRenameTarget(action.nameTemplate, current, now));
+      if (extension.api.format.pathKey(from) === extension.api.format.pathKey(target)) continue;
       current = { ...current, path: target, name: folderTitleFromPath(target) };
     } else if (action.kind === "extract") {
-      if (!FileSystem.isSupportedArchive(from)) continue;
-      const parent = FileSystem.parentDir(from) ?? base;
-      const template = action.destTemplate.trim() || archiveStemName(current.name);
+      if (!extension.api.fs.isSupportedArchive(from)) continue;
+      const parent = extension.api.fs.parentDirectory(from) ?? base;
+      const template = action.destTemplate.trim() || extension.api.format.archiveStem(current.name);
       target = extractDestDir = resolveTidyDestDir(template, current, parent, now);
       willTrash = action.trashArchiveAfter;
     } else if (action.kind === "tag") {
-      if (hasTag(entry.path, action.color) || tagColors.includes(action.color)) continue;
+      if (extension.api.tags.has(entry.path, action.color) || tagColors.includes(action.color)) continue;
       tagColors.push(action.color);
     } else {
       willTrash = true;
@@ -136,7 +130,7 @@ export function draftItem(
     if (willTrash) break;
   }
   return {
-    id: ruleId + "::" + normalizePathKey(entry.path), entry, ruleId, ruleName, base, now, actions, steps,
+    id: ruleId + "::" + extension.api.format.pathKey(entry.path), entry, ruleId, ruleName, base, now, actions, steps,
     tagColors, willTrash, extractDestDir,
     destPath: current.path !== entry.path ? current.path : extractDestDir,
   };
@@ -147,13 +141,13 @@ export function draftItem(
  * can produce more paths through later templates. No guesses reach execution. */
 export async function resolveTidyDestinations(
   drafts: Draft[],
-  stat: (paths: string[]) => Promise<{ path: string }[]> = (paths) => FileSystem.statEntries(paths),
+  stat: (paths: string[]) => Promise<{ path: string }[]> = (paths) => extension.api.fs.statEntries(paths),
 ): Promise<TidyPlanItem[]> {
   const disk = new Map<string, boolean>();
   for (;;) {
     const missing = new Map<string, string>();
     const exists = (path: string) => {
-      const k = normalizePathKey(path);
+      const k = extension.api.format.pathKey(path);
       if (!disk.has(k)) missing.set(k, path);
       return disk.get(k) === true;
     };
@@ -163,14 +157,14 @@ export async function resolveTidyDestinations(
     for (let offset = 0; offset < paths.length; offset += 4096) {
       const batch = paths.slice(offset, offset + 4096);
       const found = await stat(batch);
-      for (const path of batch) disk.set(normalizePathKey(path), false);
-      for (const entry of found) disk.set(normalizePathKey(entry.path), true);
+      for (const path of batch) disk.set(extension.api.format.pathKey(path), false);
+      for (const entry of found) disk.set(extension.api.format.pathKey(entry.path), true);
     }
   }
 }
 
 function planDestinations(drafts: Draft[], exists: (path: string) => boolean): TidyPlanItem[] {
-  const key = normalizePathKey;
+  const key = extension.api.format.pathKey;
   const sources = new Set(drafts.map((draft) => key(draft.entry.path)));
   const occupied = new Set<string>();
   const released = new Set<string>();
@@ -192,12 +186,12 @@ function planDestinations(drafts: Draft[], exists: (path: string) => boolean): T
   function freeCopy(path: string) {
     const start = cursors.get(key(path)) ?? 1;
     for (let n = start; ; n++) {
-      const candidate = numberedCopyVariant(path, n);
+      const candidate = extension.api.format.numberedCopy(path, n);
       if (taken(candidate)) continue;
       // Only read ahead after the first alternate has also collided. This
       // bounds round trips for long runs of existing numbered copies.
       if (n > start) {
-        for (let i = 1; i <= Math.min(16, n - start); i++) exists(numberedCopyVariant(path, n + i));
+        for (let i = 1; i <= Math.min(16, n - start); i++) exists(extension.api.format.numberedCopy(path, n + i));
       }
       cursors.set(key(path), n + 1);
       return candidate;
@@ -243,7 +237,7 @@ function planDestinations(drafts: Draft[], exists: (path: string) => boolean): T
 
 export async function finalizeTidyItems(drafts: Draft[]): Promise<TidyPlanItem[]> {
   const items = await resolveTidyDestinations(drafts);
-  const key = normalizePathKey;
+  const key = extension.api.format.pathKey;
   // Reject every participant in a shared extraction target, including collisions
   // with intermediate moves. This remains safe when the user deselects a row.
   const counts = new Map<string, number>();
@@ -252,7 +246,7 @@ export async function finalizeTidyItems(drafts: Draft[]): Promise<TidyPlanItem[]
       if (target) counts.set(key(target), (counts.get(key(target)) ?? 0) + 1);
     }
   }
-  const stamps = items.length ? await FileSystem.fileStamps(items.map((item) => item.entry.path)) : [];
+  const stamps = items.length ? await extension.api.fs.fileStamps(items.map((item) => item.entry.path)) : [];
   items.forEach((item, i) => {
     item.stamp = stamps[i];
     if (item.steps.some(({ action, target }) =>

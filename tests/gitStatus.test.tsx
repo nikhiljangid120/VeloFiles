@@ -5,7 +5,6 @@ import "./fixtures/plugins";
 import { expect, open, test } from "nsh/test";
 import { FileSystem } from "explorer-fs";
 import { PluginHost } from "plugin-host";
-import { applyGitExecutablePath, cleanupGitStatusJobs } from "../plugins/git-integration/ui/gitStatus";
 import { refreshInstalledPlugins } from "../src/store";
 import { APP_ENTRY, approvePluginReview, DESKTOP } from "./testHelpers";
 
@@ -83,8 +82,7 @@ test("keeps Git inactive until installed from the official plugin catalog, then 
     await app.waitFor("id:settings-view", { state: "gone" });
     expect(app.shows("id:statusbar-git-pill")).toBe(false);
   } finally {
-    await applyGitExecutablePath("");
-    cleanupGitStatusJobs();
+    PluginHost.stopService("official.git-integration");
     PluginHost.setPluginsDirOverride(null);
     await refreshInstalledPlugins();
     FileSystem.deleteEntries([root]);

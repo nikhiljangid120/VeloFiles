@@ -142,3 +142,24 @@ export type IconName =
   | "clock"
   | "filter"
   | "sliders-horizontal";
+
+export type ConflictPolicy = "keepBoth" | "overwrite" | "skip";
+export interface TransferPair {
+  /** Original path before the operation. */
+  from: string;
+  /** Resulting destination path after the operation. */
+  to: string;
+  /** Opaque destination fingerprint. Missing means copy undo must be refused. */
+  copySnapshot?: string | null;
+  /** Present if the destination is valid but cleanup was incomplete. Do not replay the transfer. */
+  cleanup?: TransferCleanup | null;
+}
+
+export type CleanupStage = "source" | "backup";
+export interface TransferCleanup {
+  stage: CleanupStage;
+  /** The previous destination, retained when cleanup failed during an overwrite. */
+  backupPath?: string | null;
+  /** Original OS diagnostic, without application-level text. */
+  detail: string;
+}

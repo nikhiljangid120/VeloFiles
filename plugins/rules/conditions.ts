@@ -1,5 +1,5 @@
-import { FileSystem } from "../compat/host";
-import { folderTitleFromPath, formatBytes, allTaggedRecords, isTagColor } from "../compat/host";
+import { folderTitleFromPath, formatBytes, isTagColor } from "../../sdk/format";
+import type { Platform } from "../../sdk";
 import { t } from "./i18n";
 import type { TagColor } from "../../sdk/types";
 export type SmartCollectionIcon =
@@ -210,14 +210,14 @@ export function dedupeRoots(paths: readonly string[]): string[] {
   return out;
 }
 
-function resolveKnownFolders(): {
+function resolveKnownFolders(fs: Platform["fs"]): {
   home: string;
   downloads: string;
   desktop: string;
   documents: string;
 } {
-  const home = FileSystem.homeDir();
-  const quick = FileSystem.quickAccess();
+  const home = fs.homeDirectory();
+  const quick = fs.quickAccess();
   const findById = (id: string) => quick.find((q) => q.id === id)?.path;
   return {
     home,
@@ -227,8 +227,8 @@ function resolveKnownFolders(): {
   };
 }
 
-export function buildDefaultSmartCollections(): SmartCollection[] {
-  const known = resolveKnownFolders();
+export function buildDefaultSmartCollections(fs: Platform["fs"]): SmartCollection[] {
+  const known = resolveKnownFolders(fs);
   const docsDesktopDownloads = dedupeRoots([known.downloads, known.desktop, known.documents]);
   const downloadsDesktop = dedupeRoots([known.downloads, known.desktop]);
   const downloadsOnly = dedupeRoots([known.downloads]);

@@ -1,18 +1,22 @@
 //! Common supervision for action, preview and persistent service processes.
+#[cfg(feature = "host")]
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+#[cfg(feature = "host")]
 pub mod monitor;
+#[cfg(feature = "host")]
 mod pool;
 mod protocol;
+#[cfg(feature = "host")]
 pub use pool::{Related, WorkerKind, run_prepared, run_reused, stop, stop_all};
 pub use protocol::{received_file, related_file, serve};
-#[cfg(windows)]
+#[cfg(all(windows, feature = "host"))]
 mod sandbox;
-#[cfg(windows)]
+#[cfg(all(windows, feature = "host"))]
 mod windows;
-#[cfg(windows)]
+#[cfg(all(windows, feature = "host"))]
 pub use sandbox::{Session, Target, run_selected};
-#[cfg(not(windows))]
+#[cfg(all(not(windows), feature = "host"))]
 mod unsupported {
     use std::{io, path::Path};
     #[derive(Clone)]
@@ -41,11 +45,14 @@ mod unsupported {
         }
     }
 }
-#[cfg(not(windows))]
+#[cfg(all(not(windows), feature = "host"))]
 pub use unsupported::{Session, Target};
 
+#[cfg(feature = "host")]
 static ACTIVE: AtomicUsize = AtomicUsize::new(0);
+#[cfg(feature = "host")]
 struct Permit;
+#[cfg(feature = "host")]
 impl Permit {
     fn acquire() -> Result<Self, String> {
         ACTIVE
@@ -56,6 +63,7 @@ impl Permit {
         Ok(Self)
     }
 }
+#[cfg(feature = "host")]
 impl Drop for Permit {
     fn drop(&mut self) {
         ACTIVE.fetch_sub(1, Ordering::Relaxed);

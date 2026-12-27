@@ -1,4 +1,4 @@
-import "./plugins";
+import { ready } from "./panelRuntime";
 // Exercise the real editor and persistence without downloading a plugin.
 import { mount, View } from "nsh";
 import { createPanel } from "../../plugins/smart-organize/ui/Settings";
@@ -10,7 +10,7 @@ import { loadTidyRules } from "../../plugins/smart-organize/ui/tidyRules";
 const SmartOrganizePluginSettings = createPanel();
 
 mount(() => {
-  void loadTidyRules();
+  void ready.then(loadTidyRules);
   return (
     <View class="flex-1 bg-background p-4">
       <SmartOrganizePluginSettings />

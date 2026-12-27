@@ -2,13 +2,11 @@ import { effect, untracked } from "nsh";
 import type { FileEntry } from "explorer-fs";
 import { logWarn } from "../../../logger";
 import { surfaceBackdropTranslucent } from "../../prefs";
+import { discardPluginHistory } from "../../actionsHistory";
 import { activeExtensions } from "./registry";
 
 export const features = () => activeExtensions().map((owner) => owner.features);
 export const featureFor = (id: string) => activeExtensions().find((owner) => owner.id === id)?.features;
-export function extensionService<T>(id: string, name: string) {
-  return featureFor(id)?.services?.[name] as T | undefined;
-}
 export const chromeTranslucent = () => surfaceBackdropTranslucent() || features().some((f) => f.translucent?.());
 export const extensionTint = () => features().find((f) => f.tint)?.tint?.();
 export const activeModal = () => features().flatMap((f) => f.modals ?? []).find(([open]) => open());
@@ -26,6 +24,7 @@ type Owner = ReturnType<typeof activeExtensions>[number];
 const running = new Map<Owner, Promise<void>>();
 function stop(owner: Owner) {
   running.delete(owner);
+  discardPluginHistory(owner.id);
   try { owner.features.stop?.(); }
   catch (err) { logWarn(owner.id, "Extension cleanup failed", err); }
 }

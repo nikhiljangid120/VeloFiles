@@ -1,4 +1,4 @@
-import { EntryOverlay } from "../ExtensionSlots";
+import { PluginViews } from "../ExtensionSlots";
 import { mediaOverlayStyle, previewStyle, rowShape, rowState } from "../../ui/chrome";
 // Virtualized Grid view for FileListView with responsive icon size presets, grouping, and drag/drop.
 import type { ListRef, ViewRef } from "nsh";
@@ -153,7 +153,7 @@ function SvgGridThumbnail(props: {
             class="size-full object-contain"
           />
         </View>
-        <EntryOverlay path={props.entry.path} iconSize={props.iconSize} />
+        <PluginViews slot="explorer.overlay" path={props.entry.path} iconSize={props.iconSize} />
       </View>
     </If>
   );
@@ -229,7 +229,7 @@ function ShellGridThumbnail(props: {
             </View>
           </If>
         </View>
-        <EntryOverlay path={props.entry.path} iconSize={props.iconSize} />
+        <PluginViews slot="explorer.overlay" path={props.entry.path} iconSize={props.iconSize} />
       </View>
     </If>
   );
@@ -479,7 +479,7 @@ export function FileGridList(props: {
                                                 iconSize={gridMetrics().iconSize}
                                               />
                                             </View>
-                                            <EntryOverlay
+                                            <PluginViews slot="explorer.overlay"
                                               path={entry().path}
                                               iconSize={gridMetrics().iconSize}
                                             />

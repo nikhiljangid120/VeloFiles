@@ -3,7 +3,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::io;
 
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Request {
     pub action_id: String,
@@ -13,21 +13,25 @@ pub struct Request {
     #[serde(default)]
     locale: String,
     #[serde(default)]
+    pub clipboard_text: String,
+    #[serde(default)]
     pub children: Vec<Node>,
     #[serde(default)]
     pub truncated: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Entry {
+    #[serde(default)]
     pub name: String,
     #[serde(default)]
     pub path: String,
+    #[serde(default)]
     pub is_dir: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Node {
     pub name: String,
@@ -38,7 +42,7 @@ pub struct Node {
 
 impl Request {
     pub fn zh(&self) -> bool {
-        self.locale.starts_with("zh")
+        self.locale.to_ascii_lowercase().starts_with("zh")
     }
 }
 

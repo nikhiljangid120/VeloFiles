@@ -1,4 +1,4 @@
-# VeloFiles 插件开发包 1.1
+# VeloFiles 插件开发包 2.0
 
 在 Windows x64 安装 PowerShell 7、NSH 0.11.1 和 Rust MSVC 工具链。打开解压目录，在 PowerShell 中执行以下命令。项目目录应为新路径。
 
@@ -11,7 +11,7 @@ $dir = 'D:/word-counter'
 ```
 
 - 从 `ui/Extension.tsx` 开始，界面、状态和语言资源都在插件项目内。`ui/sdk/platform.ts` 列出命令、事件、插槽和服务接口。
-- 在 `plugin.json` 声明设置与可调用的 RPC 方法。Rust 入口在 `src/main.rs`。计算进程读取标准输入的单次 JSON 请求，将 JSON 结果写入标准输出。
+- 界面包使用 `ui.api: "2.0"`，旧版 UI 必须重新迁移、构建并签名。在 `plugin.json` 声明设置与可调用的 RPC 方法。Rust 入口在 `src/main.rs`。计算进程读取标准输入的单次 JSON 请求，将 JSON 结果写入标准输出。
 - `check` 会运行类型检查和 Rust 单元测试。将生成的 Cargo.lock 提交到插件仓库。升级时递增外层版本和 `ui.build`，保持 ID 不变。
 - 安装需要两层受信任签名。开发包只含公钥。界面在宿主虚拟机中执行，发布者应先审核源代码。签名步骤只在受信任环境中运行。
 

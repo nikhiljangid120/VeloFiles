@@ -1,13 +1,13 @@
 [package]
 name = "velofiles-smart-collections"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 publish = false
 
 [workspace]
 
 [dependencies]
-smart-rules-core = { path = "../../ext/smart-rules-core" }
+smart-rules-core = { path = "../rules/native" }
 
 [profile.release]
 opt-level = "s"

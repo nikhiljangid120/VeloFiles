@@ -64,8 +64,8 @@ cargo test --manifest-path ext/disk-tree/Cargo.toml
 cargo test --manifest-path ext/explorer-fs/Cargo.toml
 cargo test --manifest-path ext/file-preview/Cargo.toml
 cargo test --manifest-path ext/plugin-host/Cargo.toml
-cargo test --manifest-path ext/plugin-process/Cargo.toml
-cargo test --manifest-path ext/plugin-io/Cargo.toml --features host
+cargo test --manifest-path sdk/rust/plugin-process/Cargo.toml --features host
+cargo test --manifest-path sdk/rust/plugin-io/Cargo.toml --features host
 cargo test --manifest-path plugins/git-integration/Cargo.toml
 cargo test --manifest-path plugins/file-preview-pack/Cargo.toml
 cargo test --manifest-path plugins/file-hasher/Cargo.toml

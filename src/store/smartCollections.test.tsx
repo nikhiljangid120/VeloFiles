@@ -6,7 +6,8 @@ import { PluginHost } from "plugin-host";
 import { installPluginFromArchive, pluginsHydrated, refreshInstalledPlugins, setPluginEnabled } from "./plugins";
 import { smartCollectionsEnabled } from "../../plugins/smart-collections/ui/provider";
 import { FileSystem } from "explorer-fs";
-import { buildDefaultSmartCollections, createDefaultCondition, sanitizeCondition, sizeInput, sizePatch, formatSmartCollectionSummary, nextConditionId, sortConditionsSelectedFirst } from "../../plugins/rules/conditions";
+import { buildDefaultSmartCollections } from "../../plugins/smart-collections/ui/smartCollections";
+import { createDefaultCondition, sanitizeCondition, sizeInput, sizePatch, formatSmartCollectionSummary, nextConditionId, sortConditionsSelectedFirst } from "../../plugins/rules/conditions";
 import { createSmartCollection, deleteSmartCollection, duplicateSmartCollection, executeSmartCollectionQuery, getSmartCollection, isSmartView, setSmartCollectionsForTest, smartCollections, smartIdFromPath, smartQueryMetaFor, smartViewPath, updateSmartCollection, validateSmartCollectionDraft } from "../../plugins/smart-collections/ui/smartCollections";
 
 async function withProvider(run: () => Promise<void>) {

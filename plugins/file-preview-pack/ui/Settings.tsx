@@ -1,12 +1,4 @@
-import {
-  CompactButton,
-  panelStyle,
-  segmentTrack,
-  Switch,
-  Text,
-  TooltipBubble,
-  SettingGroupRow,
-} from "../../compat/host";
+import { extension } from "./plugin";
 import { t } from "./i18n";
 import {
   previewDetailsPane3d,
@@ -78,32 +70,32 @@ export function createPanel() {
     return (
       <View
         testID="preview-3d-group"
-        style={panelStyle("card")}
+        style={extension.api.theme.panelStyle("card")}
         class="overflow-hidden border"
       >
-        <SettingGroupRow
+        <extension.ui.SettingGroupRow
           icon="panel-right"
           title={t("settings.preview.details3dTitle")}
           description={t("settings.preview.details3dDesc")}
           right={
-            <Switch
+            <extension.ui.Switch
               checked={previewDetailsPane3d()}
               onCheckedChange={(checked) => setPreviewDetailsPane3d(checked)}
               accessibilityLabel={t("settings.preview.details3dTitle")}
             />
           }
         />
-        <SettingGroupRow
+        <extension.ui.SettingGroupRow
           icon="eye"
           title={t("settings.preview.model3dCameraTitle")}
           description={t("settings.preview.model3dCameraDesc")}
           right={
-            <View style={segmentTrack()} class="flex-row items-center gap-1 border border-border p-0.5">
+            <View style={extension.api.theme.segmentTrack()} class="flex-row items-center gap-1 border border-border p-0.5">
               <Each of={MODEL3D_CAMERAS} key={(c) => c.id}>
                 {(opt) => {
                   const active = () => previewModel3dCamera() === opt().id;
                   return (
-                    <CompactButton
+                    <extension.ui.CompactButton
                       selected={active()}
                       testID={`preview-3d-camera-${opt().id}`}
                       accessibilityLabel={opt().label()}
@@ -111,27 +103,27 @@ export function createPanel() {
                       kind="segment"
                       class="h-6 px-2 items-center justify-center"
                     >
-                      <Text variant="control" class={`${active() ? "font-semibold text-foreground" : "font-medium text-muted-foreground"}`}>
+                      <extension.ui.Text variant="control" class={`${active() ? "font-semibold text-foreground" : "font-medium text-muted-foreground"}`}>
                         {opt().label()}
-                      </Text>
-                    </CompactButton>
+                      </extension.ui.Text>
+                    </extension.ui.CompactButton>
                   );
                 }}
               </Each>
             </View>
           }
         />
-        <SettingGroupRow
+        <extension.ui.SettingGroupRow
           icon="app-window"
           title={t("settings.preview.model3dProjTitle")}
           description={t("settings.preview.model3dProjDesc")}
           right={
-            <View style={segmentTrack()} class="flex-row items-center gap-1 border border-border p-0.5">
+            <View style={extension.api.theme.segmentTrack()} class="flex-row items-center gap-1 border border-border p-0.5">
               <Each of={MODEL3D_PROJECTIONS} key={(p) => p.id}>
                 {(opt) => {
                   const active = () => previewModel3dProjection() === opt().id;
                   return (
-                    <CompactButton
+                    <extension.ui.CompactButton
                       selected={active()}
                       testID={`preview-3d-proj-${opt().id}`}
                       accessibilityLabel={opt().label()}
@@ -139,27 +131,27 @@ export function createPanel() {
                       kind="segment"
                       class="h-6 px-2.5 items-center justify-center"
                     >
-                      <Text variant="control" class={`${active() ? "font-semibold text-foreground" : "font-medium text-muted-foreground"}`}>
+                      <extension.ui.Text variant="control" class={`${active() ? "font-semibold text-foreground" : "font-medium text-muted-foreground"}`}>
                         {opt().label()}
-                      </Text>
-                    </CompactButton>
+                      </extension.ui.Text>
+                    </extension.ui.CompactButton>
                   );
                 }}
               </Each>
             </View>
           }
         />
-        <SettingGroupRow
+        <extension.ui.SettingGroupRow
           icon="contrast"
           title={t("settings.preview.model3dBgTitle")}
           description={t("settings.preview.model3dBgDesc")}
           right={
-            <View style={segmentTrack()} class="flex-row items-center gap-1 border border-border p-0.5">
+            <View style={extension.api.theme.segmentTrack()} class="flex-row items-center gap-1 border border-border p-0.5">
               <Each of={MODEL3D_BACKGROUNDS} key={(b) => b.id}>
                 {(opt) => {
                   const active = () => previewModel3dBackground() === opt().id;
                   return (
-                    <CompactButton
+                    <extension.ui.CompactButton
                       selected={active()}
                       testID={`preview-3d-bg-${opt().id}`}
                       accessibilityLabel={opt().label()}
@@ -167,35 +159,35 @@ export function createPanel() {
                       kind="segment"
                       class="h-6 px-2.5 items-center justify-center"
                     >
-                      <Text variant="control" class={`${active() ? "font-semibold text-foreground" : "font-medium text-muted-foreground"}`}>
+                      <extension.ui.Text variant="control" class={`${active() ? "font-semibold text-foreground" : "font-medium text-muted-foreground"}`}>
                         {opt().label()}
-                      </Text>
-                    </CompactButton>
+                      </extension.ui.Text>
+                    </extension.ui.CompactButton>
                   );
                 }}
               </Each>
             </View>
           }
         />
-        <SettingGroupRow
+        <extension.ui.SettingGroupRow
           icon="sun"
           title={t("settings.preview.model3dColorTitle")}
           description={t("settings.preview.model3dColorDesc")}
           right={
             <View class="flex-row items-center gap-2">
-              <Text variant="detail" class="font-medium text-muted-foreground">
+              <extension.ui.Text variant="detail" class="font-medium text-muted-foreground">
                 {model3dColorLabel(previewModel3dColor())}
-              </Text>
-              <View style={segmentTrack()} class="flex-row items-center gap-1 border border-border p-1">
+              </extension.ui.Text>
+              <View style={extension.api.theme.segmentTrack()} class="flex-row items-center gap-1 border border-border p-1">
                 <Each of={MODEL3D_COLORS} key={(c) => c.id}>
                   {(opt) => {
                     const active = () => previewModel3dColor() === opt().id;
                     return (
-                      <CompactButton
+                      <extension.ui.CompactButton
                         selected={active()}
                         testID={`preview-3d-color-${opt().id}`}
                         accessibilityLabel={opt().label()}
-                        tooltip={<TooltipBubble label={opt().label()} />}
+                        tooltip={<extension.ui.TooltipBubble label={opt().label()} />}
                         onPress={() => setPreviewModel3dColor(opt().id)}
                         kind="swatch"
                         class="size-6 rounded-full items-center justify-center border-2"
@@ -204,7 +196,7 @@ export function createPanel() {
                           class="size-3.5 rounded-full border border-foreground/20"
                           style={{ backgroundColor: opt().swatch }}
                         />
-                      </CompactButton>
+                      </extension.ui.CompactButton>
                     );
                   }}
                 </Each>
@@ -212,17 +204,17 @@ export function createPanel() {
             </View>
           }
         />
-        <SettingGroupRow
+        <extension.ui.SettingGroupRow
           icon="zap"
           title={t("settings.preview.model3dDetailTitle")}
           description={t("settings.preview.model3dDetailDesc")}
           right={
-            <View style={segmentTrack()} class="flex-row items-center gap-1 border border-border p-0.5">
+            <View style={extension.api.theme.segmentTrack()} class="flex-row items-center gap-1 border border-border p-0.5">
               <Each of={MODEL3D_DETAILS} key={(d) => d.id}>
                 {(opt) => {
                   const active = () => previewModel3dDetail() === opt().id;
                   return (
-                    <CompactButton
+                    <extension.ui.CompactButton
                       selected={active()}
                       testID={`preview-3d-detail-${opt().id}`}
                       accessibilityLabel={opt().label()}
@@ -230,47 +222,47 @@ export function createPanel() {
                       kind="segment"
                       class="h-6 px-2 items-center justify-center"
                     >
-                      <Text variant="control" class={`${active() ? "font-semibold text-foreground" : "font-medium text-muted-foreground"}`}>
+                      <extension.ui.Text variant="control" class={`${active() ? "font-semibold text-foreground" : "font-medium text-muted-foreground"}`}>
                         {opt().label()}
-                      </Text>
-                    </CompactButton>
+                      </extension.ui.Text>
+                    </extension.ui.CompactButton>
                   );
                 }}
               </Each>
             </View>
           }
         />
-        <SettingGroupRow
+        <extension.ui.SettingGroupRow
           icon="layout-grid"
           title={t("settings.preview.model3dGridTitle")}
           description={t("settings.preview.model3dGridDesc")}
           right={
-            <Switch
+            <extension.ui.Switch
               checked={previewModel3dGrid()}
               onCheckedChange={(checked) => setPreviewModel3dGrid(checked)}
               accessibilityLabel={t("settings.preview.model3dGridTitle")}
             />
           }
         />
-        <SettingGroupRow
+        <extension.ui.SettingGroupRow
           icon="globe"
           title={t("settings.preview.model3dWireframeTitle")}
           description={t("settings.preview.model3dWireframeDesc")}
           right={
-            <Switch
+            <extension.ui.Switch
               checked={previewModel3dWireframe()}
               onCheckedChange={(checked) => setPreviewModel3dWireframe(checked)}
               accessibilityLabel={t("settings.preview.model3dWireframeTitle")}
             />
           }
         />
-        <SettingGroupRow
+        <extension.ui.SettingGroupRow
           icon="rotate-cw"
           title={t("settings.preview.model3dAutoRotateTitle")}
           description={t("settings.preview.model3dAutoRotateDesc")}
           last
           right={
-            <Switch
+            <extension.ui.Switch
               checked={previewModel3dAutoRotate()}
               onCheckedChange={(checked) => setPreviewModel3dAutoRotate(checked)}
               accessibilityLabel={t("settings.preview.model3dAutoRotateTitle")}

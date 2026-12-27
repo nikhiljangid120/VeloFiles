@@ -77,7 +77,7 @@ mod tests {
         serde_json::from_value(json!({
             "id":"official.sample","name":"Sample","version":"1.0.0",
             "runtime":"sidecar","entry":"sample.exe","sandbox":"rpc-v1",
-            "ui":{"runtime":"nsh-extension","entry":"ui.nshpkg","api":"1.0","build":1},
+            "ui":{"runtime":"nsh-extension","entry":"ui.nshpkg","api":"2.0","build":1},
             "contributes":{"rpc":["demo.count"]}
         }))
         .unwrap()
