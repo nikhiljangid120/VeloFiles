@@ -4,7 +4,7 @@ import { FileSystem } from "explorer-fs";
 import { OsShell, type SystemIconRequest, type TrashItem } from "os-shell";
 import { renameSelectionEnd } from "../src/components/InlineRenameInput";
 import { formatBytes, pathToFileUrl } from "../src/format";
-import { createExternalDrop } from "../src/components/file-list/fileListInteractions";
+import { CLICK_TO_RENAME_DELAY_MS, createExternalDrop } from "../src/components/file-list/fileListInteractions";
 import { createFolderOnlyHover } from "../src/components/externalDrop";
 import { findMatchingTrashItem } from "../src/store/actionsHistory";
 import { APP_ENTRY, DESKTOP, enterFolder } from "./testHelpers";
@@ -1997,8 +1997,9 @@ test("supports slow-second-click inline rename while preserving double-click, mu
     const subDir = FileSystem.createDir(root, "sub-folder");
     FileSystem.createFile(subDir, "inside.txt");
 
-    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-    const app = await open(APP_ENTRY, DESKTOP);
+    const app = await open(APP_ENTRY, { ...DESKTOP, clock: {} });
+    const clock = app.clock!;
+    const afterRenameDelay = CLICK_TO_RENAME_DELAY_MS + 50;
     await app.waitFor("App.tsx");
     await enterFolder(app, root);
     await app.waitFor("label:note.txt");
@@ -2008,7 +2009,7 @@ test("supports slow-second-click inline rename while preserving double-click, mu
     // 1. First click selects note.txt without triggering inline rename
     await app.press("label:note.txt");
     await app.waitFor("1 selected");
-    await sleep(500);
+    await app.wait(afterRenameDelay);
     expect(app.shows("id:inline-rename-input")).toBe(false);
 
     // 2. Slow second click on the sole-selected item opens inline rename after the double-click window
@@ -2017,12 +2018,16 @@ test("supports slow-second-click inline rename while preserving double-click, mu
     await app.keyboard.press("escape");
     await app.waitFor("id:inline-rename-input", { state: "gone" });
 
-    // 3. Opening Quick Look (Space) during the 450ms window prevents inline rename from firing behind/over it
-    await sleep(460);
+    // 3. Keep Space inside the pending rename window even if CI stalls between steps.
+    await app.wait(afterRenameDelay);
+    clock.pause();
     await app.press("label:note.txt");
+    await clock.runFor(CLICK_TO_RENAME_DELAY_MS / 2);
+    expect(app.shows("id:inline-rename-input")).toBe(false);
     await app.keyboard.press("space");
+    clock.resume();
     await app.waitFor("id:quick-look-modal");
-    await sleep(520);
+    await app.wait(afterRenameDelay);
     expect(app.shows("id:inline-rename-input")).toBe(false);
     expect(app.shows("id:quick-look-modal")).toBe(true);
     await app.keyboard.press("escape");
@@ -2033,10 +2038,10 @@ test("supports slow-second-click inline rename while preserving double-click, mu
     await app.press("label:other.txt");
     await app.keyboard.up("ctrl");
     await app.waitFor("2 selected");
-    await sleep(460);
+    await app.wait(afterRenameDelay);
     await app.press("label:note.txt");
     await app.waitFor("1 selected");
-    await sleep(520);
+    await app.wait(afterRenameDelay);
     expect(app.shows("id:inline-rename-input")).toBe(false);
 
     // 5. Fast double-click on a folder opens it rather than entering inline rename
