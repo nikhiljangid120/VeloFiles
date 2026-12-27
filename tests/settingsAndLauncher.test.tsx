@@ -1419,6 +1419,31 @@ test("exposes grouped update preferences in About, records last checked time, an
   await app.waitFor("Enter a valid HTTPS proxy URL (e.g. https://gh-proxy.com).");
 });
 
+test("restores Settings scroll on tab return and resets it on section change", async () => {
+  const app = await open(APP_ENTRY, { ...DESKTOP, height: 540 });
+  await app.waitFor("App.tsx");
+  await app.keyboard.press("mod+,");
+  await app.waitFor("id:settings-nav-appearance");
+  await app.press("id:settings-nav-appearance");
+  await app.waitFor("id:language-selector");
+  const column = "id:settings-content-column";
+  const top = app.layout(column)!.y;
+  await app.wheel("id:settings-scroll-canvas", { y: 300 });
+  await app.waitUntil(() => app.layout(column)!.y < top - 100);
+  const saved = app.layout(column)!.y;
+  await app.press("label:New tab");
+  await app.waitFor("Recent locations");
+  await app.keyboard.press("mod+w");
+  await app.waitFor("id:language-selector");
+  await app.waitUntil(() => Math.abs(app.layout(column)!.y - saved) <= 1);
+  await app.press("id:settings-nav-files");
+  await app.waitUntil(() => app.layout(column)!.y === top);
+  await app.wheel("id:settings-scroll-canvas", { y: 200 });
+  await app.waitUntil(() => app.layout(column)!.y < top);
+  await app.type("id:settings-search-input", "hidden");
+  await app.waitUntil(() => app.layout(column)!.y === top);
+});
+
 test("centers Settings content column on wide windows and keeps search docked in the left rail", async () => {
   const findNodeByTestId = (
     nodes: ReturnType<Awaited<ReturnType<typeof open>>["layoutTree"]>,
