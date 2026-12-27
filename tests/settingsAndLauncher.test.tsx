@@ -32,7 +32,7 @@ import {
   isAccentColor,
   normalizeHexColor,
 } from "../src/ui";
-import { APP_ENTRY, approvePluginReview, DESKTOP, enterPickerPath } from "./testHelpers";
+import { APP_ENTRY, approvePluginReview, DESKTOP, enterPickerPath, relaunchOnWindows } from "./testHelpers";
 
 test("opens Settings tab, searches settings, and switches file icon style, theme, and accent color", async () => {
   const app = await open(APP_ENTRY, DESKTOP);
@@ -1099,12 +1099,13 @@ test("Win+E restores the saved preference, reports a refused listener and lets t
   expect(app.accessibility("label:Also open VeloFiles for Win+E and File Explorer icon")?.checked).toBe("false");
 });
 
-test("starts silently in system tray on --autostart by default and wakes main window on reopen", async () => {
+test("starts silently in system tray on --autostart by default and wakes main window on Windows relaunch", async () => {
   const quitModes: string[] = [];
   const traySnapshots: Array<unknown> = [];
 
-  const app = await open(APP_ENTRY, {
+  const app = await open("./fixtures/relaunch.tsx", {
     ...DESKTOP,
+    host: {},
     modules: {
       "os-shell": {
         "OsShell.launchArgs": ["--autostart"],
@@ -1128,9 +1129,14 @@ test("starts silently in system tray on --autostart by default and wakes main wi
   expect(quitModes[quitModes.length - 1]).toBe("explicit");
   expect(traySnapshots[traySnapshots.length - 1]).not.toBeNull();
 
-  // Reopening wakes the main Explorer window and exits temporary silent-tray mode
-  // when minimizeToTray is disabled.
   await app.reopen();
+  expect(app.windowIds()).toEqual([]);
+  await relaunchOnWindows(app, ["--autostart"]);
+  expect(app.windowIds()).toEqual([]);
+
+  // A bare relaunch wakes the main Explorer window and exits temporary silent-tray mode
+  // when minimizeToTray is disabled.
+  await relaunchOnWindows(app);
   await app.waitFor("id:explorer-window-main");
   expect(app.windowIds()).toEqual(["main"]);
   expect(quitModes[quitModes.length - 1]).toBe("platform");
@@ -1141,8 +1147,9 @@ test("keeps tray active after waking from silent --autostart when minimizeToTray
   const quitModes: string[] = [];
   const traySnapshots: Array<unknown> = [];
 
-  const app = await open(APP_ENTRY, {
+  const app = await open("./fixtures/relaunch.tsx", {
     ...DESKTOP,
+    host: {},
     storage: {
       "explorer.prefs.v1": JSON.stringify({
         autostartOpenWindow: false,
@@ -1169,7 +1176,7 @@ test("keeps tray active after waking from silent --autostart when minimizeToTray
   expect(quitModes[quitModes.length - 1]).toBe("explicit");
   expect(traySnapshots[traySnapshots.length - 1]).not.toBeNull();
 
-  await app.reopen();
+  await relaunchOnWindows(app);
   await app.waitFor("id:explorer-window-main");
   expect(app.windowIds()).toEqual(["main"]);
   expect(quitModes[quitModes.length - 1]).toBe("explicit");

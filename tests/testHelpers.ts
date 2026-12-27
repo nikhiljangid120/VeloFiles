@@ -5,6 +5,12 @@ import { FileSystem } from "explorer-fs";
 export const APP_ENTRY = "../App.tsx";
 export const DESKTOP = { width: 1200, height: 800, platform: "windows" as const };
 
+// NSH on Windows emits both events, even for launches without arguments.
+export async function relaunchOnWindows(app: Awaited<ReturnType<typeof open>>, args: string[] = []) {
+  await app.reopen();
+  await app.host.send("secondInstance", { args, cwd: FileSystem.currentDir() });
+}
+
 export async function enterFolder(app: Awaited<ReturnType<typeof open>>, path: string) {
   await app.keyboard.press("mod+l");
   await app.waitFor("id:path-input");

@@ -1,5 +1,5 @@
 // App-level desktop runtime setup: lifecycle watchers, idle memory trim, system tray, and CLI/relaunch handling.
-import { accentColor as systemAccentColor, cleanup, effect, lifecycle, Notifications } from "nsh";
+import { accentColor as systemAccentColor, cleanup, effect, lifecycle, Notifications, platform } from "nsh";
 import { Application, Tray, Window } from "nsh/desktop";
 import { DiskTree } from "disk-tree";
 import { FileSystem } from "explorer-fs";
@@ -25,7 +25,6 @@ import {
   cleanupGitStatusJobs,
   cleanupQuickSearchTimers,
   cleanupUpdaterTimers,
-  createRelaunchCoordinator,
   describeTrayUpdateState,
   flushTabSession,
   focusedWindowId,
@@ -333,72 +332,59 @@ export function setupAppRuntime(options: {
     });
   };
 
-  const applyLaunchTargetInActiveWindow = (
+  const openLaunchTarget = (
     target: PreparedLaunchTarget,
-    reuseCurrentTab = false,
+    destination: "currentTab" | "newTab" | "newWindow",
   ) => {
-    const capturePromise = target.capture;
     void FileSystem.inspectProperties(target.path)
       .then((info) => {
-        if (openWindowCount() === 0) {
-          if ((target.select || !info.isDir) && info.parentPath) {
-            openExplorerWindow({ initialPath: info.parentPath, selectPath: info.path });
-          } else {
-            const winId = openExplorerWindow({ initialPath: info.path });
-            finishShellSelection(capturePromise, winId, info.path);
-          }
-          return;
-        }
-        showActiveWindow();
-        const winId = focusedWindowId();
-        if ((target.select || !info.isDir) && info.parentPath) {
-          if (reuseCurrentTab) {
-            navigateAndSelect(info.parentPath, info.path);
-          } else {
-            openNewTab(info.parentPath, info.path);
-          }
-        } else {
-          if (reuseCurrentTab) {
-            navigate(info.path);
-          } else {
-            openNewTab(info.path);
-          }
-          finishShellSelection(capturePromise, winId, info.path);
-        }
-      })
-      .catch((err) => {
-        logWarn("app", `Failed to inspect launch target "${target.path}"`, err);
-        showActiveWindow();
-      });
-  };
-
-  const relaunch = createRelaunchCoordinator<PreparedLaunchTarget>({
-    hasVisibleWindow: hasVisibleExplorerWindow,
-    isSingleWindowMode: singleWindowMode,
-    showActiveWindow,
-    openNewTab: (path?: string) => openNewTab(path),
-    openNewWindow: (opts) => openExplorerWindow(opts),
-    openTargetInActiveWindow: (target) => {
-      applyLaunchTargetInActiveWindow(target, false);
-    },
-    openTargetInNewWindow: (target) => {
-      void FileSystem.inspectProperties(target.path)
-        .then((info) => {
+        if (destination === "newWindow" || openWindowCount() === 0) {
           if ((target.select || !info.isDir) && info.parentPath) {
             openExplorerWindow({ initialPath: info.parentPath, selectPath: info.path });
           } else {
             const winId = openExplorerWindow({ initialPath: info.path });
             finishShellSelection(target.capture, winId, info.path);
           }
-        })
-        .catch((err) => {
-          logWarn("app", `Failed to inspect new-window target "${target.path}"`, err);
-          openExplorerWindow();
-        });
-    },
-  });
+          return;
+        }
+        showActiveWindow();
+        const winId = focusedWindowId();
+        if ((target.select || !info.isDir) && info.parentPath) {
+          if (destination === "currentTab") {
+            navigateAndSelect(info.parentPath, info.path);
+          } else {
+            openNewTab(info.parentPath, info.path);
+          }
+        } else {
+          if (destination === "currentTab") {
+            navigate(info.path);
+          } else {
+            openNewTab(info.path);
+          }
+          finishShellSelection(target.capture, winId, info.path);
+        }
+      })
+      .catch((err) => {
+        logWarn("app", `Failed to inspect launch target "${target.path}"`, err);
+        if (destination === "newWindow") openExplorerWindow();
+        else showActiveWindow();
+      });
+  };
 
-  const stopWinE = bindWinE(() => relaunch.handleSecondInstance(null));
+  const handleRelaunch = (target: PreparedLaunchTarget | null) => {
+    const visible = hasVisibleExplorerWindow();
+    const newWindow = visible && !singleWindowMode();
+    if (target) {
+      openLaunchTarget(target, newWindow ? "newWindow" : "newTab");
+    } else if (newWindow) {
+      openExplorerWindow();
+    } else {
+      showActiveWindow();
+      if (visible) openNewTab();
+    }
+  };
+
+  const stopWinE = bindWinE(() => handleRelaunch(null));
 
   let lastForwardedShellTarget = "";
   let lastForwardedShellAt = 0;
@@ -423,7 +409,7 @@ export function setupAppRuntime(options: {
 
   if (options.initialLaunchTarget) {
     markPrimaryWindowSkipSessionRestore();
-    applyLaunchTargetInActiveWindow(options.initialLaunchTarget, true);
+    openLaunchTarget(options.initialLaunchTarget, "currentTab");
   } else if (silentStartupCandidate) {
     // Wait for saved preferences: stay silently in tray by default, or open main window if enabled.
     void prefsHydrated.then(() => {
@@ -433,23 +419,21 @@ export function setupAppRuntime(options: {
     });
   }
 
-  const stopReopen = Application.on("reopen", () => {
-    relaunch.handleReopen();
-  });
+  // NSH sends reopen before secondInstance on Windows, even without arguments
+  // (longbridge/nsh#8383). Other platforms can send a standalone reopen.
+  const stopReopen = platform.os === "windows" ? undefined : Application.on("reopen", showActiveWindow);
 
   const stopSecondInstance = Application.on("secondInstance", ({ args, cwd }) => {
     const virtualTarget = parseVirtualShellNamespaceArg(args);
     if (virtualTarget) {
-      relaunch.suppressNextReopen();
       forwardVirtualShellNamespace(virtualTarget);
       return;
     }
     const launchTarget = prepareLaunchTarget("secondInstance", args, cwd);
     if (!launchTarget && isAutostartLaunchArgs(args) && !autostartOpenWindow()) {
-      relaunch.suppressNextReopen();
       return;
     }
-    relaunch.handleSecondInstance(launchTarget);
+    handleRelaunch(launchTarget);
   });
 
   const stopQuitRequest = Application.on("quitRequest", () => {
@@ -478,7 +462,6 @@ export function setupAppRuntime(options: {
       prewarmShellTimer = null;
     }
     clearIdleTrimTimer();
-    relaunch.dispose();
     Tray.set(null);
     flushTabSession();
     stopDirWatchers();
@@ -503,7 +486,6 @@ export function setupAppRuntime(options: {
       prewarmShellTimer = null;
     }
     clearIdleTrimTimer();
-    relaunch.dispose();
     Tray.set(null);
     stopTabSessionTimer();
     stopDirWatchers();
@@ -513,7 +495,7 @@ export function setupAppRuntime(options: {
     cleanupDiskTreeScans();
     cleanupGitStatusJobs();
     cleanupUpdaterTimers();
-    stopReopen();
+    stopReopen?.();
     stopSecondInstance();
     stopQuitRequest();
     stopQuit();

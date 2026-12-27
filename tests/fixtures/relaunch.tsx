@@ -1,0 +1,2 @@
+import "./secondInstance";
+import "../../App";

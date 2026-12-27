@@ -4,12 +4,11 @@ import { FileSystem } from "explorer-fs";
 import { OsShell } from "os-shell";
 import { folderTitleFromPath } from "./src/format";
 import {
-  createRelaunchCoordinator,
   isWindowsShellNamespacePath,
   parseLaunchTarget,
   parseVirtualShellNamespaceArg,
 } from "./src/store";
-import { DESKTOP, enterFolder } from "./tests/testHelpers";
+import { DESKTOP, enterFolder, relaunchOnWindows } from "./tests/testHelpers";
 
 test("renders Arke-style explorer shell and lists current project files", async () => {
   const app = await open("./App.tsx", DESKTOP);
@@ -396,112 +395,64 @@ test("opens independent Explorer windows with Ctrl+N, closes secondary windows c
   expect(app.windowIds()).toEqual(["main"]);
 });
 
-test("re-launching while hidden in system tray restores one window instead of opening two", async () => {
-  // 1. Unit coverage of paired `reopen` + `secondInstance` launch coordination
-  let visible = false;
-  let singleWin = false;
-  let clockMs = 1000;
-  const events: string[] = [];
-  const coord = createRelaunchCoordinator({
-    hasVisibleWindow: () => visible,
-    isSingleWindowMode: () => singleWin,
-    showActiveWindow: () => {
-      visible = true;
-      events.push("show");
-    },
-    openNewTab: (p) => events.push(p ? `tab:${p}` : "tab"),
-    openNewWindow: () => events.push("newWindow"),
-    openTargetInActiveWindow: (p) => {
-      visible = true;
-      events.push(`activeTarget:${p}`);
-    },
-    openTargetInNewWindow: (p) => events.push(`newWinTarget:${p}`),
-    deferReopenMs: 25,
-    now: () => clockMs,
+for (const singleWindowMode of [false, true]) {
+  test(`rapid Windows relaunches restore from tray then open a new ${singleWindowMode ? "tab" : "window"}`, async () => {
+    const app = await open("./tests/fixtures/relaunch.tsx", {
+      ...DESKTOP,
+      host: {},
+      storage: { "explorer.prefs.v1": JSON.stringify({ minimizeToTray: true, singleWindowMode }) },
+    });
+    await app.waitFor("App.tsx");
+    await app.window("main").pressClose();
+    await app.waitUntil(() => app.window("main").state()?.visible === false);
+    expect(app.quit()).toBe(false);
+
+    await relaunchOnWindows(app);
+    await app.waitUntil(() => app.window("main").state()?.visible === true);
+    expect(app.windowIds()).toEqual(["main"]);
+    expect(app.count("role:tab")).toBe(1);
+
+    await relaunchOnWindows(app);
+    if (singleWindowMode) {
+      expect(app.windowIds()).toEqual(["main"]);
+      expect(app.count("role:tab")).toBe(2);
+    } else {
+      expect(app.windowIds()).toEqual(["main", "win-2"]);
+    }
   });
+}
 
-  // Hidden in tray + multi-window mode + bare relaunch -> restores ONLY the hidden window (no 2nd window)
-  coord.handleReopen();
-  clockMs += 5;
-  coord.handleSecondInstance("");
-  await new Promise((r) => setTimeout(r, 40));
-  expect(events).toEqual(["show"]);
-  expect(visible).toBe(true);
+test("Windows relaunch with a path restores a hidden window and uses a new window once visible", async () => {
+  const app = await open("./tests/fixtures/relaunch.tsx", {
+    ...DESKTOP,
+    host: {},
+    storage: { "explorer.prefs.v1": JSON.stringify({ minimizeToTray: true, singleWindowMode: false }) },
+    modules: { "os-shell": { "OsShell.captureShellSelection": [] } },
+  });
+  await app.waitFor("App.tsx");
+  await app.window("main").pressClose();
+  await app.waitUntil(() => app.window("main").state()?.visible === false);
 
-  // Already visible + multi-window mode + bare relaunch -> opens a 2nd window
-  events.length = 0;
-  clockMs += 500;
-  coord.handleReopen();
-  clockMs += 5;
-  coord.handleSecondInstance("");
-  await new Promise((r) => setTimeout(r, 40));
-  expect(events).toEqual(["newWindow"]);
+  await relaunchOnWindows(app, ["src/app"]);
+  await app.waitFor("AppRuntime.ts");
+  expect(app.windowIds()).toEqual(["main"]);
 
-  // Hidden in tray + multi-window mode + folder path -> opens in restored window (not 2 windows)
-  events.length = 0;
-  visible = false;
-  clockMs += 500;
-  coord.handleReopen();
-  clockMs += 5;
-  coord.handleSecondInstance("D:\\Downloads");
-  await new Promise((r) => setTimeout(r, 40));
-  expect(events).toEqual(["activeTarget:D:\\Downloads"]);
+  await relaunchOnWindows(app, ["--select", "nsh.json"]);
+  await app.waitFor("id:explorer-window-win-2");
+  await app.waitUntil(() => app.accessibility("label:nsh.json")?.selected === true);
+  expect(app.windowIds()).toEqual(["main", "win-2"]);
+});
 
-  // Hidden in tray + single-window mode + bare relaunch -> restores without adding an extra tab
-  events.length = 0;
-  visible = false;
-  singleWin = true;
-  clockMs += 500;
-  coord.handleReopen();
-  clockMs += 5;
-  coord.handleSecondInstance("");
-  await new Promise((r) => setTimeout(r, 40));
-  expect(events).toEqual(["show"]);
-
-  // Already visible + single-window mode + bare relaunch -> focuses + opens a new tab
-  events.length = 0;
-  visible = true;
-  clockMs += 500;
-  coord.handleReopen();
-  clockMs += 5;
-  coord.handleSecondInstance("");
-  await new Promise((r) => setTimeout(r, 40));
-  expect(events).toEqual(["show", "tab"]);
-
-  // Extreme lag: `secondInstance` arrives AFTER defer timer already fired -> still restores only 1 window
-  events.length = 0;
-  visible = false;
-  singleWin = false;
-  clockMs += 500;
-  coord.handleReopen();
-  await new Promise((r) => setTimeout(r, 40));
-  expect(events).toEqual(["show"]);
-  clockMs += 40;
-  coord.handleSecondInstance("");
-  expect(events).toEqual(["show", "show"]); // still no `newWindow`!
-
-  // Standalone `reopen` (e.g. macOS Dock click, no secondInstance) restores hidden window
-  events.length = 0;
-  visible = false;
-  clockMs += 500;
-  coord.handleReopen();
-  await new Promise((r) => setTimeout(r, 40));
-  expect(events).toEqual(["show"]);
-  coord.dispose();
-
-  // 2. End-to-end headless check: minimize to tray + reopen keeps exactly 1 Explorer window
+test("standalone macOS reopen restores the hidden Explorer window", async () => {
   const app = await open("./App.tsx", {
     ...DESKTOP,
+    platform: "macos",
     storage: { "explorer.prefs.v1": JSON.stringify({ minimizeToTray: true }) },
   });
   await app.waitFor("App.tsx");
   await app.window("main").pressClose();
   await app.waitUntil(() => app.window("main").state()?.visible === false);
-  expect(app.quit()).toBe(false);
-  expect(app.windowIds()).toEqual(["main"]);
-
   await app.reopen();
-  await app.wait(100);
   await app.waitUntil(() => app.window("main").state()?.visible === true);
   expect(app.windowIds()).toEqual(["main"]);
 });
@@ -608,26 +559,20 @@ test("forwards Windows virtual Shell namespaces (e.g. Control Panel) to Explorer
   expect(parseVirtualShellNamespaceArg(["C:\\Users\\me\\Downloads"])).toBeNull();
   expect(parseVirtualShellNamespaceArg(['/select,"C:\\Users\\me\\file.txt"'])).toBeNull();
 
-  // Coordinator must suppress any pending reopen when a second-instance launch is forwarded.
-  const events: string[] = [];
-  let now = 1000;
-  const coord = createRelaunchCoordinator({
-    hasVisibleWindow: () => false,
-    isSingleWindowMode: () => false,
-    showActiveWindow: () => events.push("show"),
-    openNewTab: () => events.push("tab"),
-    openNewWindow: () => events.push("window"),
-    openTargetInActiveWindow: () => events.push("target-active"),
-    openTargetInNewWindow: () => events.push("target-new"),
-    deferReopenMs: 25,
-    now: () => now,
+  const forwarded: string[] = [];
+  const app = await open("./tests/fixtures/relaunch.tsx", {
+    ...DESKTOP,
+    host: {},
+    modules: {
+      "os-shell": {
+        "OsShell.launchArgs": ["--autostart"],
+        "OsShell.openInSystemExplorer": (target: string) => { forwarded.push(target); },
+      },
+    },
   });
-  coord.handleReopen();
-  now += 5;
-  coord.suppressNextReopen();
-  await new Promise((r) => setTimeout(r, 50));
-  expect(events).toEqual([]);
-  coord.dispose();
+  await relaunchOnWindows(app, [controlPanelClsid]);
+  expect(forwarded).toEqual([controlPanelClsid]);
+  expect(app.windowIds()).toEqual([]);
 
   // Cold start with Control Panel CLSID forwards to system Explorer and exits without opening any window.
   const forwardedCold: string[] = [];
