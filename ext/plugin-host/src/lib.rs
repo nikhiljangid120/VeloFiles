@@ -16,7 +16,7 @@ use semver::Version;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-const OFFICIAL_KEYS: &str = include_str!("../official-keys.json");
+const OFFICIAL_KEYS: &str = include_str!("../../../official-keys.json");
 #[path = "../../../sdk/verification/policy.rs"]
 mod policy;
 #[path = "../../../sdk/verification/trust.rs"]

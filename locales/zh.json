@@ -1283,7 +1283,7 @@
       "readClipboard": "读取剪贴板文本",
       "writeClipboard": "写入剪贴板文本",
       "sandboxFiles": "Windows AppContainer · 只读访问选中文件",
-      "officialRequired": "仅可安装受信任发布者签名的插件。",
+      "officialRequired": "仅可安装由 VeloFiles 官方签名的插件。",
       "tabInstalled": "已安装",
       "searchPlaceholder": "搜索插件名称、扩展名或功能标签…",
       "clearSearch": "清除插件搜索",

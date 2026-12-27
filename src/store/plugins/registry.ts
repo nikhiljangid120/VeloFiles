@@ -1,5 +1,5 @@
 import { supportsExtensionApi } from "../../../sdk/manifest";
-import { trustedRecord } from "./publishers";
+import { trustedRecord } from "./official";
 import { batch, computed, signal } from "nsh";
 import { PluginHost } from "plugin-host";
 import { locale } from "../../i18n";
@@ -33,7 +33,7 @@ export function getInstalledPlugin(pluginId: string): InstalledPlugin | null {
 /** Only verified providers can own a built-in scheme or receive file metadata. */
 export function activeVirtualFolderProvider(id: string, scheme: string, protocol: string) {
   const plugin = getInstalledPlugin(id);
-  if (!plugin?.enabled || !(plugin.manifest.official || plugin.manifest.verifiedPublisher) ||
+  if (!plugin?.enabled || !plugin.manifest.official ||
       !plugin.manifest.permissions?.includes("fs:read")) return null;
   const providers = plugin.manifest.contributes?.virtualFolders;
   return Array.isArray(providers) && providers.some((v) => v?.scheme === scheme && v.protocol === protocol)
@@ -83,7 +83,7 @@ export async function refreshInstalledPlugins(): Promise<InstalledPlugin[]> {
     for (const rec of inventory.installed) {
       if (!trustedRecord(rec)) continue;
       const manifest = parseManifestJson(rec.manifestJson);
-      if (manifest) {
+      if (manifest?.id === rec.id) {
         manifest.official = rec.verifiedOfficial;
         manifest.verifiedPublisher = rec.publisher;
         parsed.push({
@@ -101,7 +101,6 @@ export async function refreshInstalledPlugins(): Promise<InstalledPlugin[]> {
     });
   } catch (err) {
     logWarn("plugins", "Failed scanning installed plugins", err);
-    _pluginsLoaded.set(true);
   }
   return installedPlugins();
 }

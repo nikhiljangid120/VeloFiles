@@ -63,7 +63,7 @@ nsh check
 cargo test --manifest-path ext/disk-tree/Cargo.toml
 cargo test --manifest-path ext/explorer-fs/Cargo.toml
 cargo test --manifest-path ext/file-preview/Cargo.toml
-cargo test --manifest-path ext/plugin-host/Cargo.toml
+cargo test --locked --manifest-path ext/plugin-host/Cargo.toml -- --test-threads=1
 cargo test --manifest-path ext/os-shell/Cargo.toml
 cargo test --manifest-path ext/quick-search/Cargo.toml
 
@@ -80,7 +80,7 @@ nsh test tests/fileOps.test.tsx
 nsh test tests/archivesAndPreview.test.tsx
 nsh test tests/viewsAndTabs.test.tsx
 nsh test tests/settingsAndLauncher.test.tsx
-python scripts/sync-sdk.py
+./tests/check.ps1
 ./tests/core-only.ps1
 nsh test tests/p1Productivity.test.tsx
 nsh test tests/diskDedupeHealth.test.tsx

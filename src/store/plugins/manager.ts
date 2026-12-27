@@ -1,11 +1,11 @@
-import { trustedRecord } from "./publishers";
+import { trustedRecord } from "./official";
 import { installWithUI, uninstallWithUI, withPluginLock } from "./extensions/runtime";
 import { signal } from "nsh";
 import { PluginHost } from "plugin-host";
 import { t } from "../../i18n";
 import { currentWindowId, openWindows } from "../windows";
 import { downloadPlugin, getCatalogPackageForCurrentPlatform, localPluginPackage } from "./catalog";
-import { isCompatiblePlugin } from "./updates";
+import { isCompatiblePlugin, hasOfficialAsset } from "./updates";
 import { commitPluginInstall } from "./migration";
 import { getInstalledPlugin, parseManifestJson, pluginsHydrated } from "./registry";
 import type { InstalledPlugin, OfficialPluginCatalogItem, PluginManifest } from "./types";
@@ -93,7 +93,9 @@ export async function installOfficialPlugin(
     }
 
     // Check locally built `.nsh/plugins/<assetName>` first for offline dev & CI E2E testing.
-    const archive = localPluginPackage(item) ?? new Uint8Array(await downloadPlugin(pkg.url));
+    const local = localPluginPackage(item);
+    if (!local && !hasOfficialAsset(item, archKey)) throw new Error(t("settings.plugins.officialRequired"));
+    const archive = local ?? new Uint8Array(await downloadPlugin(pkg.url));
     return await installPluginFromArchive(archive, pkg.sha256 ?? null, reviewWindow, item);
   } finally {
     _installingPluginIds.update((m) => {

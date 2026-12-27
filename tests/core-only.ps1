@@ -5,8 +5,20 @@ $repo = (Resolve-Path "$PSScriptRoot/..").Path
 $stage = "$repo/.nsh/core-only"
 $null = New-Item -ItemType Directory -Force "$stage/tests/fixtures"
 if ((Test-Path "$stage/plugins") -or (Test-Path "$stage/.nsh/plugins")) { throw 'Unexpected plugins in test workspace' }
+# Mirror only the generated source trees. Stale Rust examples can invalidate a clean host build.
+foreach ($path in "$repo/.nsh", $stage) {
+  if ((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+    throw "Unexpected link in test workspace: $path"
+  }
+}
 foreach ($name in 'src','sdk','ext','assets','locales') {
-  & robocopy "$repo/$name" "$stage/$name" /E /XD target .nsh .git /XF *.secret /NFL /NDL /NJH /NJS /NP
+  $dest = Join-Path $stage $name
+  if ((Test-Path -LiteralPath $dest) -and
+      (((Get-Item -LiteralPath $dest -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+       (Get-ChildItem -LiteralPath $dest -Recurse -Force -Attributes ReparsePoint))) {
+    throw "Unexpected link in $dest"
+  }
+  & robocopy "$repo/$name" $dest /E /PURGE /XD target .nsh .git signer /XF *.secret /NFL /NDL /NJH /NJS /NP
   if ($LASTEXITCODE -ge 8) { throw "Copy failed: $name" }
 }
 # A source edit made during a previous cold build can predate Cargo's artifact.
@@ -23,7 +35,7 @@ foreach ($profile in 'rust','rust-describe') {
   }
   if (Test-Path "$cache/description.json") { Remove-Item -LiteralPath "$cache/description.json" }
 }
-foreach ($file in 'nsh.json','nsh.lock','App.tsx','plugin-registry.json','tsconfig.json','tests/plugin-boundaries.ps1','tests/testHelpers.ts','tests/viewsAndTabs.test.tsx','tests/fileOps.test.tsx') {
+foreach ($file in 'nsh.json','nsh.lock','App.tsx','plugin-registry.json','official-keys.json','tsconfig.json','tests/plugin-boundaries.ps1','tests/testHelpers.ts','tests/viewsAndTabs.test.tsx','tests/fileOps.test.tsx') {
   Copy-Item -LiteralPath "$repo/$file" -Destination "$stage/$file" -Force
 }
 'import "../../App";' | Set-Content "$stage/tests/fixtures/Explorer.tsx" -Encoding utf8NoBOM

@@ -1,11 +1,11 @@
-import { publisherFor } from "../publishers";
+import { isOfficialId } from "../official";
 import app from "../../../../nsh.json";
 import { prefsHydrated } from "../../prefs";
 import { appInfo } from "nsh";
 import { Extensions } from "nsh/extensions";
 import { PluginHost } from "plugin-host";
 import { logWarn } from "../../../logger";
-import { getInstalledPlugin, installedPlugins, pluginsHydrated, refreshInstalledPlugins } from "../registry";
+import { getInstalledPlugin, installedPlugins, pluginsHydrated, pluginsLoaded, refreshInstalledPlugins } from "../registry";
 import type { PluginManifest } from "../types";
 import { createAPI, registration, restoreRegistration, setReady } from "./registry";
 
@@ -57,6 +57,17 @@ async function remove(id: string) {
 
 async function start() {
   await Promise.all([pluginsHydrated, prefsHydrated]);
+  // Never activate cached UI without its verified official package.
+  if (pluginsLoaded()) {
+    for (const entry of Extensions.list()) {
+      if (!entry.id.startsWith(prefix)) continue;
+      const id = entry.id.slice(prefix.length);
+      if (!isOfficialId(id) || !getInstalledPlugin(id)?.manifest.ui) await remove(id);
+    }
+  } else {
+    // A failed inventory scan is not evidence that the packages were removed.
+    return;
+  }
   // NSH owns one VM for all explorer windows. Resolve packages once per process.
   const results = await Extensions.activate(createAPI());
   const list = Extensions.list();
@@ -87,14 +98,6 @@ async function start() {
       } catch (recovery) {
         logWarn("plugins", "Failed to recover " + id, recovery);
       }
-    }
-  }
-  for (const entry of list) {
-    if (!entry.id.startsWith(prefix)) continue;
-    const id = entry.id.slice(prefix.length);
-    if (publisherFor(id) && !getInstalledPlugin(id)?.manifest.ui) {
-      try { await remove(id); }
-      catch (err) { logWarn("plugins", "Failed to remove orphan " + id, err); }
     }
   }
 }

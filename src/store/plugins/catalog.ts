@@ -4,8 +4,7 @@ import { PluginHost } from "plugin-host";
 import { logWarn } from "../../logger";
 import { BUILTIN_UPDATE_PROXIES, updateCustomProxyUrl, updateProxyPreset, updateRouteMode } from "../prefs";
 import { normalizeUpdateProxyBase } from "../updater";
-import { previousOfficial, publishers, indexUrl, repositoryUrl, publisherFor } from "./publishers";
-import { initialPluginCatalog, isRegistryEntry, mergePluginCatalog, PLUGIN_INDEX_URL } from "./updates";
+import { initialPluginCatalog, isRegistryEntry, mergePluginCatalog, pluginRepo, PLUGIN_INDEX_URL } from "./updates";
 import type { OfficialPluginCatalogItem, OfficialPluginPackageAsset } from "./types";
 
 const platform = PluginHost.platformArchKey();
@@ -100,26 +99,19 @@ function registryEntries(text: string, platform: string): OfficialPluginCatalogI
 }
 
 async function loadCatalog() {
-  const results = await Promise.all(publishers.map(async (publisher) => {
-    const sources = publisher === publishers[0] ? [publisher, ...previousOfficial] : [publisher];
-    for (const url of sources.flatMap(source => [indexUrl(source), repositoryUrl(source) + "/releases/latest/download/plugins-registry.json"])) {
-      try {
-        const entries: OfficialPluginCatalogItem[] = await readAcrossRoutes(url, 6000, async (res) =>
-          registryEntries(await res.text(), platform));
-        const own = entries.filter((item) => typeof item?.id === "string" && publisherFor(item.id) === publisher);
-        if (own.some((item) => isRegistryEntry(item, platform))) return own;
-      } catch (err) { logWarn("plugins", "Plugin registry unavailable", err); }
-    }
-    return [];
-  }));
   const current = _officialCatalog();
-  const entries = results.flat();
-  if (entries.length) {
-    const merged = mergePluginCatalog(current, entries, platform);
-    for (const item of merged) if (!current.includes(item)) remotePackages.add(item);
-    _officialCatalog.set(merged);
-    _catalogUnavailable.set(false);
-    return;
+  for (const url of [PLUGIN_INDEX_URL, pluginRepo + "/releases/latest/download/plugins-registry.json"]) {
+    try {
+      const entries = await readAcrossRoutes(url, 6000, async (res) =>
+        registryEntries(await res.text(), platform));
+      const merged = mergePluginCatalog(current, entries, platform);
+      for (const item of merged) if (!current.includes(item)) remotePackages.add(item);
+      _officialCatalog.set(merged);
+      _catalogUnavailable.set(false);
+      return;
+    } catch (err) {
+      logWarn("plugins", "Plugin registry unavailable", err);
+    }
   }
   _catalogUnavailable.set(true);
   try {

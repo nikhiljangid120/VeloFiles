@@ -1283,7 +1283,7 @@
       "readClipboard": "Read clipboard text",
       "writeClipboard": "Write clipboard text",
       "sandboxFiles": "Windows AppContainer · Read-only access to selected files",
-      "officialRequired": "Only packages signed by a trusted publisher can be installed.",
+      "officialRequired": "Only plugins signed by VeloFiles can be installed.",
       "tabInstalled": "Installed",
       "searchPlaceholder": "Search plugins, file extensions, or tags…",
       "clearSearch": "Clear plugin search",

@@ -9,9 +9,9 @@ function provider(id: string, priority: number): InstalledPlugin {
       contributes: { previewers: [{ id: "preview", extensions: ["demo"], priority }] } },
   };
 }
-test("preview ownership is deterministic across publishers, versions and activation order", () => {
-  const a = provider("team.a", 2);
-  const b = provider("team.b", 2);
+test("preview ownership is deterministic across plugins and activation order", () => {
+  const a = provider("official.a", 2);
+  const b = provider("official.b", 2);
   const c = provider("official.c", 4);
   expect(selectPreviewer("demo", [a,b,c])?.plugin.id).toBe(c.id);
   c.enabled = false;

@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "id": "official.smart-organize",
+  "name": "Smart Organizer",
+  "nameZh": "自动整理",
+  "version": "0.1.3",
+  "beta": true,
+  "author": "VeloFiles Official",
+  "description": "Preview and run folder rules, watch for new files, or group selected files by category or extension.",
+  "descriptionZh": "预览并执行文件夹规则，可监听新增文件，也可右键按类型或扩展名归档。",
+  "icon": "zap",
+  "category": "automation",
+  "tags": [
+    "organize",
+    "sort",
+    "tidy",
+    "archive",
+    "cleanup",
+    "归档",
+    "整理",
+    "分类"
+  ],
+  "official": true,
+  "runtime": "sidecar",
+  "ui": { "runtime": "nsh-extension", "entry": "ui.nshpkg", "api": "1.0", "build": 1004 },
+  "sandbox": "capabilities-v1",
+  "capabilities": ["directory-plan-v1"],
+  "entry": "velofiles-smart-organize.exe",
+  "permissions": [
+    "fs:read",
+    "fs:write"
+  ],
+  "migration": {
+    "storage": [
+      {
+        "key": "rules",
+        "source": "explorer.tidyRules.v1"
+      },
+      {
+        "key": "audit",
+        "source": "explorer.tidyAudit.v1"
+      }
+    ]
+  },
+  "contributes": {
+    "privateSettings": {
+      "autoWatchEnabled": "boolean",
+      "bannerEnabled": "boolean",
+      "autoWatchNotify": "boolean",
+      "autoWatchDebounceSec": "number",
+      "destinationFolders": "string",
+      "sourceFolders": "string"
+    },
+    "actions": [
+      {
+        "id": "organize-selected",
+        "effect": "organize",
+        "title": "Organize Files into Subfolders",
+        "titleZh": "按类型自动归档到子文件夹",
+        "icon": "zap",
+        "contexts": [
+          "file"
+        ],
+        "selection": "any"
+      }
+    ],
+    "settings": [
+      {
+        "key": "mode",
+        "type": "select",
+        "title": "Grouping strategy",
+        "titleZh": "归档分组方式",
+        "description": "Group files by broad media/document category or by exact file extension.",
+        "descriptionZh": "按常见文件大类（如图片、文档、压缩包）或按具体扩展名创建子文件夹。",
+        "default": "category",
+        "options": [
+          {
+            "value": "category",
+            "label": "By file category",
+            "labelZh": "按文件大类（图片/文档/压缩包等）"
+          },
+          {
+            "value": "extension",
+            "label": "By file extension",
+            "labelZh": "按扩展名（PDF/PNG/ZIP 等）"
+          }
+        ]
+      }
+    ]
+  }
+}

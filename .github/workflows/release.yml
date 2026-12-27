@@ -54,9 +54,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify pinned SDK
-        run: python scripts/sync-sdk.py
-
       - name: Use the same published plugin index for both architectures
         uses: actions/download-artifact@v4
         with:

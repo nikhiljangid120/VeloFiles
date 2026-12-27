@@ -1,5 +1,5 @@
 import { EXTENSION_API } from "../../../../sdk/contracts";
-import { publisherFor } from "../publishers";
+import { isOfficialId } from "../official";
 import { dispatch, platform, resources, satisfied, type Resources } from "./platform";
 import type { Events, ViewContext, ViewSlot } from "../../../../sdk";
 import type { Features } from "../../../../sdk/features";
@@ -40,7 +40,7 @@ export function setReady(id: string, build?: number, verified = getInstalledPlug
 }
 export const activeExtensions = computed(() => satisfied(registered().filter((owner) => {
   const plugin = getInstalledPlugin(owner.id);
-  return plugin?.enabled && (plugin.manifest.official || plugin.manifest.verifiedPublisher) && plugin.manifest.ui?.build === ready()[owner.id]
+  return plugin?.enabled && plugin.manifest.official && plugin.manifest.ui?.build === ready()[owner.id]
     && !!ready()[owner.id] && (owner.features.available?.() ?? true);
 })));
 
@@ -83,7 +83,7 @@ export function restoreRegistration(id: string, previous?: Contributions) {
 }
 
 function register(id: string, setup: (api: PluginAPI) => void) {
-  if (!publisherFor(id)) throw new Error("Invalid extension owner");
+  if (!isOfficialId(id)) throw new Error("Invalid extension owner");
   const owner: Contributions = { ...resources(id, ++generation), features: {}, commands: [], previews: [] };
   const requireActive = () => {
     const plugin = getInstalledPlugin(id);

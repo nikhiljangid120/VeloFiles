@@ -53,11 +53,8 @@ jobs:
         with:
           version: 0.11.1
 
-      - name: Verify pinned SDK and type-check the explorer
-        run: |
-          python scripts/sync-sdk.py
-          if ($LASTEXITCODE) { throw 'SDK mismatch' }
-          nsh check
+      - name: Type-check the explorer
+        run: nsh check
 
       - name: Build bundle
         run: nsh build
@@ -70,12 +67,15 @@ jobs:
 
       - name: Run Rust crate unit tests
         run: |
-          $crates = @("disk-tree", "explorer-fs", "file-preview", "plugin-host", "quick-search")
+          $crates = @("disk-tree", "explorer-fs", "file-preview", "quick-search")
           foreach ($crate in $crates) {
             Write-Host "=== cargo test ext/$crate ==="
             cargo test --manifest-path "ext/$crate/Cargo.toml"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+          # Worker tests share a process budget and global monitor.
+          cargo test --locked --manifest-path ext/plugin-host/Cargo.toml -- --test-threads=1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Write-Host "=== cargo test ext/os-shell (excluding COM shell DLL teardown test) ==="
           cargo test --manifest-path "ext/os-shell/Cargo.toml" -- --skip queries_real_windows_shell_menu_on_sta_thread
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -132,8 +132,6 @@ jobs:
 
       - name: Verify NSH CLI, Rust extensions & bundle on ARM64
         run: |
-          python scripts/sync-sdk.py
-          if ($LASTEXITCODE) { throw "SDK mismatch" }
           nsh --version
           nsh check
           nsh build
