@@ -876,16 +876,26 @@ test("shortcut registry normalizes keys, validates reserved/standalone keys, and
   expect(shortcutKey("newTab")).toBe("mod+t");
 });
 
-test("Settings Shortcuts section records custom keybindings, resolves conflicts, rebinds live keys, and resets", async () => {
-  // NSH 0.11 only dispatches raw view key events on its Linux headless driver.
-  const app = await open(APP_ENTRY, { ...DESKTOP, platform: "linux" });
-  await app.waitFor("App.tsx");
-
-  // Open Settings -> Shortcuts section
+async function openShortcutSettings(app: Awaited<ReturnType<typeof open>>) {
   await app.keyboard.press("mod+,");
   await app.waitFor("id:settings-view");
   await app.press("id:settings-nav-shortcuts");
   await app.waitFor("id:settings-shortcuts-section");
+}
+
+test("Windows shortcut settings load saved keys, filter actions and reset live bindings", async () => {
+  const key = "explorer.shortcuts.v1";
+  const app = await open(APP_ENTRY, {
+    ...DESKTOP,
+    storage: { [key]: JSON.stringify({ dualPane: "alt+shift+d" }) },
+  });
+  await app.waitFor("App.tsx");
+  await app.keyboard.press("alt+shift+d");
+  await app.waitFor("id:pane-right");
+  await app.keyboard.press("alt+shift+d");
+  await app.waitFor("id:pane-right", { state: "gone" });
+
+  await openShortcutSettings(app);
   await app.waitFor("id:shortcuts-group-navigation");
   await app.waitFor("id:shortcuts-group-files");
   await app.waitFor("id:shortcuts-group-workspace");
@@ -899,6 +909,25 @@ test("Settings Shortcuts section records custom keybindings, resolves conflicts,
   expect(app.shows("id:shortcut-row-newTab")).toBe(false);
   await app.press("label:Clear shortcut filter");
   await app.waitFor("id:shortcut-row-newTab");
+
+  await app.waitFor("Alt+Shift+D");
+  await app.press("id:shortcuts-reset-all-btn");
+  await app.waitFor("Alt+Shift+P");
+  await app.waitUntil(() => app.storage()[key] === "{}");
+  await app.press("label:Close Settings tab");
+  await app.waitFor("id:settings-view", { state: "gone" });
+  await app.keyboard.press("alt+shift+d");
+  expect(app.shows("id:pane-right")).toBe(false);
+  await app.keyboard.press("alt+shift+p");
+  await app.waitFor("id:pane-right");
+});
+
+test("Settings Shortcuts section records custom keybindings, resolves conflicts and rebinds live keys", async () => {
+  // Only recording needs raw view key events. Use DESKTOP once the pinned
+  // NSH includes longbridge/nsh#7692 (missing from 0.11.1).
+  const app = await open(APP_ENTRY, { ...DESKTOP, platform: "linux" });
+  await app.waitFor("App.tsx");
+  await openShortcutSettings(app);
 
   // Start recording Dual Pane shortcut and cancel with Escape
   await app.press("id:shortcut-edit-dualPane");
@@ -954,13 +983,10 @@ test("Settings Shortcuts section records custom keybindings, resolves conflicts,
   await app.keyboard.press("alt+shift+d");
   await app.waitFor("id:pane-right", { state: "gone" });
 
-  // Reopen Settings -> Shortcuts and Reset All Defaults
-  await app.keyboard.press("mod+,");
-  await app.waitFor("id:settings-view");
-  await app.press("id:settings-nav-shortcuts");
-  await app.waitFor("id:shortcuts-reset-all-btn");
-  await app.press("id:shortcuts-reset-all-btn");
-  await app.waitFor("Alt+Shift+P");
+  await app.waitUntil(() => {
+    const saved = JSON.parse(app.storage()["explorer.shortcuts.v1"] ?? "{}");
+    return saved.dualPane === "alt+shift+d" && saved.newTab === null;
+  });
 });
 
 test("detects login auto-start CLI flags and shows autostartOpenWindow switch only when launchAtLogin is enabled", async () => {
