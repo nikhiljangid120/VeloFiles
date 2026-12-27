@@ -17,13 +17,14 @@ type Requirement = { name: string; range: string };
 export interface Resources {
   id: string;
   generation: number;
+  cleanup: Set<() => void>;
   views: View[];
   listeners: Map<keyof Events, Set<Handler>>;
   provides: Capability[];
   requires: Requirement[];
 }
 export function resources(id: string, generation: number): Resources {
-  return { id, generation, views: [], listeners: new Map(), provides: [], requires: [] };
+  return { id, generation, cleanup: new Set(), views: [], listeners: new Map(), provides: [], requires: [] };
 }
 
 const validName = (s: string) => /^[a-zA-Z][a-zA-Z0-9._-]{0,79}$/.test(s);
@@ -103,7 +104,7 @@ export function platform(
   owner: Resources, requireActive: () => InstalledPlugin, active: () => Resources[],
   api: ContributionsAPI, execute: (id: string) => Promise<void>, isCurrent: () => boolean,
 ): Platform {
-  const scoped = capabilities(owner.id, requireActive, isCurrent);
+  const scoped = capabilities(owner.id, requireActive, isCurrent, owner.cleanup);
   const imports = () => {
     const { manifest } = requireActive();
     return manifest.official ? manifest.migration : undefined;
@@ -135,7 +136,11 @@ export function platform(
       ...scoped.tasks,
       async run(label, work) {
         requireActive();
-        const task = registerTask("extension", { label, priority: "maintenance" });
+        const cancel = () => task.dispose();
+        const task = registerTask("extension", {
+          label, priority: "maintenance", release: () => { owner.cleanup.delete(cancel); },
+        });
+        owner.cleanup.add(cancel);
         try {
           if (!await task.ready) throw new Error("Task cancelled");
           requireActive();

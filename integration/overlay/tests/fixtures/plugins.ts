@@ -7,7 +7,8 @@ import activate4 from "../../plugins/image-tools/ui/Extension";
 import activate5 from "../../plugins/smart-collections/ui/Extension";
 import activate6 from "../../plugins/smart-organize/ui/Extension";
 import { provideTestSources } from "../../src/store/plugins/extensions/runtime";
-provideTestSources({
+import { createAPI } from "../../src/store/plugins/extensions/registry";
+const factories = {
   "official.ambient-wallpaper": activate0,
   "official.batch-number": activate1,
   "official.file-preview-pack": activate2,
@@ -15,4 +16,9 @@ provideTestSources({
   "official.image-tools": activate4,
   "official.smart-collections": activate5,
   "official.smart-organize": activate6,
-});
+};
+provideTestSources(factories);
+// Only isolated domain tests bypass the runtime loader.
+export function primeDomainFixtures() {
+  for (const activate of Object.values(factories)) activate(createAPI());
+}

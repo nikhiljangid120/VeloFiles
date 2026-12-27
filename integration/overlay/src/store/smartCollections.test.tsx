@@ -1,4 +1,5 @@
-import "../../tests/fixtures/plugins";
+import { primeDomainFixtures } from "../../tests/fixtures/plugins";
+primeDomainFixtures();
 // Unit tests for Smart Collections (`smart://`) store, validation, CRUD, and Rust query execution.
 import { expect, test } from "nsh/test";
 import { deletePluginFixture } from "../../tests/testHelpers";
@@ -22,7 +23,7 @@ async function withProvider(run: () => Promise<void>) {
     expect(asset).not.toBeNull();
     const plugin = await installPluginFromArchive(asset!, null, undefined, "official.smart-collections");
     expect(plugin.manifest.official).toBe(true);
-    setPluginEnabled(plugin.id, true);
+    await setPluginEnabled(plugin.id, true);
     await run();
   } finally {
     PluginHost.stopService("official.smart-collections");
@@ -239,7 +240,7 @@ test("selectConditions matches only checked conditions using matchMode and sorts
 test("disabling the provider blocks queries and keeps collections available after re-enabling", () => withProvider(async () => {
   const preset = buildDefaultSmartCollections()[0];
   setSmartCollectionsForTest([{ ...preset, roots: [FileSystem.currentDir()], recursive: false }]);
-  setPluginEnabled("official.smart-collections", false);
+  await setPluginEnabled("official.smart-collections", false);
   expect(smartCollectionsEnabled()).toBe(false);
   let blocked = false;
   try {
@@ -248,7 +249,7 @@ test("disabling the provider blocks queries and keeps collections available afte
     blocked = true;
   }
   expect(blocked).toBe(true);
-  setPluginEnabled("official.smart-collections", true);
+  await setPluginEnabled("official.smart-collections", true);
   expect(smartCollectionsEnabled()).toBe(true);
   const listing = await executeSmartCollectionQuery(preset.id, false);
   expect(listing.path).toBe(smartViewPath(preset.id));

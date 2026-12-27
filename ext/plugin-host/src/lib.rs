@@ -607,6 +607,14 @@ impl PluginHost {
         Err("Plugin monitoring requires a desktop host".into())
     }
 
+    /// Prevent launches during disable, including requests already queued for execution.
+    pub fn set_plugin_disabled(plugin_id: String, disabled: bool) {
+        plugin_process::monitor::set_disabled(&plugin_id, disabled);
+        if disabled {
+            service::stop_service(&plugin_id);
+        }
+    }
+
     /// Stops all workers and the persistent service for this plugin.
     pub fn stop_service(plugin_id: String) {
         service::stop_service(&plugin_id);

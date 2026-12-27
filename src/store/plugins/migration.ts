@@ -5,7 +5,7 @@ import { seedCatalog, officialCatalog } from "./catalog";
 import { getInstalledPlugin, legacyOfficialIds, refreshInstalledPlugins } from "./registry";
 import {
   disabledPluginIds, wasReplaced, markReplaced,
-  setPluginEnabled,
+  setPluginPreference,
 } from "./settings";
 
 function replacementsFor(item: Pick<PluginManifest, "migration">, ids = new Set(legacyOfficialIds())) {
@@ -34,15 +34,17 @@ export function needsPluginMigration(id: string): boolean {
 }
 
 export async function commitPluginInstall(
-  id: string,
-  commit: () => ReturnType<typeof PluginHost.installPluginArchive>,
+  manifest: PluginManifest,
+  commit: (enableUI: boolean) => ReturnType<typeof PluginHost.installPluginArchive>,
 ): Promise<InstalledPlugin> {
   // Capture the source before the host swaps directories. A concurrent refresh
   // may already see the signed replacement by the time commit returns.
   const oldIds = new Set(legacyOfficialIds());
   const disabled = new Set(disabledPluginIds());
+  const id = manifest.id;
   const existing = getInstalledPlugin(id);
-  const rec = await commit();
+  const from = existing || oldIds.has(id) ? id : replacementsFor(manifest, oldIds)[0]?.from;
+  const rec = await commit(!from || !disabled.has(from));
   const signed: PluginManifest = JSON.parse(rec.manifestJson);
   const entries = rec.verifiedOfficial ? replacementsFor(signed, oldIds) : [];
   const aliases = entries.map((m) => m.from);
@@ -52,7 +54,7 @@ export async function commitPluginInstall(
     markReplaced(id, aliases, entries.flatMap((m) => m.legacyFlag ? [m.legacyFlag] : []),
       existing || oldIds.has(id) ? undefined : { id: source, enabled: !disabled.has(source) });
   } else if (!oldIds.has(id) && !existing) {
-    setPluginEnabled(id, true);
+    setPluginPreference(id, true);
   }
   await refreshInstalledPlugins();
   const installed = getInstalledPlugin(id);

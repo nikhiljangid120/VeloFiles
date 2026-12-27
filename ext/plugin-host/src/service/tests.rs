@@ -195,6 +195,29 @@ fn idle_reaper_reclaims_preview_before_action() {
 }
 
 #[test]
+fn disable_interrupts_one_shot_and_blocks_new_workers_until_enabled() {
+    let id = "test.disabled";
+    let path = fixture();
+    let (ready, started) = std::sync::mpsc::channel();
+    let job = thread::spawn(move || {
+        plugin_process::run_selected(id, path, vec![], Duration::from_secs(10), |_| {
+            ready.send(()).unwrap();
+            b"hang".to_vec()
+        })
+    });
+    started.recv_timeout(Duration::from_secs(4)).unwrap();
+    let start = Instant::now();
+    plugin_process::monitor::set_disabled(id, true);
+    stop_service(id);
+    assert!(job.join().unwrap().is_err());
+    assert!(start.elapsed() < Duration::from_secs(3));
+    assert!(invoke(id, "ping", 2500).is_err());
+    plugin_process::monitor::set_disabled(id, false);
+    invoke(id, "ping", 2500).unwrap();
+    stop_service(id);
+}
+
+#[test]
 fn monitor_tracks_active_and_retired_workers() {
     let id = "test.monitor";
     let snapshot = || {

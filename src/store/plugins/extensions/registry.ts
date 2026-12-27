@@ -1,4 +1,5 @@
 import { EXTENSION_API } from "../../../../sdk/contracts";
+import { logWarn } from "../../../logger";
 import { isOfficialId } from "../official";
 import { dispatch, platform, resources, satisfied, type Resources } from "./platform";
 import type { Events, ViewContext, ViewSlot } from "../../../../sdk";
@@ -36,8 +37,17 @@ export function setReady(id: string, build?: number, verified = getInstalledPlug
   if (build && verified?.official && verified.id === id && verified.ui?.build === build) {
     importPluginPreferences(id, verified.migration?.preferences);
   }
-  ready.update((old) => ({ ...old, [id]: build ?? 0 }));
+  ready.update((old) => {
+    const next = { ...old };
+    if (build) next[id] = build;
+    else delete next[id];
+    return next;
+  });
 }
+export function isReady(id: string) {
+  return !!registration(id) && !!ready()[id] && ready()[id] === getInstalledPlugin(id)?.manifest.ui?.build;
+}
+
 export const activeExtensions = computed(() => satisfied(registered().filter((owner) => {
   const plugin = getInstalledPlugin(owner.id);
   return plugin?.enabled && plugin.manifest.official && plugin.manifest.ui?.build === ready()[owner.id]
@@ -80,6 +90,22 @@ export function registration(id: string) {
 }
 export function restoreRegistration(id: string, previous?: Contributions) {
   registered.update((items) => [...items.filter((item) => item.id !== id), ...(previous ? [previous] : [])]);
+}
+
+export function unregister(id: string) {
+  const owner = registration(id);
+  if (owner) dispose(owner);
+}
+
+function dispose(owner: Contributions) {
+  if (registration(owner.id) === owner) restoreRegistration(owner.id);
+  if (extensionDialog()?.owner === owner) closeExtensionDialog();
+  for (const cancel of owner.cleanup) {
+    try { cancel(); } catch (err) { logWarn(owner.id, "Task cleanup failed", err); }
+  }
+  owner.cleanup.clear();
+  owner.listeners.clear();
+  owner.provides.length = 0;
 }
 
 function register(id: string, setup: (api: PluginAPI) => void) {
@@ -159,10 +185,7 @@ function register(id: string, setup: (api: PluginAPI) => void) {
     ...platform(owner, requireActive, activeExtensions, contributions, execute, () => registration(id) === owner),
   });
   restoreRegistration(id, owner);
-  return () => {
-    if (registration(id) === owner) restoreRegistration(id);
-    if (extensionDialog()?.owner === owner) closeExtensionDialog();
-  };
+  return () => dispose(owner);
 }
 
 export function createAPI(): VeloFilesAPI {

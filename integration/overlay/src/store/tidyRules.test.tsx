@@ -1,4 +1,5 @@
-import "../../tests/fixtures/plugins";
+import { primeDomainFixtures } from "../../tests/fixtures/plugins";
+primeDomainFixtures();
 // Unit tests for Auto-Tidy template expansion, Dry-Run planning, execution, and atomic Ctrl+Z batch undo/redo.
 import { confirmedTidyPaths, moveTidyFile } from "../../plugins/smart-organize/ui/tidyIdentity";
 import { reservePaths } from "./pathConflicts";
@@ -50,7 +51,7 @@ async function withProvider(run: () => Promise<void>) {
     expect(asset).not.toBeNull();
     const plugin = await installPluginFromArchive(asset!, null, undefined, "official.smart-organize");
     expect(plugin.manifest.official).toBe(true);
-    setPluginEnabled(plugin.id, true);
+    await setPluginEnabled(plugin.id, true);
     expect(tidyEnabled()).toBe(true);
     await run();
   } finally {
@@ -296,7 +297,7 @@ test("background Auto-Watch respects opt-in gates, writes audit log, and support
 
     // Master Auto-Tidy OFF (even if Smart Collections & Auto-Watch are ON): flush must do nothing
     setTidyAutoWatchEnabled(true);
-    setPluginEnabled("official.smart-organize", false);
+    await setPluginEnabled("official.smart-organize", false);
     let rejected = false;
     try { setTidyAutoWatchEnabled(false); } catch { rejected = true; }
     expect(rejected).toBe(true);
@@ -305,7 +306,7 @@ test("background Auto-Watch respects opt-in gates, writes audit log, and support
     expect(tidyAuditLog().length).toBe(0);
 
     // Master Auto-Tidy ON, Auto-Watch OFF: flush must do nothing
-    setPluginEnabled("official.smart-organize", true);
+    await setPluginEnabled("official.smart-organize", true);
     setTidyAutoWatchEnabled(false);
     await flushAutoWatchFolderNow(fixture);
     expect((await FileSystem.statEntries([samplePath])).length).toBe(1);
@@ -344,11 +345,11 @@ test("background Auto-Watch respects opt-in gates, writes audit log, and support
     expect(toasts().length).toBe(0);
   } finally {
     while (toasts().length > 0) dismissNotice();
-    setPluginEnabled("official.smart-organize", true);
+    await setPluginEnabled("official.smart-organize", true);
     setTidyAutoWatchNotify(true);
     setTidyAutoWatchEnabled(false);
     clearTidyAuditLog();
-    setPluginEnabled("official.smart-organize", false);
+    await setPluginEnabled("official.smart-organize", false);
     FileSystem.deleteEntries([fixture]);
   }
 }));
@@ -357,7 +358,7 @@ test("exportSmartRulesJson / previewSmartRulesJson / importSmartRulesJson round-
   const asset = PluginHost.findLocalPluginAsset("official.smart-collections-" + PluginHost.platformArchKey() + ".vfplugin");
   expect(asset).not.toBeNull();
   const collections = await installPluginFromArchive(asset!, null, undefined, "official.smart-collections");
-  setPluginEnabled(collections.id, true);
+  await setPluginEnabled(collections.id, true);
   const cur = FileSystem.currentDir();
   setSmartCollectionsForTest([]);
   setTidyRulesForTest([]);
@@ -955,7 +956,7 @@ test("changed files and disabled providers are skipped after preview", () => wit
       stale = true;
     }
     expect(stale).toBe(true);
-    setPluginEnabled("official.smart-organize", false);
+    await setPluginEnabled("official.smart-organize", false);
     expect((await executeTidyPlan({ ...updated, rulesVersion: undefined })).appliedCount).toBe(0);
     expect((await FileSystem.statEntries([path])).length).toBe(1);
   } finally {

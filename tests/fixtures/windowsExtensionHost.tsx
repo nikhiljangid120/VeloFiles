@@ -11,6 +11,9 @@ mount(() => <Window id="probe"><Text>Extension check</Text></Window>);
 async function check() {
   const active = new Map<string, number>();
   let generation = 0;
+  // Simulate an old session which left a now-disabled package in the NSH cache.
+  const cached = Extensions.list();
+  for (const entry of cached) await Extensions.uninstall(entry.id);
   await Extensions.activate({
     version: "1.0",
     register(id: string, setup: (api: object) => void) {
@@ -40,6 +43,13 @@ async function check() {
       return () => { if (active.get(id) === current) active.delete(id); };
     },
   });
+  if (generation || Extensions.list().length) throw new Error("Disabled UI was activated");
+  if (cached.length) {
+    const result = await Extensions.install(await readFile(root + "batch-number.nshpkg"));
+    if (!result.ok || !active.has("official.batch-number")) throw new Error("Re-enable after restart failed");
+    await Extensions.uninstall(result.id);
+    return "PASS";
+  }
   const names: string[] = ["__PLUGINS__"];
   for (const name of names) {
     const id = "official." + name;
@@ -56,8 +66,16 @@ async function check() {
     }
     await Extensions.uninstall(result.id);
     if (active.size || Extensions.list().some((e) => e.id === result.id)) throw new Error("Cleanup failed: " + name);
+    // Re-enabling keeps the original signed package and its rollback floor.
+    const file = name === "image-tools" ? "upgrade" : name;
+    const again = await Extensions.install(await readFile(root + file + ".nshpkg"));
+    if (!again.ok || !active.has(id)) throw new Error("Re-enable " + name + ": " + again.error);
+    await Extensions.uninstall(again.id);
+    if (active.size) throw new Error("Second cleanup failed: " + name);
   }
-  return "PASS";
+  const seed = await Extensions.install(await readFile(root + "batch-number.nshpkg"));
+  if (!seed.ok) throw new Error("Could not seed runtime cache");
+  return "SEEDED";
 }
 
 void check().catch((e) => "FAIL " + String(e))

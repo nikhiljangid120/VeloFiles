@@ -2,7 +2,9 @@ import { effect, mount, signal, View } from "nsh";
 import { Button, Text } from "../../src/ui";
 import { reconcileFeatures } from "../../src/store/plugins/extensions/kernel";
 import { ExtensionButtons, PluginViews } from "../../src/components/ExtensionSlots";
-import { pluginsHydrated, setPluginEnabled } from "../../src/store/plugins";
+import { pluginsHydrated } from "../../src/store/plugins";
+// This isolated registry fixture supplies its own in-memory registrations.
+import { setPluginPreference as setPluginEnabled } from "../../src/store/plugins/settings";
 import {
   emit, createAPI, previewFor, setReady, settingsPanel, visibleCommands,
 } from "../../src/store/plugins/extensions/registry";

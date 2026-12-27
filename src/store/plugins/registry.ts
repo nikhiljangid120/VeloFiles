@@ -94,6 +94,8 @@ export async function refreshInstalledPlugins(): Promise<InstalledPlugin[]> {
         });
       }
     }
+    const disabled = new Set(disabledPluginIds());
+    for (const plugin of parsed) PluginHost.setPluginDisabled(plugin.id, disabled.has(plugin.id));
     batch(() => {
       _rawRecords.set(parsed);
       legacyOfficialIds.set(inventory.legacyOfficialIds);

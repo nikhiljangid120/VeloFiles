@@ -393,7 +393,7 @@ fn spawn(
         id,
         info.dwProcessId,
         crate::windows::Sampler::from_handles(&job, process.as_handle()),
-    );
+    )?;
     let target = Target(Arc::new(process));
     let session = Session {
         pid: info.dwProcessId,

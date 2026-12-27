@@ -1,6 +1,6 @@
 //! Session totals survive worker retirement. No payloads, paths or plugin output are kept.
 use serde::Serialize;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::Instant;
 
@@ -8,6 +8,7 @@ use std::time::Instant;
 struct Registry {
     totals: BTreeMap<String, Totals>,
     live: BTreeMap<u32, Live>,
+    disabled: BTreeSet<String>,
 }
 
 struct Live {
@@ -66,8 +67,30 @@ fn registry() -> MutexGuard<'static, Registry> {
         .unwrap_or_else(|e| e.into_inner())
 }
 
-pub(crate) fn register(id: &str, pid: u32, #[cfg(windows)] sample: crate::windows::Sampler) {
+// Also stop one-shot jobs, which are not owned by the reusable worker pool.
+// Serialize with registration so no pending launch escapes a disable.
+pub fn set_disabled(id: &str, disabled: bool) {
     let mut reg = registry();
+    if !disabled {
+        reg.disabled.remove(id);
+        return;
+    }
+    reg.disabled.insert(id.to_owned());
+    #[cfg(windows)]
+    for worker in reg.live.values().filter(|worker| worker.id == id) {
+        worker.sample.terminate();
+    }
+}
+
+pub(crate) fn register(
+    id: &str,
+    pid: u32,
+    #[cfg(windows)] sample: crate::windows::Sampler,
+) -> std::io::Result<()> {
+    let mut reg = registry();
+    if reg.disabled.contains(id) {
+        return Err(std::io::Error::other("Plugin is disabled"));
+    }
     reg.totals.entry(id.into()).or_default();
     reg.live.insert(
         pid,
@@ -78,6 +101,7 @@ pub(crate) fn register(id: &str, pid: u32, #[cfg(windows)] sample: crate::window
             sample,
         },
     );
+    Ok(())
 }
 
 pub(crate) fn detach(pid: u32) {
@@ -120,7 +144,7 @@ pub fn snapshot() -> Vec<Snapshot> {
     // Always take pool state before registry state, never the reverse.
     let paused = crate::pool::paused();
     let mut reg = registry();
-    let Registry { live, totals } = &mut *reg;
+    let Registry { live, totals, .. } = &mut *reg;
     let mut groups = BTreeMap::<String, Vec<Worker>>::new();
     for (&pid, item) in live.iter_mut() {
         groups.entry(item.id.clone()).or_default().push(Worker {

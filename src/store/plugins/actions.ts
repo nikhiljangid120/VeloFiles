@@ -94,6 +94,7 @@ export async function invokePluginAction(
         clipboardText = "";
       }
     }
+    if (!isPluginActive(plugin.id) || handler !== featureFor(plugin.id)) return;
     const raw = await PluginHost.runSidecarAction(
       plugin.id,
       plugin.manifest.entry,

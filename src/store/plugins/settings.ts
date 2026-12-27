@@ -30,7 +30,7 @@ export function markReplaced(replacement: string, sources: string[], flags: stri
       ...prev,
       [replacement]: { ...prev[previous.id], ...prev[replacement] },
     }));
-    setPluginEnabled(replacement, previous.enabled);
+    setPluginPreference(replacement, previous.enabled);
   } else {
     persistPluginPrefs();
   }
@@ -74,18 +74,12 @@ export const settingsHydrated: Promise<void> = Storage.getItem(PLUGINS_STORAGE_K
   })
   .catch(() => {});
 
-export function setPluginEnabled(pluginId: string, enabled: boolean): void {
+// Installation and migration already hold the runtime lock.
+export function setPluginPreference(pluginId: string, enabled: boolean): void {
   const cur = new Set(_disabledPluginIds());
-  if (enabled) {
-    cur.delete(pluginId);
-  } else {
-    cur.add(pluginId);
-    try {
-      PluginHost.stopService(pluginId);
-    } catch {
-      // Non-service plugins have no running daemon.
-    }
-  }
+  PluginHost.setPluginDisabled(pluginId, !enabled);
+  if (enabled) cur.delete(pluginId);
+  else cur.add(pluginId);
   _disabledPluginIds.set(Array.from(cur));
   persistPluginPrefs();
 }

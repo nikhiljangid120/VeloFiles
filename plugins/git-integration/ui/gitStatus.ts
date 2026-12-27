@@ -347,15 +347,19 @@ export function invalidateGitStatusForDir(
   if (!options?.listingWillReload) _gitRefreshSeq.update((n) => n + 1);
 }
 
+function clearLocalStatus() {
+  entryStatusCache.clear();
+  dirSummaryCache.clear();
+  dirChildReposCache.clear();
+}
+
 /** Clears all sidecar and JS Git status caches and triggers active panes to re-scan. */
 export function clearGitStatusCache() {
   if (isGitPluginActive()) {
     void callGitServiceAsync({ op: "clearCache" });
   }
   batch(() => {
-    entryStatusCache.clear();
-    dirSummaryCache.clear();
-    dirChildReposCache.clear();
+    clearLocalStatus();
     _gitStatusVersion.update((n) => n + 1);
     _gitRefreshSeq.update((n) => n + 1);
   });
@@ -380,7 +384,9 @@ export function bumpGitRefreshSeq() {
 /** Stops all active Git status poll timers, cancels background jobs, and stops sidecar services cleanly. */
 export function cleanupGitStatusJobs() {
   envProbeGen++;
-  channels().stopAll();
+  jobs?.stopAll();
+  jobs = undefined;
+  clearLocalStatus();
   envInitialized = false;
   envProbed = false;
   try {

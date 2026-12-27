@@ -283,6 +283,10 @@ function stopRotationTimer() {
 
 export function cleanupAmbientWallpaperTimers() {
   stopRotationTimer();
+  _folderScanSeq++;
+  _lastScannedFolder = "";
+  _folderImages.set([]);
+  _folderActivePath.set("");
 }
 
 // Keep folder image list & auto-rotation timer strictly synced with plugin lifecycle.

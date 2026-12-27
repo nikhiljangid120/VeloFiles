@@ -68,8 +68,8 @@ export async function installPluginFromArchive(
   manifest.official = preview.verifiedOfficial;
   manifest.verifiedPublisher = preview.publisher;
   if (reviewWindow) await reviewInstall(manifest, reviewWindow);
-  return withPluginLock(() => commitPluginInstall(preview.id, () =>
-    installWithUI(manifest, () => install(preview.approval))));
+  return withPluginLock(() => commitPluginInstall(manifest, (enableUI) =>
+    installWithUI(manifest, enableUI, () => install(preview.approval))));
 }
 
 export async function uninstallPluginById(pluginId: string): Promise<void> {

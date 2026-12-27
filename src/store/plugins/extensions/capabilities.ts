@@ -36,7 +36,7 @@ export const controls: Platform["ui"]["controls"] = Object.freeze({
   SettingGroupRow, Slider, SvgIcon, Switch, Text, TooltipBubble, TruncatedText,
 });
 
-export function capabilities(id: string, requireActive: () => InstalledPlugin, current: () => boolean) {
+export function capabilities(id: string, requireActive: () => InstalledPlugin, current: () => boolean, cleanup: Set<() => void>) {
   function allow(permission: PluginPermission) {
     if (!requireActive().manifest.permissions?.includes(permission)) throw new Error("Requires " + permission);
   }
@@ -114,8 +114,17 @@ export function capabilities(id: string, requireActive: () => InstalledPlugin, c
       },
     },
     tasks: {
-      begin: live(() => beginOperation("operation", { hidden: true })),
-      channels: (interval) => createJobChannels("extension", interval),
+      begin: live(() => {
+        const cancel = () => task.dispose();
+        const task = beginOperation("operation", { hidden: true, release: () => { cleanup.delete(cancel); } });
+        cleanup.add(cancel);
+        return task;
+      }),
+      channels(interval) {
+        const channels = createJobChannels("extension", interval);
+        cleanup.add(channels.stopAll);
+        return { ...channels, start: live(channels.start) };
+      },
     },
     native: {
       async request<T>(message: object): Promise<T> {

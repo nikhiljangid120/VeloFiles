@@ -41,11 +41,13 @@ try {
   Invoke-TestNsh package --target windows
   $exe = Get-ChildItem .nsh/out -Recurse -File -Filter ExtensionProbe.exe | Select-Object -First 1
   if (!$exe) { throw 'Missing test host.' }
-  $process = Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -WindowStyle Hidden -PassThru
-  if (!$process.WaitForExit(45000)) { $process.Kill(); throw "Loader timed out in $stage" }
-  $result = Get-Content "$token-result.log" -Raw
-  if ($result -ne 'PASS') { throw $result }
-  Write-Host 'Windows extension installation, update, rollback and cleanup passed.'
+  foreach ($expected in 'SEEDED','PASS') {
+    $process = Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -WindowStyle Hidden -PassThru
+    if (!$process.WaitForExit(45000)) { $process.Kill(); throw "Loader timed out in $stage" }
+    $result = Get-Content "$token-result.log" -Raw
+    if ($result -ne $expected) { throw $result }
+  }
+  Write-Host 'Windows extension installation, update, rollback, cleanup and cold re-enable passed.'
 } finally {
   Remove-Item -LiteralPath "$stage/$token-root.secret","$stage/$token-release.secret" -Force -ErrorAction SilentlyContinue
   Pop-Location

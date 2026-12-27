@@ -55,6 +55,13 @@ impl Sampler {
         }
     }
 
+    pub fn terminate(&self) {
+        if let Some(job) = self.job.upgrade() {
+            // SAFETY: the owning sandbox keeps the job handle valid for this call.
+            unsafe { TerminateJobObject(job.as_raw_handle(), 1) };
+        }
+    }
+
     pub fn read(&mut self) -> Option<crate::monitor::Usage> {
         let job = self.job.upgrade()?;
         let child = self.child.as_ref()?;
