@@ -1781,6 +1781,26 @@ test("rejects invalid design names", () => {
   expect(isDesignTheme(null)).toBe(false);
 });
 
+test("Classic enlarges the desktop slider thumb and preserves touch sizing", () => {
+  const theme = resolveDesignTheme("classic", "system", "theme", "bundled", null, "#0067c0", "vibrant");
+  const { thumb } = theme.spec.controls.slider;
+  expect(thumb.size).toEqual({ pointer: 18, touch: 20 });
+  expect(thumb.dragging).toEqual({ pointer: 20, touch: 32 });
+});
+
+test("shadcn keeps a neutral slider thumb edge with a custom accent", () => {
+  const theme = resolveDesignTheme("shadcn", "system", "custom", "bundled", null, "#0067c0", "vibrant");
+  expect(theme.spec.controls.slider.thumb.edge).toBe("border");
+});
+
+test("HeroUI keeps a thin slider rail and a neutral thumb edge with a custom accent", () => {
+  const theme = resolveDesignTheme("heroui", "system", "custom", "bundled", null, "#0067c0", "vibrant");
+  const { slider } = theme.spec.controls;
+  expect(slider.height).toEqual({ pointer: 6, touch: 8 });
+  expect(slider.band).toEqual({ pointer: 28, touch: 32 });
+  expect(slider.thumb.edge).toBe("border");
+});
+
 for (const id of DESIGNS) {
   test(id + " keeps classic palettes and explorer roles across color styles", () => {
     for (const style of ["vibrant", "soft", "ambient", "monochrome"] as const) {
