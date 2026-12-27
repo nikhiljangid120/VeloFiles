@@ -1,4 +1,4 @@
-//! Sidecar preview execution protocol for external binary plugins (e.g. `official.model3d-preview`).
+//! Sidecar preview execution protocol for external binary plugins.
 //!
 //! Delegates signed plugin execution to the plugin host
 //! and reads either a pure JSON preview response (`markdown`, `code`, `text`, `table`, `kv`,

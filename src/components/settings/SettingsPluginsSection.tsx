@@ -991,7 +991,7 @@ export function SettingsPluginsSection(props: {
                                   <Badge label={t("settings.plugins.uiOnly")} tone="muted" />
                                 </If>
                                 <If when={m().sandbox}>
-                                  <Badge label={sandboxLabel(m().sandbox)} tone="muted" />
+                                  <Badge label={sandboxLabel(m().sandbox, m().capabilities)} tone="muted" />
                                 </If>
                                 <Each of={m().permissions ?? []} key={(perm) => perm}>
                                   {(perm) => (

@@ -1,3 +1,4 @@
+import { MeshView } from "../../../sdk/render";
 import { extension } from "./plugin";
 import type { Model3dPreview } from "../../../sdk/preview";
 import { t } from "./i18n";
@@ -19,47 +20,12 @@ import {
   colorScheme,
   computed,
   effect,
-  gpuView,
   Image,
   linkedSignal,
   reduceMotion,
   signal,
   View,
 } from "nsh";
-
-interface Model3dGpuProps {
-  meshId: number;
-  yaw: number;
-  pitch: number;
-  dist: number;
-  targetX: number;
-  targetY: number;
-  targetZ: number;
-  wireframe: boolean;
-  grid: boolean;
-  dark: boolean;
-  themeRgb: number;
-  ortho: boolean;
-  color: PreviewModel3dColor;
-}
-
-const Model3dGpuCanvas = gpuView<Model3dGpuProps>("file-preview/model3d", {
-  props: [
-    "meshId",
-    "yaw",
-    "pitch",
-    "dist",
-    "targetX",
-    "targetY",
-    "targetZ",
-    "wireframe",
-    "grid",
-    "dark",
-    "themeRgb",
-    "ortho",
-    "color",
-  ],
-});
 
 interface CameraState {
   yaw: number;
@@ -302,7 +268,7 @@ export function Model3dViewer(props: { model: Model3dPreview; compact?: boolean 
             </View>
           }
         >
-          <Model3dGpuCanvas
+          <MeshView
             testID="model3d-gpu-canvas"
             meshId={props.model.meshId}
             yaw={camera().yaw}

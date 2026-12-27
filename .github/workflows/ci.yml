@@ -35,10 +35,6 @@ jobs:
             ext/explorer-fs
             ext/file-preview
             ext/plugin-host
-            plugins/git-integration
-            plugins/smart-collections
-            plugins/smart-organize
-            plugins/rules/native
             ext/os-shell
             ext/quick-search
 
@@ -76,7 +72,10 @@ jobs:
       - name: Verify NSH CLI & Type-check
         run: |
           nsh --version
-          ./scripts/sync-plugin-fixtures.ps1
+          if (Test-Path plugins) { ./scripts/sync-plugin-fixtures.ps1 }
+          python scripts/generate-plugin-schema.py
+          git diff --exit-code -- sdk/contracts.ts sdk/MANIFEST.md
+          if ($LASTEXITCODE) { throw 'Regenerate the SDK contracts' }
           nsh check
 
       - name: Build bundle
@@ -85,12 +84,16 @@ jobs:
       - name: Verify plugin isolation and translations
         run: |
           ./tests/plugin-boundaries.ps1
-          ./tests/sdk-isolation.ps1
+          if (Test-Path plugins) { ./tests/sdk-isolation.ps1 }
+
+      - name: Boot and exercise the explorer without plugin sources or an embedded index
+        run: ./tests/core-only.ps1
 
       - name: Test plugin versions and registry publication against a local Git repository
         run: ./tests/plugin-release.ps1
 
       - name: Build signed official plugin packages
+        if: ${{ hashFiles('plugins/*/plugin.json') != '' }}
         run: |
           & scripts/package-plugins.ps1
 
@@ -102,15 +105,17 @@ jobs:
             cargo test --manifest-path "ext/$crate/Cargo.toml"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          cargo test --manifest-path plugins/rules/native/Cargo.toml
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($lib in Get-ChildItem plugins/*/native/Cargo.toml -ErrorAction SilentlyContinue) {
+            cargo test --manifest-path $lib.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
           cargo test --manifest-path sdk/rust/plugin-action/Cargo.toml
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --manifest-path sdk/rust/plugin-process/Cargo.toml --features host
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --manifest-path sdk/rust/plugin-io/Cargo.toml --features host
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($manifest in Get-ChildItem -Path "plugins/*/plugin.json") {
+          foreach ($manifest in Get-ChildItem -Path "plugins/*/plugin.json" -ErrorAction SilentlyContinue) {
             if (!(Test-Path (Join-Path $manifest.Directory.FullName "Cargo.toml"))) { continue }
             $plugin = $manifest.Directory.Name
             cargo test --manifest-path "plugins/$plugin/Cargo.toml"
@@ -121,18 +126,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Run TSX unit tests
+        if: ${{ hashFiles('plugins/*/plugin.json') != '' }}
         run: |
-          $unitSuites = @(
-            "src/format.test.tsx",
-            "src/batchRename.test.tsx",
-            "src/pathAutocomplete.test.tsx",
-            "src/archivePath.test.tsx",
-            "src/components/file-list/listSources.test.tsx",
-            "src/store/actions.test.tsx",
-            "src/store/smartCollections.test.tsx",
-            "src/store/tidyRules.test.tsx",
-            "src/store/updater.test.tsx"
-          )
+          $unitSuites = Get-ChildItem src -Filter '*.test.tsx' -Recurse -File | Resolve-Path -Relative
           foreach ($suite in $unitSuites) {
             Write-Host "=== nsh test $suite ==="
             nsh test $suite
@@ -140,23 +136,9 @@ jobs:
           }
 
       - name: Run headless desktop E2E tests
+        if: ${{ hashFiles('plugins/*/plugin.json') != '' }}
         run: |
-          $e2eSuites = @(
-            "tests/settingsAndLauncher.test.tsx",
-            "tests/indexService.test.tsx",
-            "tests/archivesAndPreview.test.tsx",
-            "tests/viewsAndTabs.test.tsx",
-            "tests/fileOps.test.tsx",
-            "tests/gitStatus.test.tsx",
-            "tests/plugins.test.tsx",
-            "tests/pluginUpdates.test.tsx",
-            "tests/extensions.test.tsx",
-            "tests/smartCollections.test.tsx",
-            "tests/smartOrganize.test.tsx",
-            "tests/p1Productivity.test.tsx",
-            "tests/diskDedupeHealth.test.tsx",
-            "App.test.tsx"
-          )
+          $e2eSuites = @('App.test.tsx') + @(Get-ChildItem tests -Filter '*.test.tsx' -File | Resolve-Path -Relative)
           foreach ($suite in $e2eSuites) {
             Write-Host "=== nsh test $suite ==="
             nsh test $suite
@@ -187,10 +169,6 @@ jobs:
             ext/explorer-fs
             ext/file-preview
             ext/plugin-host
-            plugins/git-integration
-            plugins/smart-collections
-            plugins/smart-organize
-            plugins/rules/native
             ext/os-shell
             ext/quick-search
 

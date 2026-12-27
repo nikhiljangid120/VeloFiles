@@ -18,6 +18,7 @@ try {
   $lines = @('import type { VeloFilesAPI } from "./sdk";')
   $plugins = Get-ChildItem "plugins/*/plugin.json"
   foreach ($file in $plugins) {
+    if (!(Get-Content -Raw -LiteralPath $file.FullName | Test-Json -SchemaFile sdk/manifest.schema.json)) { throw "Bad manifest: $file" }
     $m = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
     $name = $file.Directory.Name
     if ($m.ui) {
@@ -32,7 +33,8 @@ try {
   if ($LASTEXITCODE) { throw 'An extension depends on the host project' }
   if ($Native) {
     $target = "$repo/.nsh/sdk-rust-target"
-    $manifests = @('sdk/rust/plugin-action','sdk/rust/plugin-process','sdk/rust/plugin-io','plugins/rules/native')
+    $manifests = @('sdk/rust/plugin-action','sdk/rust/plugin-process','sdk/rust/plugin-io')
+    $manifests += @(Get-ChildItem plugins/*/native/Cargo.toml | ForEach-Object { $_.DirectoryName })
     $manifests += @($plugins | Where-Object { Test-Path "$($_.Directory.FullName)/Cargo.toml" } | ForEach-Object { "plugins/$($_.Directory.Name)" })
     foreach ($path in $manifests) {
       $options = @('--manifest-path',"$path/Cargo.toml",'--target-dir',$target)

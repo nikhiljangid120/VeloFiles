@@ -96,7 +96,9 @@ $pluginDirs = Get-ChildItem -LiteralPath $pluginsRoot -Directory |
   Where-Object { !$Plugin -or $_.Name -ceq $Plugin } | Sort-Object Name
 
 # Source manifests supply the metadata and independent release URLs.
-$catalog = & $signer --catalog | ConvertFrom-Json -AsHashtable
+$repository = (Get-Content "$repoRoot/plugin-registry.json" -Raw | ConvertFrom-Json).repository
+$catalog = @(& $signer --catalog $pluginsRoot $repository | ConvertFrom-Json -AsHashtable)
+$devCatalog = ConvertTo-Json -InputObject $catalog -Depth 20
 if ($LASTEXITCODE -ne 0 -or !$catalog) { throw "Could not read the built-in plugin catalog." }
 if ($Plugin) {
   $catalog = @($catalog | Where-Object { $_.id -ceq "official.$Plugin" })
@@ -187,7 +189,7 @@ $listedAssets = foreach ($item in $registryEntries) {
 $localCache = !$RegistryOnly -and !$Plugin -and
   ([IO.Path]::GetFullPath($resolvedOutDir) -eq [IO.Path]::GetFullPath((Join-Path $repoRoot ".nsh/plugins")))
 foreach ($archive in Get-ChildItem -LiteralPath $resolvedOutDir -File -Filter "*.vfplugin") {
-  if ($localCache -and $archive.Name -cmatch '^official\.(ambient-wallpaper|batch-number|dev-snippets|export-tree|smart-organize)-any\.vfplugin$') {
+  if ($localCache -and $archive.Name -cmatch '^official\.[a-z0-9-]+-any\.vfplugin$') {
     Write-Warning "Ignoring retired local script package $($archive.Name)"
     continue
   }
@@ -207,4 +209,5 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
   $utf8NoBom
 )
 
+if ($localCache) { [IO.File]::WriteAllText("$resolvedOutDir/catalog.dev.json", $devCatalog, $utf8NoBom) }
 Write-Host "Updated $registryPath ($($registryEntries.Count) plugin(s))"

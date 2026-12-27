@@ -22,7 +22,7 @@ function Assert-SdkImports([IO.FileInfo]$File) {
   $pattern = '(?m)(?<!["''])(?:\bfrom\s*|\bimport\s*(?:\(\s*)?)["''](?<path>[@a-zA-Z0-9_.:/~-]+)["'']'
   foreach ($match in [regex]::Matches($code, $pattern)) {
     $path = $match.Groups['path'].Value
-    if ($path -notmatch '^(?:\.\.?/|nsh(?:/base|/i18n)?$)') {
+    if ($path -notmatch '^(?:\.\.?/|nsh(?:/base)?$)') {
       throw "Unsupported SDK dependency in $File ($path)"
     }
   }
@@ -38,14 +38,6 @@ function Read-Catalog([string]$Dir) {
   }
   return $en
 }
-function Add-Keys($Tree, [string]$Prefix, $Index) {
-  foreach ($key in $Tree.Keys) {
-    $path = $Prefix + $key
-    if ($Tree[$key] -is [System.Collections.IDictionary]) { Add-Keys $Tree[$key] "$path." $Index }
-    else { $Index[$path] = $true }
-  }
-}
-
 $map = Join-Path $repo '.nsh/out/bundle.js.map'
 if (Test-Path -LiteralPath $map) {
   $sources = (Get-Content -LiteralPath $map -Raw | ConvertFrom-Json -AsHashtable).sources
@@ -65,21 +57,41 @@ Assert-Imports (Get-Item "$repo/App.tsx") @($plugins)
 foreach ($file in Get-ChildItem $src -Recurse -File -Include *.ts,*.tsx -Exclude *.test.ts,*.test.tsx) {
   Assert-Imports $file @($plugins)
 }
+if (!(Test-Path $plugins)) { Write-Host "Verified host dependencies without plugins."; return }
 $common = @{}
-Add-Keys (Get-Content "$repo/locales/en.json" -Raw | ConvertFrom-Json -AsHashtable) '' $common
-$rules = Read-Catalog "$plugins/rules"
-$dirs = @(Get-Item "$plugins/rules") + @(Get-ChildItem "$plugins/*/ui" -Directory)
+foreach ($match in [regex]::Matches((Get-Content "$repo/sdk/messages.ts" -Raw), '(?m)^\s*"([^"]+)":')) {
+  $common[$match.Groups[1].Value] = $true
+}
+$dirs = @(Get-ChildItem "$plugins/*/ui" -Directory) + @(Get-ChildItem $plugins -Directory |
+  Where-Object { Test-Path "$($_.FullName)/locales" })
 foreach ($dir in $dirs) {
   $catalog = @{}
   if (Test-Path "$dir/locales") { $catalog = Read-Catalog $dir.FullName }
-  $sharesRules = $dir.Name -eq 'rules' -or ($dir.Parent.Name -in 'smart-organize','smart-collections')
+  $project = "$($dir.Parent.FullName)/project.json"
+  $allowed = @($dir.FullName, (Join-Path $repo sdk))
+  if (Test-Path $project) {
+    foreach ($library in (Get-Content $project -Raw | ConvertFrom-Json).libraries) {
+      if ($library -cnotmatch '^[a-z0-9-]+$') { throw 'Invalid shared library name' }
+      $allowed += "$plugins\$library"
+      if (Test-Path "$plugins/$library/locales") {
+        foreach ($key in (Read-Catalog "$plugins/$library").Keys) { $catalog[$key] = $true }
+      }
+    }
+  }
   foreach ($file in Get-ChildItem $dir.FullName -Recurse -File -Include *.ts,*.tsx -Exclude *.d.ts | Where-Object { $_.FullName -notmatch '[\\/]\.nsh[\\/]' }) {
     Assert-Imports $file @($src)
+    $code = Get-Content $file.FullName -Raw
+    foreach ($match in [regex]::Matches($code, '(?:\bfrom\s*|\bimport\s*(?:\(\s*)?)["''](?<rel>\.[^"'']+)["'']')) {
+      $resolved = [IO.Path]::GetFullPath($match.Groups['rel'].Value, $file.DirectoryName)
+      if (!($allowed | Where-Object { $resolved -eq $_ -or $resolved.StartsWith([IO.Path]::GetFullPath($_) + '\', [StringComparison]::OrdinalIgnoreCase) })) {
+        throw "Undeclared project dependency in $file ($resolved)"
+      }
+    }
     Assert-SdkImports $file
     $text = Get-Content -LiteralPath $file.FullName -Raw
     foreach ($match in [regex]::Matches($text, '\bt\("([^"]+)"')) {
       $key = $match.Groups[1].Value
-      if ($catalog.Contains($key) -or $common.Contains($key) -or ($sharesRules -and $rules.Contains($key))) { continue }
+      if ($catalog.Contains($key) -or $common.Contains($key)) { continue }
       throw "Missing translation for $key in $file"
     }
   }

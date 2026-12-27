@@ -1,3 +1,4 @@
+import { publisherFor } from "../publishers";
 import { dispatch, platform, resources, satisfied, type Resources } from "./platform";
 import type { Events, ViewContext, ViewSlot } from "../../../../sdk";
 import type { Features } from "../../../../sdk/features";
@@ -29,13 +30,16 @@ export const extensionDialog = signal<{
 } | null>(null);
 export const closeExtensionDialog = () => extensionDialog.set(null);
 
-export function setReady(id: string, build?: number) {
-  if (build) importPluginPreferences(id);
+export function setReady(id: string, build?: number, verified = getInstalledPlugin(id)?.manifest) {
+  // An install activates the signed UI before the new inventory is published.
+  if (build && verified?.official && verified.id === id && verified.ui?.build === build) {
+    importPluginPreferences(id, verified.migration?.preferences);
+  }
   ready.update((old) => ({ ...old, [id]: build ?? 0 }));
 }
 export const activeExtensions = computed(() => satisfied(registered().filter((owner) => {
   const plugin = getInstalledPlugin(owner.id);
-  return plugin?.enabled && plugin.manifest.official && plugin.manifest.ui?.build === ready()[owner.id]
+  return plugin?.enabled && (plugin.manifest.official || plugin.manifest.verifiedPublisher) && plugin.manifest.ui?.build === ready()[owner.id]
     && !!ready()[owner.id] && (owner.features.available?.() ?? true);
 })));
 
@@ -78,7 +82,7 @@ export function restoreRegistration(id: string, previous?: Contributions) {
 }
 
 function register(id: string, setup: (api: PluginAPI) => void) {
-  if (!/^official\.[a-z0-9-]+$/.test(id)) throw new Error("Invalid extension owner");
+  if (!publisherFor(id)) throw new Error("Invalid extension owner");
   const owner: Contributions = { ...resources(id, ++generation), features: {}, commands: [], previews: [] };
   const requireActive = () => {
     const plugin = getInstalledPlugin(id);

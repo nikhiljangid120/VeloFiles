@@ -56,12 +56,14 @@ export interface OfficialPluginCatalogItem {
   category: PluginCategory;
   tags?: string[];
   official: boolean;
+  migration?: PluginManifest["migration"];
   minAppVersion?: string;
   runtime: PluginRuntime;
   ui?: PluginUI;
   permissions: PluginPermission[];
   extensions: string[];
   sandbox?: PluginSandbox;
+  capabilities?: PluginManifest["capabilities"];
   actionsCount?: number;
   previewersCount?: number;
   packages: Record<string, OfficialPluginPackageAsset>;

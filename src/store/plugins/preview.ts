@@ -1,3 +1,5 @@
+import { findPreviewPluginForExt } from "./extensions/kernel";
+export { findPreviewPluginForExt };
 import { FilePreview, type FilePreviewResult } from "file-preview";
 import type { FileEntry } from "explorer-fs";
 import { locale } from "../../i18n";
@@ -7,43 +9,14 @@ import { getInstalledPlugin, installedPlugins, isPluginActive } from "./registry
 import { getResolvedPluginSettings } from "./settings";
 import {
   matchesExtList, normalizeExt,
-  type InstalledPlugin, type OfficialPluginCatalogItem, type PluginPreviewerContribution,
+  type InstalledPlugin, type OfficialPluginCatalogItem,
 } from "./types";
-
-export function findPreviewPluginForExt(
-  ext: string,
-): { plugin: InstalledPlugin; previewer: PluginPreviewerContribution } | null {
-  const clean = normalizeExt(ext);
-  if (!clean) return null;
-  let best: {
-    plugin: InstalledPlugin;
-    previewer: PluginPreviewerContribution;
-    priority: number;
-  } | null = null;
-
-  for (const plugin of installedPlugins()) {
-    if (!plugin.enabled || (plugin.manifest.ui && !featureFor(plugin.id))) continue;
-    for (const previewer of plugin.manifest.contributes?.previewers ?? []) {
-      if (matchesExtList(previewer.extensions, clean, { emptyMatchesAll: false })) {
-        const prio = previewer.priority ?? 10;
-        if (!best || prio > best.priority) {
-          best = { plugin, previewer, priority: prio };
-        }
-      }
-    }
-  }
-  return best ? { plugin: best.plugin, previewer: best.previewer } : null;
-}
 
 export type RecommendedPluginMatch =
   | { kind: "disabled"; plugin: InstalledPlugin }
   | { kind: "official"; item: OfficialPluginCatalogItem };
 
-/**
- * When no active plugin handles `ext`, checks whether an installed-but-disabled plugin or an
- * official catalog plugin (such as `official.model3d-preview` for `.stl`/`.obj`/`.glb`/`.gltf`)
- * supports `ext` so Quick Look & Details Pane can offer a one-click Enable / Install button.
- */
+/** Offer a disabled or catalog provider when the file type has no active previewer. */
 export function findRecommendedPluginForExt(ext: string): RecommendedPluginMatch | null {
   const clean = normalizeExt(ext);
   if (!clean || findPreviewPluginForExt(clean)) return null;

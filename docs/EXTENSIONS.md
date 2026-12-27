@@ -8,7 +8,7 @@ VeloFiles 0.6.2 开始支持 NSH 扩展。文件管理器仍然只展示、安�
 | 混合 | `runtime: sidecar`，另有 `ui` 字段 | 原生程序和 `ui.nshpkg` |
 | 界面 | `runtime: nsh-extension`，入口为 `ui.nshpkg` | 只有 `ui.nshpkg`，不声明原生权限或服务 |
 
-三种包都需要 `plugin.json`、外层签名 `plugin.sig` 和官方发布身份。界面扩展与文件管理器共享虚拟机和存储，拥有宿主权限。AppContainer 只隔离 Rust 子进程。只签发经过代码审核的官方扩展。禁用会撤销宿主显示的入口和 SDK 操作权限，不能卸载已执行的 JS 模块。扩展在激活时只注册回调，在组件的生命周期内创建和清理订阅、计时器等资源。
+三种包都需要 `plugin.json`、外层签名 `plugin.sig` 和受信任的发布身份。界面扩展与文件管理器共享虚拟机和存储，拥有宿主权限。AppContainer 只隔离 Rust 子进程。只为经过代码审核的扩展签发证书。禁用会撤销宿主显示的入口和 SDK 操作权限，不能卸载已执行的 JS 模块。扩展在激活时只注册回调，在组件的生命周期内创建和清理订阅、计时器等资源。
 
 ## 微内核与扩展生命周期
 
@@ -27,7 +27,7 @@ VeloFiles 0.6.2 开始支持 NSH 扩展。文件管理器仍然只展示、安�
 
 **启停**　默认入口只绑定 SDK 并同步注册。已验证、已启用且构建号匹配后，内核调用一次 `start`，按响应式依赖调用 `sync`。停用、替换和退出时调用 `stop`。目录观察器返回清理函数。每个窗口单独渲染贡献，按注册代次销毁旧组件。扩展自己负责取消异步任务和释放计时器。
 
-**状态和翻译**　Git 和预览插件先读取插件命名空间，再校验旧全局偏好并将缺少的值迁入。旧字段保留供回退。集合和整理规则优先读取插件独立存储，缺少时从旧数据迁入。插件自有文案来自包内 `ui/locales/en.json` 与 `zh.json`，通用控件复用宿主翻译。清单声明的名称和选项随插件发布。
+**状态和翻译**　Git 和预览插件先读取插件命名空间，再校验旧全局偏好并将缺少的值迁入。旧字段保留供回退。集合和整理规则优先读取插件独立存储，缺少时从旧数据迁入。插件自有文案来自包内 `ui/locales/en.json` 与 `zh.json`，通用文案由 SDK 随包提供。清单声明的名称和选项随插件发布。
 
 **依赖**　两个智能插件把 [共享规则库](../plugins/rules) 分别编入包中，插件之间不直接导入界面和存储。跨插件导入导出通过活动服务查询，合集插件停用后仍可单独整理。生产包不引用测试入口。NSH 无界面运行器使用 [测试注入](../tests/fixtures/plugins.ts)，独立 Windows 测试使用真正的签名包。
 
@@ -72,6 +72,34 @@ Rust 动作共用 [plugin-action](../sdk/rust/plugin-action)，文件和进程�
 | `native.invoke` | 仅适用于 `rpc-v1`。在 `contributes.rpc` 中列出方法。独立 AppContainer 进程从标准输入读取 `{"method":"count","params":{"text":"Hello world"}}`，标准输出返回单个 JSON 值。每次请求和响应各限 1 MiB，超时 100 至 30000 毫秒，默认 5000。无文件句柄、网络权限或隐式选区 |
 
 `./tests/standalone-plugin.ps1` 在隔离的 Windows 宿主中验证独立开发流程。测试先打包宿主，再随机创建插件，安装两版并验证原生计算、状态保留、停用、启用和卸载。测试使用临时签名身份，不需要正式签名密钥。仓库内新增 UI 插件时，执行 `./scripts/sync-plugin-fixtures.ps1` 更新无界面测试入口。正式宿主不依赖该入口。
+
+## 独立构建与验证
+
+在不含 plugins 目录的工作区，直接运行 nsh check 和 nsh build。主程序需要 src、ext、sdk、assets、locales 及根目录应用配置。首次启动可在空目录索引下浏览文件。自动化命令 ./tests/core-only.ps1 会创建独立副本，检查真实 App.tsx 的依赖并通过桌面测试打开窗口，切换双栏，以及执行重命名、复制、撤销和重做。
+
+插件代码单独使用 ./tests/sdk-isolation.ps1 -Native 检查。运行 ./scripts/export-plugin-source.ps1 smart-organize D:/OrganizerSource 即可导出一个插件、SDK 和 project.json 声明的共享库。智能整理与智能集合各自编译共享规则库，安装时均可单独使用。
+
+## 发布者配置
+
+[plugin-registry.json](../plugin-registry.json) 中的 publishers 数组默认为空。应用维护者可按以下格式固定额外的受信任发布者，每个命名空间仅允许一项。示例中的占位符须替换为已验证的公钥。
+
+    {
+      "namespace": "team",
+      "name": "Team",
+      "keys": ["<Base64 public key>"],
+      "repository": "team/extensions",
+      "branch": "plugin-registry"
+    }
+
+新增受信任发布者需要发布更新后的信任配置。同一发布者新增插件无需修改宿主。用独立 SDK 的 create 命令加 -Namespace team 生成 team.name。外层签名仅接受对应命名空间的固定公钥。UI 模块仍要求宿主认可的 NSH 证书。授权时请考虑 UI 与宿主共享虚拟机。每个远端索引只能提供本命名空间、指定仓库和版本路径下的包。官方包可以声明 migration.preferences、migration.storage 和 migration.replaces，宿主从已验证的包读取迁移声明，优先使用已有的独立存储。
+
+## 扩展能力
+
+清单的唯一结构定义见 [manifest.schema.json](../sdk/manifest.schema.json)，字段参见 [类型和权限表](../sdk/MANIFEST.md)。修改定义后运行 python scripts/generate-plugin-schema.py 同步类型与文档。Rust 在校验安装包时读取内置的同一份定义。
+
+- sandbox 为 capabilities-v1 时在 capabilities 列出传输能力，permissions 授予它们所需的最小权限。多个动作传输共存时为每项动作指定 transport。一个常驻进程最多绑定一种状态服务。rpc-v1 始终保留无文件权限限制。
+- 通过 listing 将目录查询参数绑定到插件设置键。通过 settingKeys 明确传给工作进程的选项。图片输出、附属资源和工具配置参见 [原生协议](PLUGINS.md)。
+- [MeshView](../sdk/render.ts) 使用宿主分配的 meshId，插件无需知道原生渲染器的注册名称。新文件格式可复用 mesh3d 顶点流协议。引入完全不同的 GPU 管线或系统权限仍需扩展宿主。预览数据与视图按同一优先级和插件 ID 选取。
 
 ## 仓库内维护
 

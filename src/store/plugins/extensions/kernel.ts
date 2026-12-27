@@ -1,3 +1,5 @@
+import { installedPlugins } from "../registry";
+import { selectPreviewer } from "../selectPreviewer";
 import { effect, untracked } from "nsh";
 import type { FileEntry } from "explorer-fs";
 import { logWarn } from "../../../logger";
@@ -14,8 +16,18 @@ export const folderProviders = () => features().flatMap((f) => f.folder ? [f.fol
 export const folderFor = (path: string) => folderProviders().find((f) => path.startsWith(f.prefix));
 export const folderInfo = (path: string) => folderFor(path)?.describe(path);
 export const isProviderPath = (path: string) => !!folderFor(path);
-export const rendererFor = (entry?: FileEntry | null) =>
-  entry ? features().find((f) => f.preview?.matches(entry))?.preview : undefined;
+// Native inspection and UI rendering must agree even when plugins claim the same file type.
+export function findPreviewPluginForExt(ext: string) {
+  const providers = installedPlugins().filter((p) => !p.manifest.ui || featureFor(p.id));
+  return selectPreviewer(ext, providers);
+}
+export function rendererFor(entry?: FileEntry | null) {
+  if (!entry || entry.isDir) return;
+  const selected = findPreviewPluginForExt(entry.extension);
+  if (!selected) return features().find((f) => f.preview?.matches(entry))?.preview;
+  const preview = featureFor(selected.plugin.id)?.preview;
+  return preview?.matches(entry) ? preview : undefined;
+}
 export const beforeDelete = async (paths: string[]) => {
   for (const f of features()) await f.beforeDelete?.(paths);
 };

@@ -1,3 +1,4 @@
+import { trustedRecord } from "./publishers";
 import { installWithUI, uninstallWithUI, withPluginLock } from "./extensions/runtime";
 import { signal } from "nsh";
 import { PluginHost } from "plugin-host";
@@ -50,7 +51,7 @@ export async function installPluginFromArchive(
   const preview = await install(null);
   const expectedId = typeof expected === "string" ? expected : expected?.id;
   if (expectedId && preview.id !== expectedId) throw new Error(t("settings.plugins.reviewMismatch"));
-  if (!preview.verifiedOfficial) {
+  if (!trustedRecord(preview)) {
     throw new Error(t("settings.plugins.officialRequired"));
   }
   const manifest = parseManifestJson(preview.manifestJson);
@@ -63,7 +64,7 @@ export async function installPluginFromArchive(
   if (installed && PluginHost.compareVersions(manifest.version, installed.manifest.version) === -1) {
     throw new Error(t("settings.plugins.newerInstalled"));
   }
-  manifest.official = true;
+  manifest.official = preview.verifiedOfficial;
   manifest.verifiedPublisher = preview.publisher;
   if (reviewWindow) await reviewInstall(manifest, reviewWindow);
   return withPluginLock(() => commitPluginInstall(preview.id, () =>

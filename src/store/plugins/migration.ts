@@ -1,17 +1,16 @@
 import { computed } from "nsh";
 import type { PluginHost } from "plugin-host";
-import registry from "../../../plugin-registry.json";
+import type { InstalledPlugin, PluginManifest } from "./types";
 import { seedCatalog, officialCatalog } from "./catalog";
 import { getInstalledPlugin, legacyOfficialIds, refreshInstalledPlugins } from "./registry";
 import {
-  disabledPluginIds, migratedIds, markReplaced,
+  disabledPluginIds, wasReplaced, markReplaced,
   setPluginEnabled,
 } from "./settings";
-import type { InstalledPlugin } from "./types";
 
-function replacementsFor(id: string) {
-  return registry.migrations.filter((m) => m.to === id && legacyOfficialIds().includes(m.from)
-    && !migratedIds().includes(m.from)).map((m) => m.from);
+function replacementsFor(item: Pick<PluginManifest, "migration">, ids = new Set(legacyOfficialIds())) {
+  return (item.migration?.replaces ?? []).filter((m) =>
+    m.from.startsWith("official.") && ids.has(m.from) && !wasReplaced(m.from, m.legacyFlag));
 }
 
 // Only IDs shipped in the built-in catalog can offer a replacement. Never use
@@ -22,7 +21,7 @@ export const pendingPluginMigrations = computed(() => {
   const pending = [];
   for (const seed of seedCatalog) {
     if (getInstalledPlugin(seed.id)) continue;
-    const sourceId = ids.has(seed.id) ? seed.id : replacementsFor(seed.id)[0];
+    const sourceId = ids.has(seed.id) ? seed.id : replacementsFor(seed)[0]?.from;
     if (!sourceId) continue;
     const item = officialCatalog().find((entry) => entry.id === seed.id) ?? seed;
     pending.push({ item, sourceId, wasEnabled: !disabled.has(sourceId) });
@@ -40,14 +39,19 @@ export async function commitPluginInstall(
 ): Promise<InstalledPlugin> {
   // Capture the source before the host swaps directories. A concurrent refresh
   // may already see the signed replacement by the time commit returns.
-  const migration = pendingPluginMigrations().find(({ item }) => item.id === id);
-  const aliases = replacementsFor(id);
+  const oldIds = new Set(legacyOfficialIds());
+  const disabled = new Set(disabledPluginIds());
   const existing = getInstalledPlugin(id);
   const rec = await commit();
-  if (rec.verifiedOfficial && aliases.length) {
-    markReplaced(id, aliases, migration && aliases.includes(migration.sourceId)
-      ? { id: migration.sourceId, enabled: migration.wasEnabled } : undefined);
-  } else if (!migration && !existing) {
+  const signed: PluginManifest = JSON.parse(rec.manifestJson);
+  const entries = rec.verifiedOfficial ? replacementsFor(signed, oldIds) : [];
+  const aliases = entries.map((m) => m.from);
+  if (aliases.length) {
+    // A local signed package can replace a retired ID even in a host with no bundled index.
+    const source = aliases[0];
+    markReplaced(id, aliases, entries.flatMap((m) => m.legacyFlag ? [m.legacyFlag] : []),
+      existing || oldIds.has(id) ? undefined : { id: source, enabled: !disabled.has(source) });
+  } else if (!oldIds.has(id) && !existing) {
     setPluginEnabled(id, true);
   }
   await refreshInstalledPlugins();

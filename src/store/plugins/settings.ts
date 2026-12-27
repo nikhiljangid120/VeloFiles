@@ -1,10 +1,10 @@
 import { legacyPreference } from "../preferences/persistence";
-import registry from "../../../plugin-registry.json";
 import { batch, signal, Storage } from "nsh";
 import { PluginHost } from "plugin-host";
 import { logWarn } from "../../logger";
 import { type InstalledPlugin, type PluginManifest } from "./types";
 
+const legacyFlags: Record<string, true> = {};
 interface PersistedPluginPrefs {
   disabledIds?: string[];
   settings?: Record<string, Record<string, string | number | boolean>>;
@@ -19,7 +19,11 @@ const _migratedIds = signal<string[]>([]);
 export const disabledPluginIds = () => _disabledPluginIds();
 export const migratedIds = () => _migratedIds();
 
-export function markReplaced(replacement: string, sources: string[], previous?: { id: string; enabled: boolean }) {
+export function wasReplaced(id: string, flag?: string) {
+  return migratedIds().includes(id) || (!!flag && legacyFlags[flag] === true);
+}
+export function markReplaced(replacement: string, sources: string[], flags: string[], previous?: { id: string; enabled: boolean }) {
+  for (const flag of flags) if (/^legacy[A-Z][A-Za-z0-9]+$/.test(flag)) legacyFlags[flag] = true;
   _migratedIds.update((old) => [...new Set([...old, ...sources])]);
   if (previous) {
     _pluginSettings.update((prev) => ({
@@ -37,8 +41,7 @@ function persistPluginPrefs(): void {
     disabledIds: _disabledPluginIds(),
     settings: _pluginSettings(),
     migratedIds: migratedIds(),
-    ...Object.fromEntries(registry.migrations.filter((m) => m.legacyFlag && migratedIds().includes(m.from))
-      .map((m) => [m.legacyFlag, true])),
+    ...legacyFlags,
   };
   void Storage.setItem(PLUGINS_STORAGE_KEY, JSON.stringify(payload)).catch((err) => {
     logWarn("plugins", "Failed to persist plugin preferences", err);
@@ -51,10 +54,10 @@ export const settingsHydrated: Promise<void> = Storage.getItem(PLUGINS_STORAGE_K
       try {
         const saved = JSON.parse(raw) as PersistedPluginPrefs;
         batch(() => {
-          const old = registry.migrations.filter((m) => m.legacyFlag &&
-            (saved as Record<string, unknown>)[m.legacyFlag] === true).map((m) => m.from);
-          _migratedIds.set(Array.from(new Set([...old, ...(Array.isArray(saved.migratedIds)
-            ? saved.migratedIds.filter((id) => typeof id === "string") : [])])));
+          for (const [flag, value] of Object.entries(saved)) {
+            if (/^legacy[A-Z][A-Za-z0-9]+$/.test(flag) && value === true) legacyFlags[flag] = true;
+          }
+          _migratedIds.set(Array.isArray(saved.migratedIds) ? saved.migratedIds.filter((id) => typeof id === "string") : []);
           if (Array.isArray(saved.disabledIds)) {
             _disabledPluginIds.set(
               saved.disabledIds.filter((id): id is string => typeof id === "string"),
@@ -87,8 +90,7 @@ export function setPluginEnabled(pluginId: string, enabled: boolean): void {
   persistPluginPrefs();
 }
 
-export function importPluginPreferences(id: string) {
-  const mapping = registry.imports.find((entry) => entry.id === id)?.preferences;
+export function importPluginPreferences(id: string, mapping?: Record<string, string>) {
   if (!mapping) return;
   const values: Record<string, string | number | boolean> = {};
   for (const [source, key] of Object.entries(mapping)) {

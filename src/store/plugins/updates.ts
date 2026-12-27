@@ -2,11 +2,9 @@ import { PluginHost } from "plugin-host";
 import app from "../../../nsh.json";
 import { PLUGIN_SANDBOXES, inferPluginCategory, type OfficialPluginCatalogItem } from "./types";
 
-import registry from "../../../plugin-registry.json";
-
-export const pluginRepo = "https://github.com/" + registry.repository;
-export const PLUGIN_INDEX_URL = "https://raw.githubusercontent.com/" + registry.repository
-  + "/" + registry.branch + "/plugins-registry.json";
+import { publishers, publisherFor, repositoryUrl, indexUrl } from "./publishers";
+export const pluginRepo = repositoryUrl(publishers[0]);
+export const PLUGIN_INDEX_URL = indexUrl(publishers[0]);
 
 export function isCompatiblePlugin(plugin: { version: string; minAppVersion?: string }, current = app.version) {
   if (typeof plugin.version !== "string" || PluginHost.compareVersions(plugin.version, plugin.version) !== 0) return false;
@@ -22,8 +20,8 @@ export function hasNewerPlugin(installed: string, candidate: OfficialPluginCatal
 
 // Never pass an arbitrary registry URL or asset path to the downloader.
 export function isRegistryEntry(item: OfficialPluginCatalogItem, platform: string) {
-  if (!item || typeof item.version !== "string" || typeof item.id !== "string" || !/^official\.[a-z0-9]+(-[a-z0-9]+)*$/.test(item.id)
-    || item.official !== true || (item.runtime === "nsh-extension"
+  const publisher = item && typeof item.id === "string" && publisherFor(item.id);
+  if (!publisher || typeof item.version !== "string" || item.official !== (publisher.namespace === "official") || (item.runtime === "nsh-extension"
       ? !item.ui || !!item.sandbox || item.permissions?.length !== 0
       : item.runtime !== "sidecar" || !item.sandbox || !PLUGIN_SANDBOXES.includes(item.sandbox))
     || (item.ui !== undefined && (item.ui?.runtime !== "nsh-extension" || item.ui.entry !== "ui.nshpkg"
@@ -34,13 +32,14 @@ export function isRegistryEntry(item: OfficialPluginCatalogItem, platform: strin
     || ![item.tags, item.extensions, item.permissions].every((a) =>
       a === undefined || (Array.isArray(a) && a.every((s) => typeof s === "string")))) return false;
 
+  const pluginRepo = repositoryUrl(publisher);
   const pkg = item.packages?.[platform];
   const asset = `${item.id}-${platform}.vfplugin`;
   if (!pkg || pkg.assetName !== asset || typeof pkg.sha256 !== "string" || !/^[0-9a-f]{64}$/i.test(pkg.sha256)
     || typeof pkg.url !== "string" || !pkg.url.startsWith(pluginRepo + "/releases/download/")) return false;
   const [tag, file, ...extra] = pkg.url.slice((pluginRepo + "/releases/download/").length).split("/");
   return !extra.length && file === asset && (/^v[0-9][a-zA-Z0-9.+-]*$/.test(tag)
-    || tag === `plugin-${item.id.slice("official.".length)}-v${item.version}`);
+    || tag === `plugin-${item.id.split(".")[1]}-v${item.version}`);
 }
 
 // The published index may contain several releases per ID for older app versions.

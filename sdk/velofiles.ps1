@@ -5,6 +5,7 @@ param(
   [Parameter(Mandatory,Position=1)][string]$Directory,
   [ValidatePattern('^[a-z0-9]+(-[a-z0-9]+)*$')][string]$Name,
   [ValidateSet('x64','arm64')][string]$Arch = 'x64',
+  [ValidatePattern('^[a-z0-9]+(-[a-z0-9]+)*$')][string]$Namespace = 'official',
   [string]$KeyFile, [string]$UiKey, [string]$Certificate
 )
 $ErrorActionPreference = 'Stop'
@@ -25,18 +26,19 @@ if ($Command -eq 'create') {
   if (Test-Path -LiteralPath $dir) { throw "Destination already exists: $dir" }
   $null = New-Item -ItemType Directory -Path "$dir/ui/sdk","$dir/ui/messages","$dir/src"
   Copy-Item "$PSScriptRoot/*.ts" -Destination "$dir/ui/sdk"
-  $id = "official.$Name"
+  $id = "$Namespace.$Name"
+  $author = if ($Namespace -ceq 'official') { 'VeloFiles Official' } else { $Namespace }
   $template = "$PSScriptRoot/template"
   foreach ($path in 'ui/Extension.tsx','ui/messages/en.json','ui/messages/zh.json','Cargo.toml','src/main.rs','.gitignore') {
-    (Get-Content -LiteralPath "$template/$path.in" -Raw).Replace('__NAME__',$Name) |
+    (Get-Content -LiteralPath "$template/$path.in" -Raw).Replace('__NAME__',$Name).Replace('__NAMESPACE__',$Namespace) |
       Set-Content -LiteralPath "$dir/$path" -NoNewline -Encoding utf8NoBOM
   }
   Save-Json @{'extends'='./.nsh/tsconfig.json';include=@('**/*.ts','**/*.tsx')} "$dir/ui/tsconfig.json"
   Save-Json @{name=$Name;id="$($app.id).$id";entry='Extension.tsx'} "$dir/ui/nsh.json"
   Save-Json ([ordered]@{
-    schemaVersion=1;id=$id;name=$Name;version='1.0.0';author='VeloFiles Official'
+    schemaVersion=1;id=$id;name=$Name;version='1.0.0';author=$author
     description='Count words locally';descriptionZh='本地字数统计';category='files';icon='list'
-    official=$true;minAppVersion=$app.version;runtime='sidecar';sandbox='rpc-v1'
+    official=($Namespace -ceq 'official');minAppVersion=$app.version;runtime='sidecar';sandbox='rpc-v1'
     entry="velofiles-$Name.exe";permissions=@()
     ui=@{runtime='nsh-extension';entry='ui.nshpkg';api=$app.extensions.api;build=1}
     contributes=@{rpc=@('count');settings=@(@{key='prefix';type='string';title='Prefix';titleZh='前缀';default='Σ'})}
@@ -44,11 +46,15 @@ if ($Command -eq 'create') {
   return
 }
 $manifest = "$dir/plugin.json"
+if (!(Get-Content -LiteralPath $manifest -Raw | Test-Json -SchemaFile "$PSScriptRoot/manifest.schema.json")) { throw 'Invalid plugin manifest' }
 $m = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json -AsHashtable
-if ($m.id -cnotmatch '^official\.([a-z0-9]+(-[a-z0-9]+)*)$' -or $m.version -cnotmatch '^\d+\.\d+\.\d+$') {
+if ($m.id -cnotmatch '^[a-z0-9]+(-[a-z0-9]+)*\.[a-z0-9]+(-[a-z0-9]+)*$' -or $m.version -cnotmatch '^\d+\.\d+\.\d+$') {
   throw 'Invalid plugin ID or version'
 }
-$slug = $m.id.Substring(9)
+$namespace, $slug = $m.id.Split('.')
+$publisher = if ($namespace -ceq 'official') { $registry } else { $registry.publishers | Where-Object namespace -CEQ $namespace }
+if (($m.official -eq $true) -ne ($namespace -ceq 'official')) { throw 'Publisher namespace mismatch' }
+if (!$publisher -and $Command -in 'pack','dev','publish') { throw 'Publisher not pinned by this host' }
 $native = $m.runtime -eq 'sidecar'
 if ($native -and $m.entry -cnotmatch '^[a-zA-Z0-9_-]+\.exe$') { throw 'Expected a single executable name' }
 $signer = "$kit/sign_plugin.exe"
@@ -79,7 +85,9 @@ if ($Command -in 'pack','dev') {
   if ($native) { Copy-Item -LiteralPath "$dir/target/$target/release/$($m.entry)" -Destination $stage }
   New-PluginUiPackage $dir "$stage/ui.nshpkg" $UiKey $Certificate
   $seed = Read-PluginSigningSeed (Resolve-Path -LiteralPath $KeyFile).Path
-  Assert-OfficialPluginKey (Get-PluginPublicKey $signer $seed)
+  $publicKey = Get-PluginPublicKey $signer $seed
+  if ($namespace -ceq 'official') { Assert-OfficialPluginKey $publicKey }
+  elseif ($publicKey -cnotin $publisher.keys) { throw 'Key not pinned for this publisher' }
   $seed | & $signer --stdin $stage
   if ($LASTEXITCODE) { throw 'Could not sign archive' }
   $archive = "$stage.vfplugin"
@@ -96,7 +104,7 @@ foreach ($p in 'windows-x64','windows-arm64') {
   $m.packages[$p] = @{
     assetName=$asset; sha256=(Get-FileHash -LiteralPath "$dist/$asset").Hash.ToLowerInvariant()
     size=(Get-Item -LiteralPath "$dist/$asset").Length
-    url="https://github.com/$($registry.repository)/releases/download/plugin-$slug-v$($m.version)/$asset"
+    url="https://github.com/$($publisher.repository)/releases/download/plugin-$slug-v$($m.version)/$asset"
   }
 }
 $m.actionsCount = @($m.contributes.actions | Where-Object { $_ }).Count

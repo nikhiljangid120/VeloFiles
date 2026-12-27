@@ -1,7 +1,7 @@
-//! Host-side `nsh-gpu` 3D mesh cache & renderer (`"file-preview/model3d"`).
+//! Host-side `nsh-gpu` 3D mesh cache & renderer (`"velofiles/mesh-v1"`).
 //!
-//! 3D format parsers (`.stl`, `.obj`, `.glb`, `.gltf`) live in the optional
-//! `official.model3d-preview` sidecar plugin so the core binary stays lean;
+//! 3D format parsers (`.stl`, `.obj`, `.glb`, `.gltf`) live in optional
+//! preview workers so the core binary stays lean;
 //! sidecar plugins stream 12-byte quantized vertices into [`store_cached_mesh`].
 
 mod gpu;

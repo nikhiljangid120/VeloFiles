@@ -3,7 +3,7 @@
   "id": "official.smart-organize",
   "name": "Smart Organizer",
   "nameZh": "自动整理",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "beta": true,
   "author": "VeloFiles Official",
   "description": "Preview and run folder rules, watch for new files, or group selected files by category or extension.",
@@ -23,13 +23,26 @@
   "official": true,
   "minAppVersion": "0.6.2",
   "runtime": "sidecar",
-  "ui": { "runtime": "nsh-extension", "entry": "ui.nshpkg", "api": "2.0", "build": 1002 },
-  "sandbox": "directory-plan-v1",
+  "ui": { "runtime": "nsh-extension", "entry": "ui.nshpkg", "api": "2.0", "build": 1003 },
+  "sandbox": "capabilities-v1",
+  "capabilities": ["directory-plan-v1"],
   "entry": "velofiles-smart-organize.exe",
   "permissions": [
     "fs:read",
     "fs:write"
   ],
+  "migration": {
+    "storage": [
+      {
+        "key": "rules",
+        "source": "explorer.tidyRules.v1"
+      },
+      {
+        "key": "audit",
+        "source": "explorer.tidyAudit.v1"
+      }
+    ]
+  },
   "contributes": {
     "privateSettings": {
       "autoWatchEnabled": "boolean",

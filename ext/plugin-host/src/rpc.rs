@@ -47,7 +47,7 @@ fn encode(manifest: &MinimalManifest, raw: &str) -> Result<Vec<u8>, String> {
         return Err("RPC input exceeds 1 MiB".into());
     }
     let request: Request = serde_json::from_str(raw).map_err(|e| e.to_string())?;
-    if manifest.sandbox.as_deref() != Some("rpc-v1")
+    if !manifest.allows("rpc-v1")
         || !methods(manifest)?.contains(request.method.as_str())
     {
         return Err("Undeclared RPC method".into());

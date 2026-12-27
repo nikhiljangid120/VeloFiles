@@ -1,4 +1,42 @@
-//! Host `git` CLI detection, custom path override, and timeout-guarded command execution.
+//! Only immutable arguments from an approved signed tool profile reach the process.
+use serde::Deserialize;
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Profile {
+    program: String,
+    pub(crate) marker: String,
+    probe: Vec<String>,
+    version_prefix: String,
+    args: Vec<String>,
+    env: std::collections::BTreeMap<String, String>,
+    pointer: Option<String>,
+    pub(crate) backlink: Option<String>,
+    index: Vec<String>,
+    head: String,
+    reference: Option<String>,
+    shared: Option<String>,
+}
+impl Profile {
+    pub fn parse(value: &serde_json::Value) -> Result<Self, String> {
+        let profile: Self = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+        if !profile
+            .program
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c))
+            || profile.program.is_empty()
+            || profile.args.is_empty()
+            || [&profile.marker, &profile.head]
+                .into_iter()
+                .chain(profile.index.iter())
+                .chain(profile.backlink.iter())
+                .chain(profile.shared.iter())
+                .any(|s| s.is_empty() || s.contains(['/', '\\', ':']) || s == "." || s == "..")
+        {
+            return Err("Invalid workspace tool profile".into());
+        }
+        Ok(profile)
+    }
+}
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -7,7 +45,7 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::GitEnvironment;
+use crate::ToolEnvironment;
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
@@ -45,29 +83,37 @@ fn resolve_on_path(binary_name: &str) -> Option<PathBuf> {
     None
 }
 
-pub fn detect_git(custom_path: &str) -> GitEnvironment {
+pub fn detect(profile: &Profile, custom_path: &str) -> ToolEnvironment {
     let resolved_path: String = if !custom_path.is_empty() {
         let p = Path::new(custom_path);
         if !p.is_absolute()
             || !p.is_file()
+            || !p
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .is_some_and(|s| s.eq_ignore_ascii_case(&profile.program))
             || (cfg!(windows)
                 && !p
                     .extension()
                     .is_some_and(|ext| ext.eq_ignore_ascii_case("exe")))
         {
-            return GitEnvironment {
+            return ToolEnvironment {
                 available: false,
                 version: String::new(),
                 executable_path: custom_path.to_owned(),
-                error: Some(format!("Git executable not found: {custom_path}")),
+                error: Some(format!("Tool executable not found: {custom_path}")),
             };
         }
         custom_path.to_owned()
-    } else if let Some(found) = resolve_on_path(if cfg!(windows) { "git.exe" } else { "git" }) {
+    } else if let Some(found) = resolve_on_path(&format!(
+        "{}{}",
+        profile.program,
+        std::env::consts::EXE_SUFFIX
+    )) {
         found.to_string_lossy().into_owned()
     } else {
-        return GitEnvironment {
-            error: Some("Git not found on PATH".into()),
+        return ToolEnvironment {
+            error: Some("Tool not found on PATH".into()),
             ..Default::default()
         };
     };
@@ -75,25 +121,26 @@ pub fn detect_git(custom_path: &str) -> GitEnvironment {
     match run_raw_command(
         &resolved_path,
         None,
-        &["--version"],
+        profile,
+        &profile.probe,
         Duration::from_secs(3),
         || true,
     ) {
         Ok(stdout) => {
             let text = String::from_utf8_lossy(&stdout).trim().to_owned();
             let version = text
-                .strip_prefix("git version ")
+                .strip_prefix(&profile.version_prefix)
                 .unwrap_or(&text)
                 .trim()
                 .to_owned();
-            GitEnvironment {
+            ToolEnvironment {
                 available: !version.is_empty(),
                 version,
                 executable_path: resolved_path,
                 error: None,
             }
         }
-        Err(err) => GitEnvironment {
+        Err(err) => ToolEnvironment {
             available: false,
             version: String::new(),
             executable_path: if custom_path.is_empty() {
@@ -106,46 +153,33 @@ pub fn detect_git(custom_path: &str) -> GitEnvironment {
     }
 }
 
-pub fn status(exe: &str, root: &Path, timeout: Duration) -> Result<Vec<u8>, String> {
-    status_until(exe, root, timeout, || true)
+pub fn query(
+    profile: &Profile,
+    exe: &str,
+    root: &Path,
+    timeout: Duration,
+) -> Result<Vec<u8>, String> {
+    query_until(profile, exe, root, timeout, || true)
 }
-pub(crate) fn status_until(
+pub(crate) fn query_until(
+    profile: &Profile,
     exe: &str,
     root: &Path,
     timeout: Duration,
     running: impl Fn() -> bool,
 ) -> Result<Vec<u8>, String> {
-    if !running() || !has_git_marker(root) {
+    if !running() || !has_marker(profile, root) {
         return Err("Missing repository or closed session".into());
     }
     // Only this operation is exposed. No argument or shell string comes from the worker.
-    run_raw_command(
-        exe,
-        Some(root),
-        &[
-            "--no-optional-locks",
-            "-c",
-            "core.quotepath=false",
-            "-c",
-            "core.fsmonitor=false",
-            "-c",
-            "core.hooksPath=NUL",
-            "status",
-            "--porcelain=v2",
-            "--branch",
-            "-z",
-            "--untracked-files=normal",
-            "--ignored=matching",
-        ],
-        timeout,
-        running,
-    )
+    run_raw_command(exe, Some(root), profile, &profile.args, timeout, running)
 }
 
 fn run_raw_command(
     exe: &str,
     cwd: Option<&Path>,
-    args: &[&str],
+    profile: &Profile,
+    args: &[String],
     timeout: Duration,
     running: impl Fn() -> bool,
 ) -> Result<Vec<u8>, String> {
@@ -154,9 +188,7 @@ fn run_raw_command(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .env("GIT_OPTIONAL_LOCKS", "0")
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .env("LC_ALL", "C");
+        .envs(&profile.env);
 
     if let Some(dir) = cwd {
         cmd.current_dir(dir);
@@ -169,7 +201,7 @@ fn run_raw_command(
 
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("Failed to spawn git: {e}"))?;
+        .map_err(|e| format!("Failed to spawn tool: {e}"))?;
 
     let mut stdout_pipe = child.stdout.take();
     let mut stderr_pipe = child.stderr.take();
@@ -208,7 +240,7 @@ fn run_raw_command(
                     let _ = stdout_handle.join();
                     let _ = stderr_handle.join();
                     return Err(format!(
-                        "git command timed out after {}ms",
+                        "tool command timed out after {}ms",
                         timeout.as_millis()
                     ));
                 }
@@ -219,7 +251,7 @@ fn run_raw_command(
                 let _ = child.wait();
                 let _ = stdout_handle.join();
                 let _ = stderr_handle.join();
-                return Err(format!("Failed waiting for git: {e}"));
+                return Err(format!("Failed waiting for tool: {e}"));
             }
         }
     };
@@ -228,28 +260,26 @@ fn run_raw_command(
     let stderr = stderr_handle.join().unwrap_or_default();
 
     if stdout.len() > 16 * 1024 * 1024 {
-        return Err("Git output limit exceeded".into());
+        return Err("Tool output limit exceeded".into());
     }
     if status.success() {
         Ok(stdout)
     } else {
         let msg = String::from_utf8_lossy(&stderr).trim().to_owned();
         if msg.is_empty() {
-            Err(format!("git exited with status {status}"))
+            Err(format!("Tool exited with status {status}"))
         } else {
             Err(msg)
         }
     }
 }
 
-/// Returns true when `dir` directly contains a `.git` folder or worktree `.git` file.
-pub fn has_git_marker(dir: &Path) -> bool {
-    let marker = dir.join(".git");
+pub fn has_marker(profile: &Profile, dir: &Path) -> bool {
+    let marker = dir.join(&profile.marker);
     fs::metadata(&marker).is_ok()
 }
 
-/// Walks upward from `start` to locate the nearest enclosing Git repository root.
-pub fn find_repo_root(start: &Path) -> Option<PathBuf> {
+pub fn find_root(profile: &Profile, start: &Path) -> Option<PathBuf> {
     let mut cur = if start.is_file() {
         start.parent()?.to_path_buf()
     } else {
@@ -257,7 +287,7 @@ pub fn find_repo_root(start: &Path) -> Option<PathBuf> {
     };
 
     for _ in 0..64 {
-        if has_git_marker(&cur) {
+        if has_marker(profile, &cur) {
             return Some(cur);
         }
         if !cur.pop() {
@@ -284,17 +314,16 @@ fn normalize_lexical_path(path: &Path) -> PathBuf {
     out
 }
 
-/// Resolves the actual `.git` metadata directory (supporting standard repos, worktrees, and submodules).
-pub fn resolve_git_dir(repo_root: &Path) -> Option<PathBuf> {
-    let dot_git = repo_root.join(".git");
-    let meta = fs::metadata(&dot_git).ok()?;
+pub fn metadata_dir(profile: &Profile, repo_root: &Path) -> Option<PathBuf> {
+    let marker = repo_root.join(&profile.marker);
+    let meta = fs::metadata(&marker).ok()?;
     if meta.is_dir() {
-        return Some(dot_git);
+        return Some(marker);
     }
     if meta.is_file() {
-        let content = small_text(&dot_git)?;
+        let content = small_text(&marker)?;
         let line = content.lines().next()?.trim();
-        let raw = line.strip_prefix("gitdir:")?.trim();
+        let raw = line.strip_prefix(profile.pointer.as_ref()?)?.trim();
         let candidate = PathBuf::from(raw);
         if candidate.is_absolute() {
             return Some(normalize_lexical_path(&candidate));
@@ -329,35 +358,41 @@ fn hash_file_meta(path: &Path, hasher: &mut DefaultHasher) {
     }
 }
 
-/// Computes a fast metadata fingerprint over `.git/HEAD`, `.git/index`, active branch ref, and `packed-refs`.
-pub fn git_meta_fingerprint(repo_root: &Path) -> u64 {
-    let Some(git_dir) = resolve_git_dir(repo_root) else {
+/// Fingerprint only declared metadata and safe relative references.
+pub fn fingerprint(profile: &Profile, root: &Path) -> u64 {
+    let Some(dir) = metadata_dir(profile, root) else {
         return 0;
     };
     let mut hasher = DefaultHasher::new();
-    let head_path = git_dir.join("HEAD");
-    hash_file_meta(&head_path, &mut hasher);
-    hash_file_meta(&git_dir.join("index"), &mut hasher);
-    hash_file_meta(&git_dir.join("packed-refs"), &mut hasher);
-    hash_file_meta(&git_dir.join("MERGE_HEAD"), &mut hasher);
-    hash_file_meta(&git_dir.join("REBASE_HEAD"), &mut hasher);
-
-    if let Some(head_text) = small_text(&head_path) {
-        let trimmed = head_text.trim();
-        trimmed.hash(&mut hasher);
-        if let Some(ref_rel) = trimmed.strip_prefix("ref:") {
-            let ref_rel = ref_rel.trim();
-            // For linked worktrees, refs may live under commondir.
-            let direct_ref = git_dir.join(ref_rel);
-            if direct_ref.exists() {
-                hash_file_meta(&direct_ref, &mut hasher);
-            } else if let Some(common_raw) = small_text(&git_dir.join("commondir")) {
-                let common_dir = git_dir.join(common_raw.trim());
-                hash_file_meta(&common_dir.join(ref_rel), &mut hasher);
-                hash_file_meta(&common_dir.join("packed-refs"), &mut hasher);
+    let head = dir.join(&profile.head);
+    hash_file_meta(&head, &mut hasher);
+    for name in &profile.index {
+        hash_file_meta(&dir.join(name), &mut hasher);
+    }
+    if let Some(text) = small_text(&head) {
+        text.trim().hash(&mut hasher);
+        if let Some(prefix) = &profile.reference
+            && let Some(raw) = text.trim().strip_prefix(prefix)
+        {
+            let rel = Path::new(raw.trim());
+            if rel
+                .components()
+                .all(|part| matches!(part, std::path::Component::Normal(_)))
+            {
+                let direct = dir.join(rel);
+                if direct.exists() {
+                    hash_file_meta(&direct, &mut hasher);
+                } else if let Some(shared) = &profile.shared
+                    && let Some(base) = small_text(&dir.join(shared))
+                {
+                    let base = dir.join(base.trim());
+                    hash_file_meta(&base.join(rel), &mut hasher);
+                    for name in &profile.index {
+                        hash_file_meta(&base.join(name), &mut hasher);
+                    }
+                }
             }
         }
     }
-
     hasher.finish()
 }

@@ -1,3 +1,4 @@
+import { publisherFor } from "../publishers";
 import app from "../../../../nsh.json";
 import { prefsHydrated } from "../../prefs";
 import { appInfo } from "nsh";
@@ -32,7 +33,7 @@ async function load(manifest: PluginManifest, approval: string) {
     if (!result.ok || result.id !== extensionId(id) || !registration(id) || registration(id) === previous) {
       throw new Error(String(result.error ?? "Extension did not register: " + id));
     }
-    setReady(id, ui.build);
+    setReady(id, ui.build, manifest);
   } catch (err) {
     restoreRegistration(id, previous);
     // Only the headless test entry provides source factories.
@@ -40,7 +41,7 @@ async function load(manifest: PluginManifest, approval: string) {
       const activate = testSources[id];
       if (!activate) throw err;
       activate(createAPI());
-      setReady(id, ui.build);
+      setReady(id, ui.build, manifest);
       return;
     }
     throw err;
@@ -89,9 +90,9 @@ async function start() {
     }
   }
   for (const entry of list) {
-    if (!entry.id.startsWith(prefix + "official.")) continue;
+    if (!entry.id.startsWith(prefix)) continue;
     const id = entry.id.slice(prefix.length);
-    if (!getInstalledPlugin(id)?.manifest.ui) {
+    if (publisherFor(id) && !getInstalledPlugin(id)?.manifest.ui) {
       try { await remove(id); }
       catch (err) { logWarn("plugins", "Failed to remove orphan " + id, err); }
     }

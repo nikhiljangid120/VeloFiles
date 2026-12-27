@@ -259,7 +259,7 @@ pub fn inspect(
 
     let _ = model3d_max_tris;
 
-    // 2. Known binary / 3D model files (3D geometry is handled by the optional `official.model3d-preview` plugin) -> clean summary card
+    // 2. Known binary / 3D model files (3D geometry is handled by optional preview workers) -> clean summary card
     if is_known_binary_ext(&ext) {
         return Ok(empty_result(PreviewMode::Binary, total_bytes));
     }

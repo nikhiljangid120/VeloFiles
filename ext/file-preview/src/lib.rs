@@ -34,7 +34,7 @@ pub use types::{
 #[native_module("file-preview")]
 fn native(registry: &mut Registry) {
     registry.module::<FilePreview>();
-    registry.gpu_renderer("file-preview/model3d", model3d::Model3dGpuRenderer::new);
+    registry.gpu_renderer("velofiles/mesh-v1", model3d::Model3dGpuRenderer::new);
 }
 
 /// File preview & inspection operations.
@@ -219,7 +219,7 @@ impl FilePreview {
         }
     }
 
-    /// Executes an installed preview sidecar executable (e.g. `official.model3d-preview`) off the
+    /// Executes an installed preview sidecar executable off the
     /// UI thread and returns its unified [`FilePreviewResult`] (including zero-copy GPU `mesh3d`).
     pub async fn run_preview_sidecar(
         plugin_id: String,

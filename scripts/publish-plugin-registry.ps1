@@ -8,16 +8,21 @@ Use -CheckOnly -Plugin NAME before creating an independent release.
 param(
   [Parameter(Mandatory)][string]$Registry,
   [Parameter(Mandatory)][string]$Plugin,
+  [ValidatePattern('^[a-z0-9]+(-[a-z0-9]+)*$')][string]$Namespace = 'official',
   [switch]$CheckOnly
 )
 $ErrorActionPreference = 'Stop'
 $config = Get-Content -LiteralPath "$PSScriptRoot/../plugin-registry.json" -Raw | ConvertFrom-Json
+if ($Namespace -cne 'official') {
+  $config = $config.publishers | Where-Object namespace -CEQ $Namespace
+  if (!$config) { throw 'Publisher not configured' }
+}
 $ref = "refs/heads/$($config.branch)"
 $leaf = 'plugins-registry.json'
 $incoming = Get-Content -LiteralPath $Registry -Raw | ConvertFrom-Json -AsHashtable
 if ($incoming.schemaVersion -ne 1 -or !$incoming.plugins.Count) { throw 'Empty or unsupported plugin registry.' }
-if ($incoming.plugins.Count -ne 1 -or $incoming.plugins[0].id -cne "official.$Plugin") {
-  throw "Expected only official.$Plugin."
+if ($incoming.plugins.Count -ne 1 -or $incoming.plugins[0].id -cne "$Namespace.$Plugin") {
+  throw "Expected only $Namespace.$Plugin."
 }
 $item = $incoming.plugins[0]
 $tag = "plugin-$Plugin-v$($item.version)"

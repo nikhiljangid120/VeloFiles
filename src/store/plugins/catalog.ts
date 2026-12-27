@@ -4,10 +4,10 @@ import { PluginHost } from "plugin-host";
 import { logWarn } from "../../logger";
 import { BUILTIN_UPDATE_PROXIES, updateCustomProxyUrl, updateProxyPreset, updateRouteMode } from "../prefs";
 import { normalizeUpdateProxyBase } from "../updater";
-import { initialPluginCatalog, isRegistryEntry, mergePluginCatalog, PLUGIN_INDEX_URL, pluginRepo } from "./updates";
+import { publishers, indexUrl, repositoryUrl, publisherFor } from "./publishers";
+import { initialPluginCatalog, isRegistryEntry, mergePluginCatalog, PLUGIN_INDEX_URL } from "./updates";
 import type { OfficialPluginCatalogItem, OfficialPluginPackageAsset } from "./types";
 
-const appRegistryUrl = `${pluginRepo}/releases/latest/download/plugins-registry.json`;
 const platform = PluginHost.platformArchKey();
 export const seedCatalog = initialPluginCatalog(JSON.parse(PluginHost.bundledCatalog()), platform);
 const remotePackages = new WeakSet(seedCatalog.filter((item) => item.packages[platform]?.sha256));
@@ -100,21 +100,25 @@ function registryEntries(text: string, platform: string): OfficialPluginCatalogI
 }
 
 async function loadCatalog() {
-  const current = _officialCatalog();
-  // The latest app release mirrors the index as it stood when that build shipped.
-  for (const url of [PLUGIN_INDEX_URL, appRegistryUrl]) {
-    try {
-      const entries = await readAcrossRoutes(url, 6000, async (res) => registryEntries(await res.text(), platform));
-      const merged = mergePluginCatalog(current, entries, platform);
-      for (const item of merged) {
-        if (!current.includes(item)) remotePackages.add(item);
-      }
-      _officialCatalog.set(merged);
-      _catalogUnavailable.set(false);
-      return;
-    } catch (err) {
-      logWarn("plugins", "Plugin registry unavailable", err);
+  const results = await Promise.all(publishers.map(async (publisher) => {
+    for (const url of [indexUrl(publisher), repositoryUrl(publisher) + "/releases/latest/download/plugins-registry.json"]) {
+      try {
+        const entries: OfficialPluginCatalogItem[] = await readAcrossRoutes(url, 6000, async (res) =>
+          registryEntries(await res.text(), platform));
+        const own = entries.filter((item) => typeof item?.id === "string" && publisherFor(item.id) === publisher);
+        if (own.some((item) => isRegistryEntry(item, platform))) return own;
+      } catch (err) { logWarn("plugins", "Plugin registry unavailable", err); }
     }
+    return [];
+  }));
+  const current = _officialCatalog();
+  const entries = results.flat();
+  if (entries.length) {
+    const merged = mergePluginCatalog(current, entries, platform);
+    for (const item of merged) if (!current.includes(item)) remotePackages.add(item);
+    _officialCatalog.set(merged);
+    _catalogUnavailable.set(false);
+    return;
   }
   _catalogUnavailable.set(true);
   try {

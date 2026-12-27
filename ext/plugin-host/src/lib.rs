@@ -16,6 +16,7 @@ use semver::Version;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
+mod policy;
 mod trust;
 mod extension;
 mod rpc;
@@ -34,7 +35,7 @@ const MAX_PLUGIN_FILES: usize = 512;
 /// Metadata and disk location of an installed VeloFiles plugin.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct InstalledPluginRecord {
-    /// Unique plugin identifier from `plugin.json` (e.g. `"official.model3d-preview"`).
+    /// Unique plugin identifier from `plugin.json` (e.g. `"official.example-preview"`).
     pub id: String,
     /// Absolute path to the installed plugin folder on disk.
     pub install_dir: String,
@@ -64,6 +65,8 @@ struct MinimalManifest {
     #[serde(default)]
     permissions: Vec<String>,
     sandbox: Option<String>,
+    #[serde(default)]
+    capabilities: Vec<String>,
     worker_protocol: Option<String>,
     #[serde(default)]
     contributes: serde_json::Value,
@@ -198,78 +201,11 @@ fn validate_plugin_dir(dir: &Path) -> Result<(MinimalManifest, String), String> 
         return Err("plugin.json `version` cannot be empty.".to_owned());
     }
     extension::validate(&parsed)?;
-    if parsed.contributes.get("rpc").is_some() && parsed.sandbox.as_deref() != Some("rpc-v1") {
-        return Err("RPC methods require the rpc-v1 sandbox".into());
-    }
     if !matches!(parsed.runtime.as_str(), "script" | "sidecar" | "nsh-extension") {
-        return Err(format!(
-            "Unsupported plugin runtime “{}” (expected script, sidecar or nsh-extension).",
-            parsed.runtime
-        ));
+        return Err("Unsupported plugin runtime".into());
     }
-    if parsed.permissions.len() > 24
-        || parsed.permissions.iter().any(|p| {
-            !matches!(
-                p.as_str(),
-                "fs:read"
-                    | "fs:write"
-                    | "fs:delete"
-                    | "fs:read-selected"
-                    | "git:status"
-                    | "shell:exec"
-                    | "clipboard:read"
-                    | "clipboard:write"
-            )
-        })
-    {
-        return Err("Unsupported plugin permission".into());
-    }
-    if let Some(policy) = &parsed.sandbox {
-        compatible_version(&parsed.version, parsed.min_app_version.as_deref())?;
-        if matches!(policy.as_str(), "transform-v1" | "preview-v1")
-            && parsed.worker_protocol.as_deref() != Some("framed-v1")
-        {
-            return Err("Expected a framed AppContainer worker".into());
-        }
-        let required: &[&str] = match policy.as_str() {
-            "preview-v1" | "directory-query-v1" => &["fs:read"],
-            "transform-v1" | "directory-plan-v1" => &["fs:read", "fs:write"],
-            "repository-status-v1" => &["fs:read", "git:status"],
-            _ => &[],
-        };
-        if !required.is_empty() {
-            if parsed.runtime != "sidecar"
-                || parsed.permissions.len() != required.len()
-                || required
-                    .iter()
-                    .any(|p| !parsed.permissions.iter().any(|s| s == p))
-            {
-                return Err("Unexpected sandbox permissions".into());
-            }
-        } else if policy == "rpc-v1" {
-            rpc::methods(&parsed)?;
-        } else if policy == "metadata-v1" {
-            if parsed.runtime != "sidecar"
-                || parsed
-                    .permissions
-                    .iter()
-                    .any(|p| !matches!(p.as_str(), "fs:read" | "fs:write" | "clipboard:write"))
-            {
-                return Err("Invalid metadata sandbox policy".into());
-            }
-        } else if policy != "selected-files-v1"
-            || parsed.runtime != "sidecar"
-            || !parsed.permissions.iter().any(|p| p == "fs:read-selected")
-            || parsed.permissions.iter().any(|p| {
-                !matches!(
-                    p.as_str(),
-                    "fs:read-selected" | "clipboard:read" | "clipboard:write"
-                )
-            })
-        {
-            return Err("Invalid read-only sandbox policy".into());
-        }
-    }
+    if parsed.sandbox.is_some() { compatible_version(&parsed.version, parsed.min_app_version.as_deref())?; }
+    if !extension::requires_update(&parsed) { policy::validate(&parsed,&raw)?; }
     let rel_entry = validate_relative_subpath(&parsed.entry)?;
     let entry_path = dir.join(&rel_entry);
     if !entry_path.is_file() {
@@ -403,8 +339,8 @@ pub fn verify_official_archive(archive: &Path, expected_manifest: &str) -> Resul
     let preview = install_archive_in(&scratch, archive, None, None);
     let _ = fs::remove_dir(&scratch);
     let record = preview?;
-    if !record.verified_official || record.manifest_json != expected_manifest {
-        return Err("Expected an officially signed package matching the source plugin.json".into());
+    if record.publisher.is_empty() || record.manifest_json != expected_manifest {
+        return Err("Expected a trusted signed package matching the source plugin.json".into());
     }
     Ok(())
 }
@@ -625,11 +561,11 @@ pub fn run_preview_sidecar(
     timeout_ms: u32,
 ) -> Result<Vec<u8>, String> {
     let (exe, manifest) = checked_entry(plugin_id, entry_rel)?;
-    if manifest.sandbox.as_deref() != Some("preview-v1") {
+    if !manifest.allows("preview-v1") {
         return Err("Expected a sandboxed preview plugin".into());
     }
     let timeout = Duration::from_millis(timeout_ms.clamp(500, 60_000) as u64);
-    files::preview(plugin_id, &exe, Path::new(target), &input, timeout)
+    files::preview(&manifest, &exe, Path::new(target), &input, timeout)
 }
 
 fn run_sidecar_action_impl(
@@ -640,15 +576,17 @@ fn run_sidecar_action_impl(
 ) -> Result<String, String> {
     let (exe_path, manifest) = checked_entry(plugin_id, entry_rel)?;
     let timeout = Duration::from_millis(timeout_ms.clamp(500, 120_000) as u64);
-    let output = match manifest.sandbox.as_deref() {
+    let request: serde_json::Value = serde_json::from_str(request_json).map_err(|e| e.to_string())?;
+    let action = manifest.action(&request["actionId"])?;
+    let output = match manifest.transport(action)? {
         #[cfg(windows)]
-        Some("metadata-v1") => {
+        "metadata-v1" => {
             let data = metadata::request(&manifest, request_json)?;
             plugin_process::run_selected(plugin_id, &exe_path, Vec::new(), timeout, |_| data)?
         }
         #[cfg(windows)]
-        Some("selected-files-v1") => selected_action(plugin_id, &exe_path, request_json, timeout)?,
-        Some("transform-v1") => files::transform(&manifest, &exe_path, request_json, timeout)?,
+        "selected-files-v1" => selected_action(plugin_id, &exe_path, request_json, timeout)?,
+        "transform-v1" => files::transform(&manifest, &exe_path, request_json, timeout)?,
         _ => return Err("Unsupported sandbox action".into()),
     };
     String::from_utf8(output).map_err(|e| e.to_string())
@@ -968,16 +906,16 @@ mod tests {
     #[test]
     fn legacy_inventory_excludes_invalid_signatures_and_changed_approvals() {
         let root = make_temp_dir("legacy");
-        let dir = root.join("official.batch-number");
+        let dir = root.join("official.legacy-example");
         fs::create_dir(&dir).unwrap();
         fs::write(
             dir.join("plugin.json"),
-            r#"{"id":"official.batch-number","name":"Legacy","version":"1","runtime":"script","entry":"index.js"}"#,
+            r#"{"id":"official.legacy-example","name":"Legacy","version":"1","runtime":"script","entry":"index.js"}"#,
         ).unwrap();
         fs::write(dir.join("index.js"), "old").unwrap();
         let inventory = scan_inventory(&root);
         assert!(inventory.installed.is_empty());
-        assert_eq!(inventory.legacy_official_ids, ["official.batch-number"]);
+        assert_eq!(inventory.legacy_official_ids, ["official.legacy-example"]);
         assert!(commit_staged_plugin(&dir, &root, None).is_err());
 
         let digest = Sha256::digest(signing_payload(&dir).unwrap());
@@ -994,7 +932,7 @@ mod tests {
 
     #[test]
     fn validates_plugin_ids_and_blocks_traversal() {
-        assert!(validate_plugin_id("official.model3d-preview").is_ok());
+        assert!(validate_plugin_id("official.example-preview").is_ok());
         assert!(validate_plugin_id("user.batch_rename_1").is_ok());
         assert!(validate_plugin_id("").is_err());
         assert!(validate_plugin_id("../evil").is_err());

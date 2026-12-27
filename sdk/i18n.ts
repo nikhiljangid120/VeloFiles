@@ -1,14 +1,13 @@
 import { locale } from "nsh";
-import { t as hostText } from "nsh/i18n";
+import { commonEn, commonZh } from "./messages";
 
 type Catalog = Record<string, string>;
-export function translator(en: Catalog, zh: Catalog, fallback = hostTextProxy) {
+export function translator(en: Catalog, zh: Catalog, fallback?: (key: string, args?: Record<string, string | number>) => string) {
   return (key: string, args?: Record<string, string | number>): string => {
-    const text = (locale().toLowerCase().startsWith("zh") ? zh[key] : undefined) ?? en[key];
-    if (typeof text !== "string") return fallback(key, args);
+    const chinese = locale().toLowerCase().startsWith("zh");
+    const local = (chinese ? zh[key] : undefined) ?? en[key];
+    if (typeof local !== "string" && fallback) return fallback(key, args);
+    const text = local ?? (chinese ? commonZh[key] : commonEn[key]) ?? key;
     return text.replace(/%\{([^}]+)\}/g, (token, name) => String(args?.[name] ?? token));
   };
-}
-function hostTextProxy(key: string, args?: Record<string, string | number>): string {
-  return (hostText as (key: string, args?: Record<string, string | number>) => string)(key, args);
 }

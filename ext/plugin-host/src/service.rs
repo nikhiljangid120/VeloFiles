@@ -127,7 +127,8 @@ impl Slot {
             if verified != path || manifest.runtime != "sidecar" {
                 return Err("Expected a native service plugin".into());
             }
-            plugin_io::host::Policy::parse(manifest.sandbox.as_deref()).map(Some)
+            plugin_io::host::Policy::parse(manifest.service(), &manifest.contributes["tool"])
+                .map(Some)
         })
     }
 

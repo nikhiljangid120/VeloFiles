@@ -9,18 +9,18 @@ use std::{
     time::{Duration, Instant},
 };
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone)]
 pub enum Policy {
     Listing,
     Planning,
-    Repository,
+    Tool(Arc<tool::Profile>),
 }
 impl Policy {
-    pub fn parse(name: Option<&str>) -> Result<Self, String> {
+    pub fn parse(name: Option<&str>, spec: &Value) -> Result<Self, String> {
         match name {
             Some("directory-query-v1") => Ok(Self::Listing),
             Some("directory-plan-v1") => Ok(Self::Planning),
-            Some("repository-status-v1") => Ok(Self::Repository),
+            Some("workspace-tool-v1") => Ok(Self::Tool(Arc::new(tool::Profile::parse(spec)?))),
             _ => Err("Expected a sandboxed service".into()),
         }
     }
@@ -100,35 +100,37 @@ impl Broker {
         let target = process.target.clone();
         let grants = Arc::new(Mutex::new(Grants::default()));
         let worker = Self {
-            policy,
+            policy: policy.clone(),
             grants: grants.clone(),
         };
         std::thread::Builder::new()
             .name("plugin-capabilities".into())
             .spawn(move || {
-                let mut git = Git::default();
+                let mut workspace = Workspace::default();
                 let writer = Arc::new(Mutex::new(writer));
                 let mut jobs: Vec<std::thread::JoinHandle<()>> = Vec::new();
                 while let Ok((id, op)) = receive::<(u64, Op)>(&mut reader, 256 * 1024) {
                     // A slow status query must not stall watches or other repositories.
-                    if let Op::Status(ref path, secs) = op
-                        && worker.policy == Policy::Repository
+                    if let Op::Query(ref path, secs) = op
+                        && let Policy::Tool(profile) = &worker.policy
                     {
                         jobs.retain(|j| !j.is_finished());
                         if jobs.len() < 4
-                            && git.known.contains(path)
-                            && let Some(env) = git.env.as_ref().filter(|e| e.available)
-                            && worker.grants.lock().unwrap().executable == git.custom
+                            && workspace.known.contains(path)
+                            && let Some(env) = workspace.env.as_ref().filter(|e| e.available)
+                            && worker.grants.lock().unwrap().executable == workspace.custom
                         {
+                            let profile = profile.clone();
                             let exe = env.executable_path.clone();
                             let path = path.clone();
                             let target = target.clone();
                             let reply = writer.clone();
                             if let Ok(job) = std::thread::Builder::new()
-                                .name("repo-status".into())
+                                .name("workspace-query".into())
                                 .spawn(move || {
                                     use base64::{Engine, engine::general_purpose::STANDARD};
-                                    let result = git::status_until(
+                                    let result = tool::query_until(
+                                        &profile,
                                         &exe,
                                         &path,
                                         Duration::from_secs(secs.clamp(1, 60)),
@@ -143,7 +145,7 @@ impl Broker {
                             }
                         }
                     }
-                    let result = worker.dispatch(op, &target, &mut git);
+                    let result = worker.dispatch(op, &target, &mut workspace);
                     if send(&mut *writer.lock().unwrap(), &(id, result)).is_err() {
                         break;
                     }
@@ -157,41 +159,43 @@ impl Broker {
         let v: Value = serde_json::from_str(message).map_err(|e| e.to_string())?;
         let op = v["op"].as_str().unwrap_or("");
         let id = v["id"].as_u64().unwrap_or_default();
-        if self.policy == Policy::Planning && op == "writable" {
+        if matches!(self.policy, Policy::Planning) && op == "writable" {
             let path = v["path"].as_str().ok_or("Missing selected path")?;
             let available = absolute(Path::new(path)) && crate::locks::is_file_writable(path);
             *message = json!({"op":op,"available":available}).to_string();
             return Ok(());
         }
         let mut g = self.grants.lock().map_err(|e| e.to_string())?;
-        if self.policy == Policy::Repository {
-            match op {
-                "setExecutablePath" => {
-                    g.executable = v["path"].as_str().unwrap_or("").trim().into();
-                }
-                "startDirQuery" => {
-                    let dir = PathBuf::from(v["dirPath"].as_str().unwrap_or("").trim());
-                    if absolute(&dir) {
-                        g.dirs.retain(|(p, _)| p != &dir);
-                        g.dirs.push_back((dir, v["scanChildRepos"] == true));
-                        if g.dirs.len() > 32 {
-                            g.dirs.pop_front();
-                        }
+        if matches!(self.policy, Policy::Tool(_)) {
+            let scope = &v["scope"];
+            if let Some(path) = scope["executable"].as_str() {
+                g.executable = path.trim().into();
+            }
+            if let Some(path) = scope["directory"].as_str() {
+                let dir = PathBuf::from(path.trim());
+                if absolute(&dir) {
+                    g.dirs.retain(|(p, _)| p != &dir);
+                    g.dirs.push_back((dir, scope["children"] == true));
+                    if g.dirs.len() > 32 {
+                        g.dirs.pop_front();
                     }
                 }
-                "setWatchedRepos" => {
-                    g.watched = v["repoRoots"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Value::as_str)
-                        .take(256)
-                        .map(PathBuf::from)
-                        .collect();
-                }
-                "stopAllWatchers" => g.watched.clear(),
-                "clearCache" | "cancelAllJobs" => g.dirs.clear(),
-                _ => (),
+            }
+            if let Some(watch) = scope["watch"].as_array() {
+                g.watched = watch
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .take(256)
+                    .map(PathBuf::from)
+                    .collect();
+            }
+            if scope["clear"] == true {
+                g.dirs.clear();
+            }
+            if v.get("scope").is_some() {
+                let mut body = v;
+                body.as_object_mut().unwrap().remove("scope");
+                *message = body.to_string();
             }
         } else if op == "start" {
             g.queries.retain(|_, s| s.started.elapsed().as_secs() < 120);
@@ -228,7 +232,7 @@ impl Broker {
     }
 
     pub fn complete(&self, message: &str, reply: &str) {
-        if self.policy == Policy::Repository {
+        if matches!(self.policy, Policy::Tool(_)) {
             return;
         }
         let Ok(v) = serde_json::from_str::<Value>(message) else {
@@ -251,9 +255,9 @@ impl Broker {
         }
     }
 
-    fn dispatch(&self, op: Op, target: &Target, git: &mut Git) -> Reply {
-        if self.policy == Policy::Repository {
-            return git.execute(op, target, &self.grants);
+    fn dispatch(&self, op: Op, target: &Target, workspace: &mut Workspace) -> Reply {
+        if let Policy::Tool(profile) = &self.policy {
+            return workspace.execute(profile, op, target, &self.grants);
         }
         let (id, path) = match op {
             Op::List(id, p) => (id, Some(p)),
@@ -273,13 +277,19 @@ impl Broker {
 }
 
 #[derive(Default)]
-struct Git {
+struct Workspace {
     custom: String,
-    env: Option<GitEnvironment>,
+    env: Option<ToolEnvironment>,
     known: HashSet<PathBuf>,
 }
-impl Git {
-    fn execute(&mut self, op: Op, target: &Target, grants: &Mutex<Grants>) -> Reply {
+impl Workspace {
+    fn execute(
+        &mut self,
+        profile: &tool::Profile,
+        op: Op,
+        target: &Target,
+        grants: &Mutex<Grants>,
+    ) -> Reply {
         let g = grants.lock().map_err(|e| e.to_string())?;
         if g.executable != self.custom {
             self.env = None;
@@ -289,13 +299,13 @@ impl Git {
             Op::Probe(force) => {
                 drop(g);
                 if force || self.env.is_none() {
-                    self.env = Some(git::detect_git(&self.custom))
+                    self.env = Some(tool::detect(profile, &self.custom))
                 }
                 Ok(json!(self.env))
             }
             Op::Root(dir) if g.dirs.iter().any(|(d, _)| *d == dir) => {
                 drop(g);
-                let root = git::find_repo_root(&dir);
+                let root = tool::find_root(profile, &dir);
                 if let Some(path) = &root {
                     self.remember(path)
                 }
@@ -308,7 +318,7 @@ impl Git {
                         .any(|(d, children)| *children && path.parent() == Some(d)) =>
             {
                 drop(g);
-                let found = git::has_git_marker(&path);
+                let found = tool::has_marker(profile, &path);
                 if found {
                     self.remember(&path)
                 }
@@ -316,18 +326,18 @@ impl Git {
             }
             Op::Fingerprint(path) if self.known.contains(&path) => {
                 drop(g);
-                Ok(json!(git::git_meta_fingerprint(&path)))
+                Ok(json!(tool::fingerprint(profile, &path)))
             }
-            Op::GitDir(path) if self.known.contains(&path) && g.watched.contains(&path) => {
+            Op::MetadataDir(path) if self.known.contains(&path) && g.watched.contains(&path) => {
                 drop(g);
-                Ok(json!(external_metadata(&path)))
+                Ok(json!(external_metadata(profile, &path)))
             }
             Op::Watch(path) => {
                 let roots: Vec<_> = g.watched.intersection(&self.known).cloned().collect();
                 drop(g);
                 if !roots
                     .iter()
-                    .any(|r| *r == path || external_metadata(r).as_ref() == Some(&path))
+                    .any(|r| *r == path || external_metadata(profile, r).as_ref() == Some(&path))
                 {
                     return Err("Unapproved watch".into());
                 }
@@ -346,20 +356,21 @@ impl Git {
 }
 
 // For linked worktrees require a backlink to this checkout. Never follow an
-// arbitrary directory named by a .git text file into a recursive watcher.
-fn external_metadata(root: &Path) -> Option<PathBuf> {
-    let dir = git::resolve_git_dir(root)?;
+// arbitrary directory named by a workspace marker into a recursive watcher.
+fn external_metadata(profile: &tool::Profile, root: &Path) -> Option<PathBuf> {
+    let dir = tool::metadata_dir(profile, root)?;
     if dir.starts_with(root) {
         return None;
     }
     let mut link = String::new();
-    fs::File::open(dir.join("gitdir"))
+    fs::File::open(dir.join(profile.backlink.as_ref()?))
         .ok()?
         .take(65536)
         .read_to_string(&mut link)
         .ok()?;
-    (Path::new(link.trim()).canonicalize().ok()? == root.join(".git").canonicalize().ok()?)
-        .then_some(dir)
+    (Path::new(link.trim()).canonicalize().ok()?
+        == root.join(&profile.marker).canonicalize().ok()?)
+    .then_some(dir)
 }
 
 #[cfg(windows)]

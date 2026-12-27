@@ -1,10 +1,10 @@
-# VeloFiles 官方插件开发协议指南 (Plugin Protocol Guide)
+# VeloFiles 插件开发协议指南
 
 VeloFiles 支持纯原生、纯界面和混合插件。请参阅 [NSH 界面扩展与 SDK](EXTENSIONS.md)。主程序负责插件管理、验签与授权。原生工作进程通过标准输入输出处理请求。文件预览扩展和图片工具复用工作进程。Git、智能合集和自动整理按需启动常驻服务。
 
 ## 插件目录与代码结构
 
-- 开发构建和独立插件发版时，`ext/plugin-host/build.rs` 从 `plugins/<name>/plugin.json` 读取元数据，校验官方 ID，提取预览扩展名和动作计数，生成 Windows x64、ARM64 的独立发布地址。包含原生代码的插件需要同目录的 Cargo 工程与可执行入口。
+- 主程序单独构建时不读取插件源码。发布包可通过 VELOFILES_PLUGIN_REGISTRY 嵌入索引快照。开发环境只读取打包步骤生成的 .nsh/plugins/catalog.dev.json。没有索引时初始列表为空，仍可刷新市场或安装受信任的本地包。
 - `scripts/package-plugins.ps1` 通过 `sign_plugin --catalog` 读取源码目录，逐包核对签名和源清单，再补充大小与 SHA-256。主程序发布时只使用已发布插件的索引。插件身份取决于包的签名。
 - `src/store/plugins/` 按目录、注册状态、设置、迁移、安装、动作和预览划分。`index.ts` 保留统一的导出入口。
 
@@ -36,7 +36,7 @@ VeloFiles 支持纯原生、纯界面和混合插件。请参阅 [NSH 界面扩�
 
 - `plugin.sig` 为必需的 Ed25519 签名信封。签名覆盖按文件名排序的相对路径和 SHA256 清单，包括 `plugin.json`、入口和资源，排除签名本身和本地授权记录。下载包 SHA256 继续独立校验。
 - 宿主内置 `ext/plugin-host/official-keys.json`，其中每一项都是 Base64 编码的 32 字节 Ed25519 官方公钥。不要把私钥写入仓库。清单中的 `official` 或作者名称不能自行授予认证标识。
-- 正式版和开发版统一要求插件 ID 以 `official.` 开头，并使用内置的官方公钥验签。安装、扫描和启动时都执行校验。手动放入插件目录的非官方插件不会加载，宿主保留原文件。
+- official 命名空间保留给内置官方公钥。其他发布者需要按 [发布者配置](EXTENSIONS.md) 单独固定命名空间、公钥、仓库和索引分支。外层签名和 NSH 子证书均需通过验证。
 - 未知密钥、签名错误、签名与命名空间不匹配均拒绝安装。已签名版本拒绝未签名覆盖。签名只证明来源和内容完整性，不能取代系统级隔离。
 
 ### 旧版插件迁移
@@ -102,7 +102,7 @@ VeloFiles 支持纯原生、纯界面和混合插件。请参阅 [NSH 界面扩�
 
 ### 只读动作
 
-文件哈希插件使用 `"sandbox": "selected-files-v1"` 并声明 `fs:read-selected`。此模式面向独立、无外部依赖的 Windows 单次原生动作。每次启动新建临时 AppContainer，使用无附加能力的令牌、独立的单进程作业对象、限定的继承句柄和精简环境。宿主仅为工作程序的临时副本授予读取和执行权限，不修改选中文件的 ACL。
+文件哈希插件在 capabilities 中选择 selected-files-v1 并声明 fs:read-selected。插件只接收所选文件的只读句柄。
 
 宿主将最多 1024 个所选文件以只读句柄传入挂起的子进程，并使用 `--selected-files-v1` 启动。请求的 `entries[].path` 为 `handle-<十进制句柄>`，路径列表和当前目录被清空。插件按条目消费句柄。启动失败直接返回错误，禁止回退到普通原生进程。该模式不支持预览、Git 常驻服务或文件写入。
 
@@ -116,15 +116,15 @@ VeloFiles 支持纯原生、纯界面和混合插件。请参阅 [NSH 界面扩�
 
 ### 可复用工作进程
 
-- `preview-v1` 只接收当前文件的只读句柄。OBJ 可以按需请求相对路径的 MTL，glTF 和 GLB 可以请求 BIN。宿主限制在模型所在目录及子目录，拒绝绝对路径、向上跳转和解析后越界的路径。最多允许 64 次关联资源请求。
-- `transform-v1` 每个选中项获得只读输入句柄和只写临时输出句柄。插件回复输入序号、输出扩展名与后缀。宿主检查清单中的 `outputExtensions`，在原目录或 `converted` 内另存新文件，遇到重名自动编号。单个输出最多 512 MiB。
+- preview-v1 只接收当前文件的只读句柄。关联资源通过 previewers[].resources 声明，例如 OBJ 可请求相对路径的 MTL。宿主限制在当前文件所在目录及子目录，拒绝绝对路径、向上跳转和解析后越界的路径。最多允许 64 次关联资源请求。
+- transform-v1 每个选中项获得只读输入句柄和只写临时输出句柄。插件回复输入序号、输出扩展名与后缀。宿主校验 outputExtensions 和 outputSuffixes，按 outputFolder 在原目录或指定子目录另存新文件，遇到重名自动编号。单个输出最多 512 MiB。
 
 ### 常驻服务与访问范围
 
 `sdk/rust/plugin-io` 通过独立的双向管道处理资源请求。只有来自应用的服务请求能授权访问。插件提交的路径不能自行扩大范围。查询、监听、执行命令和传递句柄相互独立。
 
 - `directory-query-v1` 和 `directory-plan-v1` 仅获取本次查询的目录元数据，按查询 ID、根目录和递归深度校验，每页最多 512 项。查询完成、取消或到期后撤销授权。智能整理需要检查文件占用时由宿主完成，再把布尔值交给插件。插件负责条件匹配和分组，宿主执行实际文件变更。
-- `repository-status-v1` 只请求 Git 探测、仓库状态与变更监听。系统 Git 由宿主在沙箱外使用用户配置的可执行文件或 PATH 中的 Git 启动，命令参数固定为版本查询和只读状态查询。仓库须属于应用发起的目录查询范围。工作区监听使用只读目录变更句柄。插件负责解析状态、缓存和监听事件。
+- workspace-tool-v1 提供受限的工具探测、固定参数查询、元数据指纹和目录监听。工具运行在沙箱外，仅限由官方签名的清单声明。工作进程只能对已授权工作区发起查询，不能自行传入命令或参数。
 
 ## 一、插件目录与打包格式 (`.vfplugin`)
 
@@ -196,7 +196,7 @@ VeloFiles 支持纯原生、纯界面和混合插件。请参阅 [NSH 界面扩�
 ### 权限声明 (`permissions`)
 - `"fs:read-selected"` 允许只读动作通过宿主获取选中文件的只读句柄。
 - `"clipboard:read"` 允许剪贴板动作接收文本，`"clipboard:write"` 允许请求主程序写入剪贴板。
-- `fs:read` 和 `fs:write` 描述由宿主授予的读取与写入能力。`git:status` 允许调用固定的 Git 状态接口。插件不能指定任意命令或自行启动子进程。
+- fs:read 和 fs:write 描述由宿主授予的读取与写入能力。tool:query 允许通过宿主运行清单中固定的工作区工具。
 
 ## 三、独立二进制插件协议 (`runtime: "sidecar"`)
 
@@ -214,7 +214,10 @@ VeloFiles 支持纯原生、纯界面和混合插件。请参阅 [NSH 界面扩�
 
 ```powershell
 ./scripts/package-plugins.ps1 -KeyFile "$env:LOCALAPPDATA\VeloFiles\Signing\official-ed25519.dpapi"
-cargo run --release --manifest-path ext/plugin-host/Cargo.toml --example worker_bench
+$target = (rustc -vV | Select-String '^host: ').Line.Substring(6)
+$preview = "plugins/file-preview-pack/target/$target/release/velofiles-file-preview-pack.exe"
+$image = "plugins/image-tools/target/$target/release/velofiles-image-tools.exe"
+cargo run --release --manifest-path ext/plugin-host/Cargo.toml --example worker_bench -- $preview $image
 ```
 
 ### 1. 预览请求 (`stdin`)

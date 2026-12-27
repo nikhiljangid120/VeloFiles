@@ -3,7 +3,7 @@
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path "$PSScriptRoot/..").Path
 $token = [guid]::NewGuid().ToString('N')
-$stage = Join-Path $repo ".nsh/standalone-host"
+$stage = Join-Path $repo ".nsh/standalone-core"
 $null = New-Item -ItemType Directory -Force -Path $stage
 function Invoke-Checked {
   $command, $parameters = $args
@@ -22,7 +22,7 @@ try {
   $app.extensions.roots = @($public)
   $app | ConvertTo-Json -Depth 20 | Set-Content nsh.json -Encoding utf8NoBOM
   Copy-Item "$repo/nsh.lock","$repo/plugin-registry.json" -Destination . -Force
-  foreach ($folder in 'src','ext','sdk','plugins','locales','assets') {
+  foreach ($folder in 'src','ext','sdk','locales','assets') {
     & robocopy "$repo/$folder" "$stage/$folder" /E /XD target .nsh .git /XF *.secret /NFL /NDL /NJH /NJS /NP
     if ($LASTEXITCODE -ge 8) { throw "Copy failed for $folder" }
   }

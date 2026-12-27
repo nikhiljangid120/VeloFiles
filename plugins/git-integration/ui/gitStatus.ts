@@ -94,7 +94,12 @@ export function callGitServiceAsync<T>(req: Record<string, unknown>): Promise<T 
     const plugin = isGitPluginActive() ? extension.api : null;
     if (!plugin || generation !== serviceGeneration) return null;
     try {
-      const parsed = await plugin.native.request<ServiceEnvelope<T>>(req);
+      const scope = req.op === "setExecutablePath" ? { executable: req.path }
+        : req.op === "startDirQuery" ? { directory: req.dirPath, children: req.scanChildRepos }
+        : req.op === "setWatchedRepos" ? { watch: req.repoRoots }
+        : req.op === "stopAllWatchers" ? { watch: [] }
+        : req.op === "clearCache" || req.op === "cancelAllJobs" ? { clear: true } : undefined;
+      const parsed = await plugin.native.request<ServiceEnvelope<T>>({ ...req, scope });
       if (!isGitPluginActive() || generation !== serviceGeneration) return null;
       if (typeof parsed?.ok !== "boolean") throw new Error("Invalid service response");
       if (req.op === "pollJob" || req.op === "takeDirtyRepos") failures = 0;

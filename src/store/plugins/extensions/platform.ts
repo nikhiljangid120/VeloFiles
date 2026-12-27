@@ -1,7 +1,6 @@
 import { Storage, colorScheme, effect, locale, untracked } from "nsh";
 import { capabilities, controls } from "./capabilities";
 import { getSavedPluginSettingValue } from "../settings";
-import registry from "../../../../plugin-registry.json";
 import { registerTask } from "../../backgroundTasks";
 import { PluginHost } from "plugin-host";
 import type { Events, Json, Platform, View } from "../../../../sdk";
@@ -105,7 +104,10 @@ export function platform(
   api: ContributionsAPI, execute: (id: string) => Promise<void>, isCurrent: () => boolean,
 ): Platform {
   const scoped = capabilities(owner.id, requireActive, isCurrent);
-  const imports = registry.imports.find((item) => item.id === owner.id);
+  const imports = () => {
+    const { manifest } = requireActive();
+    return manifest.official ? manifest.migration : undefined;
+  };
   const keyFor = (key: string) => {
     requireActive();
     if (!key.length || key.length > 128) throw new Error("Invalid storage key");
@@ -157,8 +159,8 @@ export function platform(
       async get(key) {
         const scopedKey = keyFor(key);
         let raw = await Storage.getItem(scopedKey);
-        const previous = imports?.storage?.find((item) => item.key === key);
-        if (raw == null && previous) {
+        const previous = imports()?.storage?.find((item) => item.key === key);
+        if (raw == null && previous && /^explorer\.[a-zA-Z0-9]+\.v\d+$/.test(previous.source)) {
           raw = await Storage.getItem(previous.source);
           requireActive();
           if (raw != null) await Storage.setItem(scopedKey, raw);
@@ -172,7 +174,7 @@ export function platform(
         await Storage.setItem(keyFor(key), raw);
       },
       async remove(key) {
-        if (imports?.storage?.some((item) => item.key === key)) await Storage.setItem(keyFor(key), "null");
+        if (imports()?.storage?.some((item) => item.key === key)) await Storage.setItem(keyFor(key), "null");
         else await Storage.removeItem(keyFor(key));
       },
     },
@@ -189,7 +191,7 @@ export function platform(
       async invoke(method, params = null, timeout = 5000) {
         const plugin = requireActive();
         const manifest = plugin.manifest;
-        if (manifest.sandbox !== "rpc-v1" || !manifest.contributes?.rpc?.includes(method)) {
+        if ((manifest.sandbox !== "rpc-v1" && !manifest.capabilities?.includes("rpc-v1")) || !manifest.contributes?.rpc?.includes(method)) {
           throw new Error("Undeclared RPC method: " + method);
         }
         const raw = await PluginHost.invokePluginRpc(owner.id, manifest.entry,

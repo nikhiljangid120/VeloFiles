@@ -20,3 +20,7 @@ $dir = 'D:/word-counter'
 ```
 
 在设置 → 插件 → 从本地安装选择 `dist/*.vfplugin`。本地受信任项目可用 `dev` 合并 build 和 pack。对 arm64 重复构建和打包后，运行 `& $cli publish $dir` 生成本地市场索引片段，发布者自行上传两个架构的归档并更新索引。所有命令均不自动提交或上传。
+
+## 清单与发布
+
+字段和权限见 [MANIFEST.md](./MANIFEST.md)。check 会按 sdk/manifest.schema.json 检查清单。创建独立发布者项目时追加 -Namespace team。宿主需事先批准该命名空间的发布公钥及仓库，UI 还需宿主认可的 NSH 子证书。发布操作只在 dist 生成索引文件，上传由发布者负责。

@@ -698,7 +698,7 @@ test("runs official File Preview Extensions, File Hasher, Directory Tree Exporte
     expect(installed.manifest.official).toBe(true);
     expect(installed.manifest.verifiedPublisher).toBe(preview.publisher);
     if (name.startsWith("official.file-preview-pack-")) {
-      expect(installed.manifest.sandbox).toBe("preview-v1");
+      expect(installed.manifest.capabilities).toEqual(["preview-v1"]);
       const obj = FileSystem.createFile(subDir, "part.obj");
       FileSystem.writeTextFile(obj, "mtllib color.mtl\nusemtl red\nv 0 0 0\nv 4 0 0\nv 0 4 0\nf 1 2 3\n");
       FileSystem.writeTextFile(FileSystem.createFile(subDir, "color.mtl"), "newmtl red\nKd 0.9 0.1 0.1\n");
@@ -728,7 +728,7 @@ test("runs official File Preview Extensions, File Hasher, Directory Tree Exporte
       expect(await previewModel("../outside.bin").then(() => true, () => false)).toBe(false);
     }
     if (name.startsWith("official.file-hasher-")) {
-      expect(installed.manifest.sandbox).toBe("selected-files-v1");
+      expect(installed.manifest.capabilities).toEqual(["selected-files-v1"]);
     }
   }
 

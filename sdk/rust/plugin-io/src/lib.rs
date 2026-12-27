@@ -7,19 +7,19 @@ use std::{
     path::{Path, PathBuf},
 };
 #[cfg(feature = "host")]
-pub mod git;
-#[cfg(feature = "host")]
 pub mod host;
 #[cfg(feature = "host")]
 mod locks;
+#[cfg(feature = "host")]
+pub mod tool;
 
-/// Detected host Git CLI environment details.
+/// Detected host tool environment details.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct GitEnvironment {
-    /// Whether a working `git` executable is available.
+pub struct ToolEnvironment {
+    /// Whether a working tool executable is available.
     pub available: bool,
-    /// Parsed Git version string (e.g. `"2.47.1.windows.1"`), or empty when unavailable.
+    /// Parsed tool version string (e.g. `"2.47.1.windows.1"`), or empty when unavailable.
     pub version: String,
     /// Resolved executable path (or `"git"`), or empty when unavailable.
     pub executable_path: String,
@@ -35,8 +35,8 @@ pub enum Op {
     Root(PathBuf),
     Marker(PathBuf),
     Fingerprint(PathBuf),
-    GitDir(PathBuf),
-    Status(PathBuf, u64),
+    MetadataDir(PathBuf),
+    Query(PathBuf, u64),
     Watch(PathBuf),
 }
 

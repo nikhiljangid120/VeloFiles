@@ -81,20 +81,64 @@ pub struct Identity {
     pub approval: String,
 }
 
-fn authenticate(dir: &Path, id: &str, keys: &[String]) -> Result<Identity, String> {
-    if !id.starts_with("official.") {
-        return Err("Only official VeloFiles plugins are supported".into());
+#[derive(Deserialize)]
+struct Publisher {
+    namespace: String,
+    name: String,
+    keys: Vec<String>,
+}
+#[derive(Deserialize)]
+struct Registry {
+    publishers: Vec<Publisher>,
+}
+
+fn publisher_for(id: &str, registry: Registry, roots: &[String]) -> Result<Publisher, String> {
+    let (namespace, slug) = id.split_once('.').ok_or("Missing publisher namespace")?;
+    if ![namespace, slug].iter().all(|part| {
+        part.split('-').all(|word| {
+            !word.is_empty()
+                && word
+                    .bytes()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        })
+    }) {
+        return Err("Invalid publisher namespace or plugin name".into());
     }
+    if namespace == "official" {
+        return Ok(Publisher {
+            namespace: namespace.into(),
+            name: "VeloFiles".into(),
+            keys: roots.to_vec(),
+        });
+    }
+    let mut matches = registry
+        .publishers
+        .into_iter()
+        .filter(|p| p.namespace == namespace);
+    let Some(p) = matches.next() else {
+        return Err("Only official or explicitly trusted publishers are supported".into());
+    };
+    if matches.next().is_some() || p.name.trim().is_empty() || p.keys.is_empty() {
+        return Err("Invalid publisher pin".into());
+    }
+    Ok(p)
+}
+
+fn authenticate(dir: &Path, id: &str, keys: &[String]) -> Result<Identity, String> {
+    let registry: Registry = serde_json::from_str(include_str!("../../../plugin-registry.json"))
+        .map_err(|e| e.to_string())?;
+    let publisher = publisher_for(id, registry, keys)?;
     let sig = dir.join(SIGNATURE);
     if !sig.is_file() {
-        return Err("An official plugin signature is required".into());
+        return Err("A trusted plugin signature is required".into());
     }
     if fs::metadata(&sig).map_err(|e| e.to_string())?.len() > 4096 {
         return Err("Invalid plugin signature".into());
     }
     let envelope: Envelope = serde_json::from_slice(&fs::read(sig).map_err(|e| e.to_string())?)
         .map_err(|_| "Malformed plugin signature")?;
-    let trusted = keys
+    let trusted = publisher
+        .keys
         .iter()
         .find(|key| **key == envelope.key)
         .ok_or("Untrusted signing key or plugin namespace")?;
@@ -117,8 +161,8 @@ fn authenticate(dir: &Path, id: &str, keys: &[String]) -> Result<Identity, Strin
     digest.update(&data);
     digest.update(trusted.as_bytes());
     Ok(Identity {
-        publisher: "VeloFiles".into(),
-        official: true,
+        publisher: publisher.name,
+        official: publisher.namespace == "official",
         approval: format!("{:x}", digest.finalize()),
     })
 }
@@ -147,6 +191,30 @@ mod tests {
     use super::*;
     use ed25519_dalek::{Signer, SigningKey};
 
+    #[test]
+    fn pins_are_bound_to_the_publisher_namespace() {
+        let registry = || {
+            serde_json::from_str(
+                r#"{"publishers":[{"namespace":"team","name":"Team","keys":["partner"]}]}"#,
+            )
+            .unwrap()
+        };
+        let official = vec!["host".to_string()];
+        assert_eq!(
+            publisher_for("team.counter", registry(), &official)
+                .unwrap()
+                .keys,
+            ["partner"]
+        );
+        assert_eq!(
+            publisher_for("official.counter", registry(), &official)
+                .unwrap()
+                .keys,
+            ["host"]
+        );
+        assert!(publisher_for("team.official.counter", registry(), &official).is_err());
+        assert!(publisher_for("other.counter", registry(), &official).is_err());
+    }
     #[test]
     fn official_identity_requires_a_pinned_signature() {
         let dir = crate::make_staging_dir(&std::env::temp_dir()).unwrap();

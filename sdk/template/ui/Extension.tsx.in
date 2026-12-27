@@ -6,7 +6,7 @@ import zh from "./messages/zh.json";
 const t = translator(en, zh);
 
 export default function activate(api: VeloFilesAPI) {
-  return api.register("official.__NAME__", (plugin) => {
+  return api.register("__NAMESPACE__.__NAME__", (plugin) => {
     const total = signal(0);
     const label = () => t("words") + " " + plugin.settings.read().prefix + " " + total();
     plugin.events.on("workspace.directoryChanged", () => total.set(0));
