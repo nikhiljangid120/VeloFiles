@@ -2,7 +2,7 @@ import { PluginHost } from "plugin-host";
 import app from "../../../nsh.json";
 import { PLUGIN_SANDBOXES, inferPluginCategory, type OfficialPluginCatalogItem } from "./types";
 
-import { publishers, publisherFor, repositoryUrl, indexUrl } from "./publishers";
+import { previousOfficial, publishers, publisherFor, repositoryUrl, indexUrl } from "./publishers";
 export const pluginRepo = repositoryUrl(publishers[0]);
 export const PLUGIN_INDEX_URL = indexUrl(publishers[0]);
 
@@ -32,8 +32,11 @@ export function isRegistryEntry(item: OfficialPluginCatalogItem, platform: strin
     || ![item.tags, item.extensions, item.permissions].every((a) =>
       a === undefined || (Array.isArray(a) && a.every((s) => typeof s === "string")))) return false;
 
-  const pluginRepo = repositoryUrl(publisher);
   const pkg = item.packages?.[platform];
+  const sources = publisher === publishers[0] ? [publisher, ...previousOfficial] : [publisher];
+  const pluginRepo = sources.map(repositoryUrl).find(url =>
+    typeof pkg?.url === "string" && pkg.url.startsWith(url + "/releases/download/"));
+  if (!pluginRepo) return false;
   const asset = `${item.id}-${platform}.vfplugin`;
   if (!pkg || pkg.assetName !== asset || typeof pkg.sha256 !== "string" || !/^[0-9a-f]{64}$/i.test(pkg.sha256)
     || typeof pkg.url !== "string" || !pkg.url.startsWith(pluginRepo + "/releases/download/")) return false;

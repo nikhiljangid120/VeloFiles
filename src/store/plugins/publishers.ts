@@ -8,6 +8,8 @@ export interface Publisher {
   keys: string[];
 }
 const official = { namespace: "official", name: "VeloFiles", repository: registry.repository, branch: registry.branch, keys: [] };
+// Only first-party history may reference the previous release repository.
+export const previousOfficial = registry.previousRepositories.map(repository => ({ ...official, repository }));
 export const publishers: readonly Publisher[] = [official, ...registry.publishers as Publisher[]];
 
 export function publisherFor(id: string) {

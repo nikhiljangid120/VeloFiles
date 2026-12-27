@@ -77,16 +77,16 @@
 
 | 插件 | 用途 |
 | --- | --- |
-| [文件预览扩展](plugins/file-preview-pack) | 按空格查看 STL、OBJ、GLB、glTF 和 3MF 模型，预览 XLSX、DOCX 和 JSONL。 |
-| [Git 仓库集成](plugins/git-integration) | 查看文件和目录状态角标、当前分支及领先或落后的提交数。 |
-| [文件哈希校验](plugins/file-hasher) | 计算 MD5、SHA-1、SHA-256 或 SHA-512，与剪贴板中的校验值比对。 |
-| [图片批量转换与压缩](plugins/image-tools) | 批量转换图片格式和尺寸，调整 JPEG 质量或移除 EXIF 信息。 |
-| [个性壁纸与透明度](plugins/ambient-wallpaper) | 选用本地图片或轮换文件夹中的壁纸，调整模糊度和面板透明度。 |
-| [目录树导出](plugins/export-tree) | 以 Markdown 或 ASCII 复制目录树，可限制层级并设置忽略规则。 |
-| [批量顺序编号](plugins/batch-number) | 给文件或文件夹添加连续编号前缀，可指定起始值和分隔符。 |
-| [智能合集](plugins/smart-collections) | 按筛选规则跨文件夹浏览文件，保留文件的原始位置。 |
-| [自动整理](plugins/smart-organize) | 预览并执行整理规则，监听新增文件，或按类型归档所选文件。 |
-| [开发者路径复制工具](plugins/dev-snippets) | 把选中项的路径复制为 POSIX 路径、JSON 数组或 Markdown 链接。 |
+| [文件预览扩展](https://github.com/shixiaozhong/VeloFiles-Plugins/tree/main/plugins/file-preview-pack) | 按空格查看 STL、OBJ、GLB、glTF 和 3MF 模型，预览 XLSX、DOCX 和 JSONL。 |
+| [Git 仓库集成](https://github.com/shixiaozhong/VeloFiles-Plugins/tree/main/plugins/git-integration) | 查看文件和目录状态角标、当前分支及领先或落后的提交数。 |
+| [文件哈希校验](https://github.com/shixiaozhong/VeloFiles-Plugins/tree/main/plugins/file-hasher) | 计算 MD5、SHA-1、SHA-256 或 SHA-512，与剪贴板中的校验值比对。 |
+| [图片批量转换与压缩](https://github.com/shixiaozhong/VeloFiles-Plugins/tree/main/plugins/image-tools) | 批量转换图片格式和尺寸，调整 JPEG 质量或移除 EXIF 信息。 |
+| [个性壁纸与透明度](https://github.com/shixiaozhong/VeloFiles-Plugins/tree/main/plugins/ambient-wallpaper) | 选用本地图片或轮换文件夹中的壁纸，调整模糊度和面板透明度。 |
+| [目录树导出](https://github.com/shixiaozhong/VeloFiles-Plugins/tree/main/plugins/export-tree) | 以 Markdown 或 ASCII 复制目录树，可限制层级并设置忽略规则。 |
+| [批量顺序编号](https://github.com/shixiaozhong/VeloFiles-Plugins/tree/main/plugins/batch-number) | 给文件或文件夹添加连续编号前缀，可指定起始值和分隔符。 |
+| [智能合集](https://github.com/shixiaozhong/VeloFiles-Plugins/tree/main/plugins/smart-collections) | 按筛选规则跨文件夹浏览文件，保留文件的原始位置。 |
+| [自动整理](https://github.com/shixiaozhong/VeloFiles-Plugins/tree/main/plugins/smart-organize) | 预览并执行整理规则，监听新增文件，或按类型归档所选文件。 |
+| [开发者路径复制工具](https://github.com/shixiaozhong/VeloFiles-Plugins/tree/main/plugins/dev-snippets) | 把选中项的路径复制为 POSIX 路径、JSON 数组或 Markdown 链接。 |
 
 </details>
 

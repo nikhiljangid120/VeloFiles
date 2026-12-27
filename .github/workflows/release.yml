@@ -21,19 +21,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: plugin-registry.json
-          sparse-checkout-cone-mode: false
           persist-credentials: false
-      - id: registry
-        run: |
-          echo "repository=$(jq -er .repository plugin-registry.json)" >> "$GITHUB_OUTPUT"
-          echo "branch=$(jq -er .branch plugin-registry.json)" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
-        with:
-          repository: ${{ steps.registry.outputs.repository }}
-          ref: refs/heads/${{ steps.registry.outputs.branch }}
-          path: registry
-          persist-credentials: false
+      - name: Snapshot the optional public plugin index
+        run: python scripts/snapshot-registry.py registry/plugins-registry.json
       - uses: actions/upload-artifact@v4
         with:
           name: release-plugin-index
@@ -63,6 +53,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Verify pinned SDK
+        run: python scripts/sync-sdk.py
 
       - name: Use the same published plugin index for both architectures
         uses: actions/download-artifact@v4

@@ -77,16 +77,16 @@ Plugin support is currently in development. The screenshot below shows the devel
 
 | Plugin | What it does |
 | --- | --- |
-| [File Preview Extensions](plugins/file-preview-pack) | Inspect STL, OBJ, GLB, glTF and 3MF models. Preview XLSX, DOCX and JSONL with Space. |
-| [Git Integration](plugins/git-integration) | See file and folder status, the current branch and commits ahead or behind. |
-| [File Hasher & Verifier](plugins/file-hasher) | Calculate MD5, SHA-1, SHA-256 or SHA-512 and compare with a copied checksum. |
-| [Batch Image Converter & Optimizer](plugins/image-tools) | Convert or resize images in batches, adjust JPEG quality and strip EXIF metadata. |
-| [Ambient Wallpaper & Opacity](plugins/ambient-wallpaper) | Pick a local image or rotate a folder of wallpapers. Adjust blur and panel opacity. |
-| [Directory Tree Exporter](plugins/export-tree) | Copy a folder tree as Markdown or ASCII with a depth limit and ignore rules. |
-| [Batch Number Files](plugins/batch-number) | Prefix files or folders with sequential numbers, starting at a number you choose. |
-| [Smart Collections](plugins/smart-collections) | Browse files that match saved filters across folders without moving them. |
-| [Smart Organizer](plugins/smart-organize) | Preview and apply rules, watch for new files, or sort selected files by type. |
-| [Developer Path Snippets](plugins/dev-snippets) | Copy selection paths as POSIX paths, a JSON array or Markdown links. |
+| [File Preview Extensions](https://github.com/shixiaozhong/VeloFiles-Plugins/tree/main/plugins/file-preview-pack) | Inspect STL, OBJ, GLB, glTF and 3MF models. Preview XLSX, DOCX and JSONL with Space. |
+| [Git Integration](https://github.com/shixiaozhong/VeloFiles-Plugins/tree/main/plugins/git-integration) | See file and folder status, the current branch and commits ahead or behind. |
+| [File Hasher & Verifier](https://github.com/shixiaozhong/VeloFiles-Plugins/tree/main/plugins/file-hasher) | Calculate MD5, SHA-1, SHA-256 or SHA-512 and compare with a copied checksum. |
+| [Batch Image Converter & Optimizer](https://github.com/shixiaozhong/VeloFiles-Plugins/tree/main/plugins/image-tools) | Convert or resize images in batches, adjust JPEG quality and strip EXIF metadata. |
+| [Ambient Wallpaper & Opacity](https://github.com/shixiaozhong/VeloFiles-Plugins/tree/main/plugins/ambient-wallpaper) | Pick a local image or rotate a folder of wallpapers. Adjust blur and panel opacity. |
+| [Directory Tree Exporter](https://github.com/shixiaozhong/VeloFiles-Plugins/tree/main/plugins/export-tree) | Copy a folder tree as Markdown or ASCII with a depth limit and ignore rules. |
+| [Batch Number Files](https://github.com/shixiaozhong/VeloFiles-Plugins/tree/main/plugins/batch-number) | Prefix files or folders with sequential numbers, starting at a number you choose. |
+| [Smart Collections](https://github.com/shixiaozhong/VeloFiles-Plugins/tree/main/plugins/smart-collections) | Browse files that match saved filters across folders without moving them. |
+| [Smart Organizer](https://github.com/shixiaozhong/VeloFiles-Plugins/tree/main/plugins/smart-organize) | Preview and apply rules, watch for new files, or sort selected files by type. |
+| [Developer Path Snippets](https://github.com/shixiaozhong/VeloFiles-Plugins/tree/main/plugins/dev-snippets) | Copy selection paths as POSIX paths, a JSON array or Markdown links. |
 
 </details>
 

@@ -53,49 +53,20 @@ jobs:
         with:
           version: 0.11.1
 
-      - name: Provision a disposable signing identity for this CI checkout only
+      - name: Verify pinned SDK and type-check the explorer
         run: |
-          $key = Join-Path $env:RUNNER_TEMP "ci-plugins.dpapi"
-          $publicKey = & scripts/setup-plugin-signing.ps1 -KeyPath $key
-          ConvertTo-Json -InputObject @($publicKey) | Set-Content -Encoding utf8NoBOM ext/plugin-host/official-keys.json
-          Add-Content -Path $env:GITHUB_ENV -Value "VELOFILES_PLUGIN_KEY_FILE=$key"
-          $ui = Join-Path $env:RUNNER_TEMP 'ci-ui'
-          nsh keygen "$ui-root"
-          nsh keygen $ui
-          nsh certify --root "$ui-root.secret" --key "$ui.pub" --apps 'io.github.shixiaozhong.velofiles.*' -o "$ui.cert"
-          $app = Get-Content nsh.json -Raw | ConvertFrom-Json -AsHashtable
-          $app.extensions.roots = @((Get-Content "$ui-root.pub" -Raw).Trim())
-          $app | ConvertTo-Json -Depth 32 | Set-Content nsh.json -Encoding utf8NoBOM
-          Add-Content $env:GITHUB_ENV "VELOFILES_UI_KEY_FILE=$ui.secret"
-          Add-Content $env:GITHUB_ENV "VELOFILES_UI_CERT_FILE=$ui.cert"
-
-      - name: Verify NSH CLI & Type-check
-        run: |
-          nsh --version
-          if (Test-Path plugins) { ./scripts/sync-plugin-fixtures.ps1 }
-          python scripts/generate-plugin-schema.py
-          git diff --exit-code -- sdk/contracts.ts sdk/MANIFEST.md
-          if ($LASTEXITCODE) { throw 'Regenerate the SDK contracts' }
+          python scripts/sync-sdk.py
+          if ($LASTEXITCODE) { throw 'SDK mismatch' }
           nsh check
 
       - name: Build bundle
         run: nsh build
 
-      - name: Verify plugin isolation and translations
-        run: |
-          ./tests/plugin-boundaries.ps1
-          if (Test-Path plugins) { ./tests/sdk-isolation.ps1 }
+      - name: Check application boundaries
+        run: ./tests/plugin-boundaries.ps1
 
-      - name: Boot and exercise the explorer without plugin sources or an embedded index
+      - name: Verify startup, navigation and file operations without plugins
         run: ./tests/core-only.ps1
-
-      - name: Test plugin versions and registry publication against a local Git repository
-        run: ./tests/plugin-release.ps1
-
-      - name: Build signed official plugin packages
-        if: ${{ hashFiles('plugins/*/plugin.json') != '' }}
-        run: |
-          & scripts/package-plugins.ps1
 
       - name: Run Rust crate unit tests
         run: |
@@ -105,28 +76,11 @@ jobs:
             cargo test --manifest-path "ext/$crate/Cargo.toml"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          foreach ($lib in Get-ChildItem plugins/*/native/Cargo.toml -ErrorAction SilentlyContinue) {
-            cargo test --manifest-path $lib.FullName
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-          cargo test --manifest-path sdk/rust/plugin-action/Cargo.toml
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo test --manifest-path sdk/rust/plugin-process/Cargo.toml --features host
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo test --manifest-path sdk/rust/plugin-io/Cargo.toml --features host
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($manifest in Get-ChildItem -Path "plugins/*/plugin.json" -ErrorAction SilentlyContinue) {
-            if (!(Test-Path (Join-Path $manifest.Directory.FullName "Cargo.toml"))) { continue }
-            $plugin = $manifest.Directory.Name
-            cargo test --manifest-path "plugins/$plugin/Cargo.toml"
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
           Write-Host "=== cargo test ext/os-shell (excluding COM shell DLL teardown test) ==="
           cargo test --manifest-path "ext/os-shell/Cargo.toml" -- --skip queries_real_windows_shell_menu_on_sta_thread
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Run TSX unit tests
-        if: ${{ hashFiles('plugins/*/plugin.json') != '' }}
         run: |
           $unitSuites = Get-ChildItem src -Filter '*.test.tsx' -Recurse -File | Resolve-Path -Relative
           foreach ($suite in $unitSuites) {
@@ -136,7 +90,6 @@ jobs:
           }
 
       - name: Run headless desktop E2E tests
-        if: ${{ hashFiles('plugins/*/plugin.json') != '' }}
         run: |
           $e2eSuites = @('App.test.tsx') + @(Get-ChildItem tests -Filter '*.test.tsx' -File | Resolve-Path -Relative)
           foreach ($suite in $e2eSuites) {
@@ -179,6 +132,8 @@ jobs:
 
       - name: Verify NSH CLI, Rust extensions & bundle on ARM64
         run: |
+          python scripts/sync-sdk.py
+          if ($LASTEXITCODE) { throw "SDK mismatch" }
           nsh --version
           nsh check
           nsh build

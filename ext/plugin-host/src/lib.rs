@@ -16,7 +16,10 @@ use semver::Version;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
+const OFFICIAL_KEYS: &str = include_str!("../official-keys.json");
+#[path = "../../../sdk/verification/policy.rs"]
 mod policy;
+#[path = "../../../sdk/verification/trust.rs"]
 mod trust;
 mod extension;
 mod rpc;
@@ -29,8 +32,7 @@ mod service;
 pub const BUNDLED_CATALOG: &str = include_str!(concat!(env!("OUT_DIR"), "/catalog.json"));
 
 const APP_ID: &str = env!("VELOFILES_APP_ID");
-const MAX_PLUGIN_ARCHIVE_BYTES: u64 = 128 * 1024 * 1024;
-const MAX_PLUGIN_FILES: usize = 512;
+include!("../../../sdk/verification/archive.rs");
 
 /// Metadata and disk location of an installed VeloFiles plugin.
 #[derive(Debug, Clone, PartialEq, JsObject)]
@@ -50,26 +52,6 @@ pub struct InstalledPluginRecord {
 pub struct PluginInventory {
     pub installed: Vec<InstalledPluginRecord>,
     pub legacy_official_ids: Vec<String>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct MinimalManifest {
-    pub id: String,
-    pub name: String,
-    pub version: String,
-    min_app_version: Option<String>,
-    pub runtime: String,
-    ui: Option<extension::UiPackage>,
-    pub entry: String,
-    #[serde(default)]
-    permissions: Vec<String>,
-    sandbox: Option<String>,
-    #[serde(default)]
-    capabilities: Vec<String>,
-    worker_protocol: Option<String>,
-    #[serde(default)]
-    contributes: serde_json::Value,
 }
 
 fn dir_override() -> &'static Mutex<Option<PathBuf>> {
@@ -120,126 +102,6 @@ pub(crate) fn resolve_plugins_root() -> PathBuf {
 }
 
 /// Validates that `id` is a safe plugin identifier (`[A-Za-z0-9][A-Za-z0-9._-]{0,79}`, no `..`).
-pub(crate) fn validate_plugin_id(id: &str) -> Result<(), String> {
-    let trimmed = id.trim();
-    if trimmed.is_empty() || trimmed.len() > 80 {
-        return Err("Plugin ID must be 1–80 characters.".to_owned());
-    }
-    if trimmed != id || trimmed.contains("..") || trimmed.ends_with('.') {
-        return Err(format!("Invalid plugin ID “{id}”."));
-    }
-    let mut chars = trimmed.chars();
-    let Some(first) = chars.next() else {
-        return Err("Plugin ID cannot be empty.".to_owned());
-    };
-    if !first.is_ascii_alphanumeric() {
-        return Err(format!(
-            "Plugin ID “{id}” must start with an ASCII letter or digit."
-        ));
-    }
-    if !chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_')) {
-        return Err(format!(
-            "Plugin ID “{id}” may only contain letters, digits, '.', '-', and '_'."
-        ));
-    }
-    Ok(())
-}
-
-/// Validates a relative file path inside a plugin folder, rejecting `..` or root prefixes.
-pub(crate) fn validate_relative_subpath(rel: &str) -> Result<PathBuf, String> {
-    let trimmed = rel.trim();
-    if trimmed.is_empty() {
-        return Err("Plugin entry path cannot be empty.".to_owned());
-    }
-    let normalized = trimmed.replace('\\', "/");
-    let p = Path::new(&normalized);
-    let mut clean = PathBuf::new();
-    for comp in p.components() {
-        match comp {
-            Component::Normal(seg) => clean.push(seg),
-            Component::CurDir => {}
-            _ => {
-                return Err(format!(
-                    "Plugin entry path “{rel}” must stay within the plugin folder."
-                ));
-            }
-        }
-    }
-    if clean.as_os_str().is_empty() {
-        return Err("Plugin entry path cannot be empty.".to_owned());
-    }
-    Ok(clean)
-}
-
-fn compatible_version(version: &str, minimum: Option<&str>) -> Result<Version, String> {
-    let version = Version::parse(version).map_err(|e| format!("Invalid plugin version: {e}"))?;
-    if let Some(required) = minimum {
-        let minimum = Version::parse(required).map_err(|e| format!("Invalid minAppVersion: {e}"))?;
-        let current = Version::parse(env!("VELOFILES_APP_VERSION")).unwrap();
-        if current.cmp_precedence(&minimum).is_lt() {
-            return Err(format!("Plugin requires VeloFiles {minimum} or later."));
-        }
-    }
-    Ok(version)
-}
-
-fn validate_plugin_dir(dir: &Path) -> Result<(MinimalManifest, String), String> {
-    let manifest_path = dir.join("plugin.json");
-    if !manifest_path.is_file() {
-        return Err("Plugin package does not contain a root plugin.json file.".to_owned());
-    }
-    let raw = fs::read_to_string(&manifest_path)
-        .map_err(|e| format!("Could not read plugin.json: {e}"))?;
-    let parsed: MinimalManifest =
-        serde_json::from_str(&raw).map_err(|e| format!("Invalid plugin.json: {e}"))?;
-
-    validate_plugin_id(&parsed.id)?;
-    if parsed.name.trim().is_empty() {
-        return Err("plugin.json `name` cannot be empty.".to_owned());
-    }
-    if parsed.version.trim().is_empty() {
-        return Err("plugin.json `version` cannot be empty.".to_owned());
-    }
-    extension::validate(&parsed)?;
-    if !matches!(parsed.runtime.as_str(), "script" | "sidecar" | "nsh-extension") {
-        return Err("Unsupported plugin runtime".into());
-    }
-    if parsed.sandbox.is_some() { compatible_version(&parsed.version, parsed.min_app_version.as_deref())?; }
-    if !extension::requires_update(&parsed) { policy::validate(&parsed,&raw)?; }
-    let rel_entry = validate_relative_subpath(&parsed.entry)?;
-    let entry_path = dir.join(&rel_entry);
-    if !entry_path.is_file() {
-        return Err(format!(
-            "Plugin entry file “{}” was not found inside the plugin package.",
-            parsed.entry
-        ));
-    }
-
-    #[cfg(unix)]
-    if parsed.runtime == "sidecar" {
-        use std::os::unix::fs::PermissionsExt;
-        if let Ok(meta) = fs::metadata(&entry_path) {
-            let mut perms = meta.permissions();
-            perms.set_mode(perms.mode() | 0o755);
-            let _ = fs::set_permissions(&entry_path, perms);
-        }
-    }
-
-    Ok((parsed, raw))
-}
-
-fn compute_file_sha256_hex(path: &Path) -> Result<String, String> {
-    let file =
-        fs::File::open(path).map_err(|e| format!("Could not open “{}”: {e}", path.display()))?;
-    compute_sha256_hex(file).map_err(|e| format!("Failed reading “{}”: {e}", path.display()))
-}
-
-fn compute_sha256_hex(mut reader: impl Read) -> std::io::Result<String> {
-    let mut hasher = Sha256::new();
-    std::io::copy(&mut reader, &mut hasher)?;
-    Ok(format!("{:x}", hasher.finalize()))
-}
-
 fn make_staging_dir(root: &Path) -> Result<PathBuf, String> {
     fs::create_dir_all(root)
         .map_err(|e| format!("Could not create plugins directory “{}”: {e}", root.display()))?;
@@ -273,14 +135,7 @@ fn rename_dir_with_retry(src: &Path, dst: &Path) -> std::io::Result<()> {
 }
 
 fn commit_staged_plugin(staging_content_dir: &Path, plugins_root: &Path, approval: Option<&str>) -> Result<InstalledPluginRecord, String> {
-    let (minimal, manifest_json) = validate_plugin_dir(staging_content_dir)?;
-    let identity = trust::inspect(staging_content_dir, &minimal, false)?;
-    if minimal.runtime != "nsh-extension" && (minimal.runtime != "sidecar" || minimal.sandbox.is_none()) {
-        return Err("An updated AppContainer plugin is required".into());
-    }
-    if minimal.ui.is_some() {
-        extension::package(staging_content_dir, &minimal)?;
-    }
+    let (minimal, manifest_json, identity) = validate_release(staging_content_dir)?;
     let final_dir = plugins_root.join(&minimal.id);
     // Only a verified installed release can block replacement. Legacy migrations
     // (including same-version upgrades) still go through permission review.
@@ -333,18 +188,6 @@ fn install_archive_impl(
     install_archive_in(&resolve_plugins_root(), archive_path, expected_sha256, approval)
 }
 
-/// Release tooling uses the same extraction and validation as an install preview.
-pub fn verify_official_archive(archive: &Path, expected_manifest: &str) -> Result<(), String> {
-    let scratch = make_staging_dir(&std::env::temp_dir())?;
-    let preview = install_archive_in(&scratch, archive, None, None);
-    let _ = fs::remove_dir(&scratch);
-    let record = preview?;
-    if record.publisher.is_empty() || record.manifest_json != expected_manifest {
-        return Err("Expected a trusted signed package matching the source plugin.json".into());
-    }
-    Ok(())
-}
-
 fn install_archive_in(
     plugins_root: &Path,
     archive_path: &Path,
@@ -379,64 +222,9 @@ fn install_archive_reader(
         archive.rewind().map_err(|e| format!("Could not rewind plugin archive: {e}"))?;
     }
 
-    let mut zip =
-        zip::ZipArchive::new(archive).map_err(|e| format!("Invalid .vfplugin / .zip archive: {e}"))?;
-
-    if zip.len() > MAX_PLUGIN_FILES {
-        return Err(format!(
-            "Plugin archive contains too many entries (max {MAX_PLUGIN_FILES})."
-        ));
-    }
-
     let staging = make_staging_dir(plugins_root)?;
     let extract_res = (|| -> Result<InstalledPluginRecord, String> {
-        let mut total_bytes = 0u64;
-        for i in 0..zip.len() {
-            let mut entry = zip
-                .by_index(i)
-                .map_err(|e| format!("Archive read error: {e}"))?;
-            let Some(enclosed) = entry.enclosed_name().map(|p| p.to_path_buf()) else {
-                return Err("Plugin archive contains an unsafe relative path.".to_owned());
-            };
-            let out_path = staging.join(&enclosed);
-            if entry.is_dir() {
-                fs::create_dir_all(&out_path)
-                    .map_err(|e| format!("Could not create folder during extraction: {e}"))?;
-            } else {
-                total_bytes = total_bytes.saturating_add(entry.size());
-                if total_bytes > MAX_PLUGIN_ARCHIVE_BYTES {
-                    return Err("Plugin archive exceeds maximum allowed uncompressed size (128 MB).".to_owned());
-                }
-                if let Some(parent) = out_path.parent() {
-                    fs::create_dir_all(parent)
-                        .map_err(|e| format!("Could not create parent folder: {e}"))?;
-                }
-                let mut out_file = fs::File::create(&out_path)
-                    .map_err(|e| format!("Could not write extracted file: {e}"))?;
-                std::io::copy(&mut entry, &mut out_file)
-                    .map_err(|e| format!("Extraction write failed: {e}"))?;
-            }
-        }
-
-        // Support both flat archives (`plugin.json` at root) and single-folder archives (`my-plugin/plugin.json`).
-        let content_root = if staging.join("plugin.json").is_file() {
-            staging.clone()
-        } else {
-            let subdirs: Vec<PathBuf> = fs::read_dir(&staging)
-                .ok()
-                .into_iter()
-                .flatten()
-                .flatten()
-                .map(|e| e.path())
-                .filter(|p| p.is_dir())
-                .collect();
-            if subdirs.len() == 1 && subdirs[0].join("plugin.json").is_file() {
-                subdirs[0].clone()
-            } else {
-                staging.clone()
-            }
-        };
-
+        let content_root = unpack_archive(archive, &staging)?;
         commit_staged_plugin(&content_root, plugins_root, approval)
     })();
 

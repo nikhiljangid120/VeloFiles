@@ -4,7 +4,7 @@ import { PluginHost } from "plugin-host";
 import { logWarn } from "../../logger";
 import { BUILTIN_UPDATE_PROXIES, updateCustomProxyUrl, updateProxyPreset, updateRouteMode } from "../prefs";
 import { normalizeUpdateProxyBase } from "../updater";
-import { publishers, indexUrl, repositoryUrl, publisherFor } from "./publishers";
+import { previousOfficial, publishers, indexUrl, repositoryUrl, publisherFor } from "./publishers";
 import { initialPluginCatalog, isRegistryEntry, mergePluginCatalog, PLUGIN_INDEX_URL } from "./updates";
 import type { OfficialPluginCatalogItem, OfficialPluginPackageAsset } from "./types";
 
@@ -101,7 +101,8 @@ function registryEntries(text: string, platform: string): OfficialPluginCatalogI
 
 async function loadCatalog() {
   const results = await Promise.all(publishers.map(async (publisher) => {
-    for (const url of [indexUrl(publisher), repositoryUrl(publisher) + "/releases/latest/download/plugins-registry.json"]) {
+    const sources = publisher === publishers[0] ? [publisher, ...previousOfficial] : [publisher];
+    for (const url of sources.flatMap(source => [indexUrl(source), repositoryUrl(source) + "/releases/latest/download/plugins-registry.json"])) {
       try {
         const entries: OfficialPluginCatalogItem[] = await readAcrossRoutes(url, 6000, async (res) =>
           registryEntries(await res.text(), platform));
