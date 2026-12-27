@@ -60,6 +60,7 @@ import {
   shellThumbCacheKey,
   shellThumbCacheVersion,
 } from "./shellThumbnailCache";
+import type { ViewabilityListener } from "./listVisibility";
 import {
   createMarqueeController,
   estimateGridContentHeight,
@@ -248,7 +249,8 @@ export function FileGridList(props: {
   ensureEntrySelectedForMenu: (entry: FileEntry) => void;
   onListRef: (ref: ListRef | undefined) => void;
   onViewportWidth: (w: number) => void;
-  onScrollMetrics: (scrollTop: number, viewportHeight: number) => void;
+  onScrollOffset: (offset: number) => void;
+  onViewableItemsChange: ViewabilityListener;
   onToggleGroup: (groupId: string) => void;
   onCollapseAllGroups: () => void;
   onExpandAllGroups: () => void;
@@ -330,6 +332,8 @@ export function FileGridList(props: {
       testID={`pane-${pane()}-grid`}
       each={props.rows}
       keyExtractor={(row) => row.id}
+      viewabilityConfig={{ itemVisibleThreshold: 1 }}
+      onViewableItemsChange={props.onViewableItemsChange}
       estimatedItemSize={estimatedRowH()}
       smoothWheel={smoothScrolling()}
       onPress={() => {
@@ -341,7 +345,7 @@ export function FileGridList(props: {
       }}
       onScroll={(e) => {
         marquee.onScroll(e.offset.y, e.size.height, e.contentSize.height);
-        props.onScrollMetrics(e.offset.y, e.size.height);
+        props.onScrollOffset(e.offset.y);
       }}
       onPrefetch={({ first, last }) => {
         const upcoming = collectEntriesInRange(props.rows, first, last, (row) =>

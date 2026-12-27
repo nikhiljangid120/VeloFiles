@@ -43,6 +43,7 @@ import {
   TagDots,
   type DetailsColumnLayout,
 } from "./fileListInteractions";
+import type { ViewabilityListener } from "./listVisibility";
 import {
   createMarqueeController,
   estimateDetailsContentHeight,
@@ -66,7 +67,8 @@ export function FileDetailsList(props: {
   ensureEntrySelectedForMenu: (entry: FileEntry) => void;
   onListRef: (ref: ListRef | undefined) => void;
   onViewportWidth: (w: number) => void;
-  onScrollMetrics: (scrollTop: number, viewportHeight: number) => void;
+  onScrollOffset: (offset: number) => void;
+  onViewableItemsChange: ViewabilityListener;
   onToggleGroup: (groupId: string) => void;
   onCollapseAllGroups: () => void;
   onExpandAllGroups: () => void;
@@ -206,6 +208,8 @@ export function FileDetailsList(props: {
         testID={`pane-${pane()}-list`}
         each={props.rows}
         keyExtractor={(row) => row.id}
+        viewabilityConfig={{ itemVisibleThreshold: 1 }}
+        onViewableItemsChange={props.onViewableItemsChange}
         estimatedItemSize={compactView() ? 24 : 28}
         smoothWheel={smoothScrolling()}
         onPress={() => {
@@ -217,7 +221,7 @@ export function FileDetailsList(props: {
         }}
         onScroll={(e) => {
           marquee.onScroll(e.offset.y, e.size.height, e.contentSize.height);
-          props.onScrollMetrics(e.offset.y, e.size.height);
+          props.onScrollOffset(e.offset.y);
         }}
         onPrefetch={({ first, last }) => {
           const upcoming = collectEntriesInRange(props.rows, first, last, (row) =>

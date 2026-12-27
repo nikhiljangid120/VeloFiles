@@ -124,6 +124,7 @@ jobs:
             "tests/indexService.test.tsx",
             "tests/archivesAndPreview.test.tsx",
             "tests/viewsAndTabs.test.tsx",
+            "tests/listVisibility.test.tsx",
             "tests/fileOps.test.tsx",
             "tests/gitStatus.test.tsx",
             "tests/plugins.test.tsx",

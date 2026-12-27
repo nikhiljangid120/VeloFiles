@@ -41,6 +41,7 @@ import type {
   IndexedGridListSource,
 } from "./listSources";
 import { collectEntriesInRange, prefetchListEntryIcons } from "./listPrefetch";
+import type { ViewabilityListener } from "./listVisibility";
 import {
   createMarqueeController,
   estimateGridContentHeight,
@@ -184,7 +185,8 @@ export interface FileCompactListProps {
   ensureEntrySelectedForMenu: (entry: FileEntry) => void;
   onListRef: (ref: ListRef | undefined) => void;
   onViewportSize: (w: number, h: number) => void;
-  onScrollMetrics: (offset: number, viewportExtent: number) => void;
+  onScrollOffset: (offset: number) => void;
+  onViewableItemsChange: ViewabilityListener;
   onToggleGroup: (groupId: string) => void;
   onCollapseAllGroups: () => void;
   onExpandAllGroups: () => void;
@@ -275,6 +277,8 @@ function FlatCompactList(props: FileCompactListProps) {
         horizontal
         each={props.columns}
         keyExtractor={(col: CompactListColumn) => col.id}
+        viewabilityConfig={{ itemVisibleThreshold: 1 }}
+        onViewableItemsChange={props.onViewableItemsChange}
         estimatedItemSize={COMPACT_LIST_COL_WIDTH + COMPACT_LIST_COL_GAP}
         onPress={() => {
           if (wasMarqueeJustEnded(pane())) return;
@@ -287,7 +291,7 @@ function FlatCompactList(props: FileCompactListProps) {
           scrollLeft = Math.max(0, e.offset.x);
           if (e.size.width > 0) viewportW = e.size.width;
           if (e.contentSize.width > 0) contentW = e.contentSize.width;
-          props.onScrollMetrics(scrollLeft, e.size.width);
+          props.onScrollOffset(scrollLeft);
           marquee.onScroll(scrollLeft, e.size.width, e.contentSize.width);
         }}
         onPrefetch={({ first, last }) => {
@@ -383,6 +387,8 @@ function GroupedCompactList(props: FileCompactListProps) {
         }}
         each={props.groupedRows}
         keyExtractor={(row: GridListRow) => row.id}
+        viewabilityConfig={{ itemVisibleThreshold: 1 }}
+        onViewableItemsChange={props.onViewableItemsChange}
         estimatedItemSize={estimatedRowH()}
         smoothWheel={smoothScrolling()}
         onPress={() => {
@@ -393,7 +399,7 @@ function GroupedCompactList(props: FileCompactListProps) {
           requestPaneFocus();
         }}
         onScroll={(e) => {
-          props.onScrollMetrics(e.offset.y, e.size.height);
+          props.onScrollOffset(e.offset.y);
           marquee.onScroll(e.offset.y, e.size.height, e.contentSize.height);
         }}
         onPrefetch={({ first, last }) => {
