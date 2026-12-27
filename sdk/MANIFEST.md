@@ -16,6 +16,7 @@ Generated from manifest.schema.json. Optional fields end in ?.
 ## Types
 
 ```ts
+export const EXTENSION_API = "1.0" as const;
 export type PluginPermission = "fs:read" | "fs:read-selected" | "fs:write" | "fs:delete" | "tool:query" | "clipboard:read" | "clipboard:write";
 export type PluginCapability = "selected-files-v1" | "metadata-v1" | "rpc-v1" | "transform-v1" | "preview-v1" | "directory-query-v1" | "directory-plan-v1" | "workspace-tool-v1";
 export type PluginSandbox = "capabilities-v1" | "selected-files-v1" | "metadata-v1" | "rpc-v1" | "transform-v1" | "preview-v1" | "directory-query-v1" | "directory-plan-v1" | "workspace-tool-v1";
@@ -26,7 +27,7 @@ export type PluginActionContext = "file" | "dir" | "background";
 export type PluginUI = {
   runtime: "nsh-extension";
   entry: "ui.nshpkg";
-  api: "2.0";
+  api: "1.0";
   build: number;
 };
 export type PluginPreviewerContribution = {

@@ -7,9 +7,9 @@ pub(super) struct UiPackage {
     build: u32,
 }
 
-// Older descriptors remain readable for migration and downgrade checks only.
+// The retired 2.0 development API is inventory-only. Never activate its signed UI.
 pub(super) fn requires_update(m: &MinimalManifest) -> bool {
-    m.ui.as_ref().is_some_and(|ui| ui.api != "2.0")
+    m.ui.as_ref().is_some_and(|ui| ui.api != "1.0")
 }
 
 pub(super) fn validate(m: &MinimalManifest) -> Result<(), String> {
@@ -51,12 +51,12 @@ fn verify_ui(
     // capabilities, revocations and the persistent rollback floor on activation.
     let package = trust.verify(bytes, "").map_err(|e| e.to_string())?;
     let extension = package.extension.ok_or("Expected an NSH extension")?;
-    if ui.api != "2.0"
+    if ui.api != "1.0"
         || package.app.id != format!("{APP_ID}.{}", m.id)
         || package.app.version != m.version
         || package.app.build != u64::from(ui.build)
         || extension.host != APP_ID
-        || extension.api != nsh_package::ApiVersion::new(2, 0)
+        || extension.api != nsh_package::ApiVersion::new(1, 0)
     {
         return Err("Extension does not match this plugin release".into());
     }

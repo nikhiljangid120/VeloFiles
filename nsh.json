@@ -12,7 +12,7 @@
     ]
   },
   "extensions": {
-    "api": "2.0",
+    "api": "1.0",
     "roots": ["ksxIS/sqsvATGJY16pxNXw3/veX0s2AL1HJYFX8qWko="]
   },
   "updater": {

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Install signed plugins from a local file in Settings → Plugins. UI extensions can be updated while the app is running.
-- [Plugin SDK 2.0](docs/EXTENSIONS.md) supports independent plugin projects, 20 UI slots, commands, events, per-plugin storage, versioned services and sandboxed Rust computation. All ten official plugins now use the SDK. Update older UI packages before use.
+- [Plugin SDK 0.1.0](docs/EXTENSIONS.md) supports independent plugin projects, 20 UI slots, commands, events, per-plugin storage, versioned services and sandboxed Rust computation. All ten official plugins now use the SDK. UI extensions target API 1.0. Update older UI packages before use.
 - The explorer now builds without plugin sources. Signed manifests declare composable native capabilities, workspace tools and migrations. Additional trusted publishers can distribute plugins from their own repositories.
 
 ### Changed

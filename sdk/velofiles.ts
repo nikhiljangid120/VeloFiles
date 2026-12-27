@@ -1,3 +1,4 @@
+import type { PluginUI } from "./contracts";
 import type { Features } from "./features";
 import type { JSX } from "nsh";
 import type { Platform } from "./platform";
@@ -20,7 +21,7 @@ export interface PluginAPI extends Platform {
   contribute(features: Features): void;
 }
 export interface VeloFilesAPI {
-  readonly version: "2.0";
+  readonly version: PluginUI["api"];
   /** Register synchronously. Return the disposer from the default export. */
   register(id: string, setup: (api: PluginAPI) => void): () => void;
 }

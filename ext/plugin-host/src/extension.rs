@@ -101,7 +101,7 @@ mod tests {
     fn require_matching_ui_and_no_native_access_for_ui_only() {
         let mut manifest = json!({"id":"official.demo","name":"Demo","version":"1.0.0",
             "runtime":"nsh-extension","entry":"ui.nshpkg",
-            "ui":{"runtime":"nsh-extension","entry":"ui.nshpkg","api":"2.0","build":3}});
+            "ui":{"runtime":"nsh-extension","entry":"ui.nshpkg","api":"1.0","build":3}});
         let m = serde_json::from_value(manifest.clone()).unwrap();
         validate(&m).unwrap();
         use nsh_package::{
@@ -122,15 +122,19 @@ mod tests {
             0,
             4_102_444_800,
         );
-        let contents = Contents::new(app, "export default function activate() {}")
+        let incompatible = Contents::new(app.clone(), "export default function activate() {}")
             .extension(Extension::new(APP_ID, ApiVersion::new(2, 0)));
+        let incompatible_bytes = build(&incompatible, &leaf, &cert).unwrap();
+        let contents = Contents::new(app, "export default function activate() {}")
+            .extension(Extension::new(APP_ID, ApiVersion::new(1, 0)));
         let bytes = build(&contents, &leaf, &cert).unwrap();
         let mut trust = TrustStore::new();
         assert!(verify_ui(&bytes, &m, &trust).is_err());
         trust.add_root(root.public());
         verify_ui(&bytes, &m, &trust).unwrap();
+        assert!(verify_ui(&incompatible_bytes, &m, &trust).is_err());
         let mut previous = manifest.clone();
-        previous["ui"]["api"] = json!("1.0");
+        previous["ui"]["api"] = json!("2.0");
         let previous: MinimalManifest = serde_json::from_value(previous).unwrap();
         assert!(requires_update(&previous));
         assert!(verify_ui(&bytes, &previous, &trust).is_err());

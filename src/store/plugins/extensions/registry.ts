@@ -1,3 +1,4 @@
+import { EXTENSION_API } from "../../../../sdk/contracts";
 import { publisherFor } from "../publishers";
 import { dispatch, platform, resources, satisfied, type Resources } from "./platform";
 import type { Events, ViewContext, ViewSlot } from "../../../../sdk";
@@ -165,5 +166,5 @@ function register(id: string, setup: (api: PluginAPI) => void) {
 }
 
 export function createAPI(): VeloFilesAPI {
-  return { version: "2.0", register };
+  return { version: EXTENSION_API, register };
 }

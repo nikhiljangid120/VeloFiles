@@ -1,3 +1,4 @@
+import { EXTENSION_API } from "../../../sdk/contracts";
 import { PluginHost } from "plugin-host";
 import app from "../../../nsh.json";
 import { PLUGIN_SANDBOXES, inferPluginCategory, type OfficialPluginCatalogItem } from "./types";
@@ -25,7 +26,7 @@ export function isRegistryEntry(item: OfficialPluginCatalogItem, platform: strin
       ? !item.ui || !!item.sandbox || item.permissions?.length !== 0
       : item.runtime !== "sidecar" || !item.sandbox || !PLUGIN_SANDBOXES.includes(item.sandbox))
     || (item.ui !== undefined && (item.ui?.runtime !== "nsh-extension" || item.ui.entry !== "ui.nshpkg"
-      || item.ui.api !== "2.0" || !Number.isSafeInteger(item.ui.build) || item.ui.build < 1))
+      || item.ui.api !== EXTENSION_API || !Number.isSafeInteger(item.ui.build) || item.ui.build < 1))
     || (item.beta !== undefined && typeof item.beta !== "boolean")
     || ![item.name, item.description, item.author].every((s) => typeof s === "string")
     || ![item.icon, item.nameZh, item.descriptionZh].every((s) => s === undefined || typeof s === "string")
