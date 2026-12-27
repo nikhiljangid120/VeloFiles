@@ -72,12 +72,13 @@ NSH 0.11.1 已包含 [PR #8002](https://github.com/longbridge/nsh/pull/8002)，�
 
 跟踪 [NSH #5851](https://github.com/longbridge/nsh/issues/5851) 和 [PR #8490](https://github.com/longbridge/nsh/pull/8490)。该方案提供拖动位置和按键状态，原生光标效果仍需单独验证。
 
-目前原生拖放预览逐帧调用 `OsShell.externalDragPointer()`，投放后再调用 `OsShell.isControlKeyDown()`。另有 [App.tsx](App.tsx) 安装的 [drag_out.rs](ext/os-shell/src/drag_out.rs) 窗口钩子，用于从后台窗口起拖时延迟激活。更新拖放事件后保留该钩子，单独验证后台起拖和普通单击激活。
+目前原生拖放预览逐帧调用 `OsShell.externalDragPointer()`。Windows 同应用投放使用 [drag_out.rs](ext/os-shell/src/drag_out.rs) 在 `QueryContinueDrag` 收到鼠标抬起时记录的 `controlAtDrop`，无法确认按键时保留源文件并复制。另有 [App.tsx](App.tsx) 安装的窗口钩子，用于从后台窗口起拖时延迟激活。更新拖放事件后保留该钩子，单独验证后台起拖和普通单击激活。
 
 - [ ] 确认包含新 API 的 NSH 版本，升级本地和 CI 后验证 Windows 行为。
 - [ ] 在 [FileDragGhost.tsx](src/components/FileDragGhost.tsx) 使用 `onFileDragOver` 更新预览。验证跨窗口、不同显示缩放比例下的位置，以及鼠标静止时 Ctrl 的变化，再移除逐帧轮询。
-- [ ] 从 [externalDrop.ts](src/components/externalDrop.ts) 将 `onFileDrop` 携带的 `modifiers.control` 传给 [actionsTransfer.ts](src/store/actionsTransfer.ts)，避免松手后重新读取 Ctrl 导致复制变成移动。
-- [ ] 在 [fileOps.test.tsx](tests/fileOps.test.tsx) 补充回归测试，并在 Windows 实机核对下表。按 Esc 取消后，文件应保持原位，浮动提示和目标高亮应消失。
+- [ ] 验证 `onFileDrop` 携带的 `modifiers.control` 与 `controlAtDrop` 在快速松开 Ctrl 和跨窗口投放时是否一致，再评估是否可以移除原生记录。
+- [x] 在 [fileOps.test.tsx](tests/fileOps.test.tsx) 覆盖鼠标抬起后松开或按下 Ctrl、延迟投放回调和按键状态缺失。
+- [ ] 在 Windows 实机核对下表。按 Esc 取消后，文件应保持原位，浮动提示和目标高亮应消失。
 
 | 拖入普通文件夹的场景 | 预期结果 |
 | --- | --- |

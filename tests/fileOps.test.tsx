@@ -1792,14 +1792,19 @@ test("native folder drag shows both folder hints before leaving the file pane", 
   }
 });
 
-test("starts native OLE drag immediately on real Windows desktop local file drags", async () => {
+async function checkNativeFolderDrop(
+  controlAtDrop: boolean | null,
+  liveCtrl: boolean,
+  finishFirst: boolean,
+  expected: "copy" | "move",
+) {
   const curDir = FileSystem.currentDir();
   const root = FileSystem.createDir(curDir + "\\.nsh", "drag-out-immediate-e2e-" + Date.now());
+  let finishExternalDrag = () => {};
   try {
     const dest = FileSystem.createDir(root, "target");
     const file = FileSystem.createFile(root, "instant-drag.txt");
     let handedOffPaths: string[] = [];
-    let finishExternalDrag = () => {};
 
     const app = await open(APP_ENTRY, {
       ...DESKTOP,
@@ -1808,11 +1813,12 @@ test("starts native OLE drag immediately on real Windows desktop local file drag
           "OsShell.startExternalFileDrag": (paths: string[]) => {
             handedOffPaths = paths;
             return new Promise((resolve) => {
-              finishExternalDrag = () => resolve({ effect: "copy", cancelled: false });
+              // NSH can return COPY to OLE even for a same-drive move.
+              finishExternalDrag = () => resolve({ effect: "copy", cancelled: false, controlAtDrop });
             });
           },
           "OsShell.canContinueExternalDrag": true,
-          "OsShell.isControlKeyDown": false,
+          "OsShell.isControlKeyDown": liveCtrl,
         },
       },
     });
@@ -1828,15 +1834,37 @@ test("starts native OLE drag immediately on real Windows desktop local file drag
     expect(app.shows("id:sidebar-favorites-drop-hint")).toBe(false);
     await app.drop();
 
-    // Dropping the same self-dragged file onto a subfolder on the same drive moves it once OLE settles.
+    // The JS drop callback may run either side of the native promise settling.
+    if (finishFirst) {
+      finishExternalDrag();
+      await app.wait(50);
+    }
     await app.dropFiles("label:target", [pathToFileUrl(file)]);
-    finishExternalDrag();
-    await app.waitUntil(() => app.texts().some((t) => t.includes("Moved 1 item to")));
+    if (!finishFirst) finishExternalDrag();
+    const notice = expected === "copy" ? "Copied 1 item to" : "Moved 1 item to";
+    await app.waitUntil(() => app.texts().some((t) => t.includes(notice)));
     expect(await directoryNames(dest)).toEqual(["instant-drag.txt"]);
-    expect(await directoryNames(root)).toEqual(["target"]);
+    expect(await directoryNames(root)).toEqual(expected === "copy" ? ["instant-drag.txt", "target"] : ["target"]);
   } finally {
+    finishExternalDrag();
     FileSystem.deleteEntries([root]);
   }
+}
+
+test("native OLE drop moves on the same drive even if Ctrl is pressed after release", async () => {
+  await checkNativeFolderDrop(false, true, false, "move");
+});
+
+test("native OLE drop copies when Ctrl is released before the drop callback", async () => {
+  await checkNativeFolderDrop(true, false, false, "copy");
+});
+
+test("native OLE drop retains Ctrl for a callback delivered after OLE settles", async () => {
+  await checkNativeFolderDrop(true, false, true, "copy");
+});
+
+test("native OLE drop preserves the source when release modifiers are unknown", async () => {
+  await checkNativeFolderDrop(null, false, false, "copy");
 });
 
 for (const mode of ["Details", "List", "Small icons", "Columns view"]) {
