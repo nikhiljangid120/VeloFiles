@@ -206,6 +206,47 @@ export interface LocalizedBundledReleaseNotes {
 
 /** Bundled fallback changelog notes (EN + ZH) aligned with CHANGELOG.md when not read from disk. */
 export const BUNDLED_RELEASE_NOTES: Record<string, LocalizedBundledReleaseNotes> = {
+  "0.7.0": {
+    date: "2026-12-27",
+    en: `### Added
+- **Six interface styles** — Choose WinUI (the default), VeloFiles Classic, Apple, shadcn, Material or HeroUI in Settings → Appearance. Color mode and accent color are saved separately.
+- **Live font preview** — Use the system font size or choose a size from 12 to 18. Drag the slider for a live preview and release it to save.
+- **New documents and shortcuts** — Create blank Word, Excel and PowerPoint files, bitmaps, Markdown, CSV and JSON files from the New menu. Create a Windows shortcut to a file or folder without leaving VeloFiles.
+- **Address bar drops** — Drag files onto a parent folder in the address bar to move them up the folder tree. Hold Ctrl when dropping to keep the originals.
+
+### Changed
+- **File and folder pickers** — Browse or enter a path in VeloFiles when choosing an extraction folder, a shortcut target, a custom terminal, wallpaper or folders for Smart Collections and Smart Organizer.
+- **Task status** — The bottom bar now lists only active tasks and failures. Completed and cancelled tasks no longer accumulate.
+- **Search index service** — The service now has its own version. An upgrade backs up the previous service, checks that the new version responds and attempts to restore the backup if the upgrade fails.
+- **Plugins** — Official plugins can ship independently of the app. Installation progress is easier to read, and cancelling an installation no longer makes the panel flicker.
+
+### Fixed
+- **Ctrl-drag on Windows** — Releasing Ctrl immediately after the mouse button could turn a copy into a move. VeloFiles now uses the Ctrl state at mouse release and keeps the source if that state is unavailable.
+- **Cut and paste** — VeloFiles discards stale clipboard reads and rejects unconfirmed cuts to prevent unintended moves.
+- **SMB and NAS folders** — Fixed a reload loop that could prevent large network folders from opening when a share rejected change notifications. Refreshes are combined while a folder loads.
+- **File selection** — Items stay under the pointer when clicked while thumbnails are loading in Details, List, Columns and Grid views.
+- **Windows launches** — Fixed how VeloFiles handles the default File Explorer icon and repeated launches just after restoring from the tray. Settings now explain when Win+E requires VeloFiles to be running.
+- **Focus and previews** — NSH 0.11.1 improves keyboard focus after menu actions, shortcuts across windows and local image caching. File previews now handle special characters in paths more reliably.`,
+    zh: `### Added
+- **六种界面风格** — 默认使用 WinUI，可在「设置 → 外观」中切换到 VeloFiles 经典、Apple、shadcn、Material 或 HeroUI。颜色模式和强调色单独保存。
+- **字号实时预览** — 界面字号可以跟随系统，也可以拖动滑块在 12 到 18 之间调整。拖动时实时预览，松手后保存。
+- **新建文档与快捷方式** — 从「新建」菜单创建空白 Word 文档、Excel 工作簿、PowerPoint 演示文稿、位图、Markdown、CSV 和 JSON 文件，也可以为文件或文件夹创建 Windows 快捷方式。
+- **拖到地址栏** — 将文件拖到地址栏中的上级文件夹即可移动到该目录。松开鼠标时按住 Ctrl 即可复制并保留原件。
+
+### Changed
+- **内置文件和文件夹选择器** — 选择解压目录、快捷方式目标、自定义终端、壁纸，以及智能合集和自动整理使用的文件夹时，可以直接在 VeloFiles 中浏览或输入路径。
+- **任务状态** — 底栏只列出进行中的任务和失败记录，已完成和已取消的任务不再堆积。
+- **搜索索引服务** — 索引服务现在使用独立版本号。升级前会备份旧版，升级后会检查新版能否正常响应，失败时尝试恢复备份。
+- **插件** — 官方插件可独立于主程序发布。安装进度更易读，取消安装时面板不再闪烁。
+
+### Fixed
+- **Windows 拖放复制** — 修复松开鼠标后立即松开 Ctrl 可能导致复制变成移动的问题。现在按松开鼠标时的 Ctrl 状态决定操作，无法确认时保留源文件并复制。
+- **剪切与粘贴** — 修复剪切失败或其他应用更改剪贴板后，粘贴时可能按旧的选择误移动文件的问题。
+- **SMB 和 NAS 文件夹** — 修复部分网络共享不支持变更通知时反复刷新、导致大型文件夹一直停在加载中的问题。目录加载期间会合并刷新请求。
+- **文件列表选中位置** — 在详细信息、列表、分栏和网格视图中，即使缩略图仍在加载，单击文件或文件夹时条目也不会跳动。
+- **Windows 启动** — 修复通过文件资源管理器图标启动时未按设置打开 VeloFiles 的问题。从托盘恢复后快速再次启动，也会按预期打开窗口或标签页。设置中会说明哪些情况下需要保持 VeloFiles 运行才能使用 Win+E。
+- **焦点与预览** — 升级至 NSH 0.11.1，修复菜单操作后的输入焦点、多窗口快捷键和本地图片缓存问题。文件预览也能更可靠地处理路径中的特殊字符。`,
+  },
   "0.6.1": {
     date: "2026-12-24",
     en: `### Fixed

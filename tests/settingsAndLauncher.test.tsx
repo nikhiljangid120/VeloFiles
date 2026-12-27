@@ -3,6 +3,7 @@ import { expect, open, test } from "nsh/test";
 import { FileSystem } from "explorer-fs";
 import { OsShell } from "os-shell";
 import { PluginHost } from "plugin-host";
+import manifest from "../nsh.json";
 import { folderTitleFromPath } from "../src/format";
 import { formatError } from "../src/logger";
 import { getBundledReleaseNotes, parseReleaseNotesMarkdown } from "../src/releaseNotes";
@@ -530,7 +531,7 @@ test("automatically opens What's New release notes modal once after upgrading fr
     ...DESKTOP,
     modules: {
       "nsh/updater": {
-        shellInfo: { version: "0.6.1", build: 10, nshVersion: "0.11.1", packages: false },
+        shellInfo: { version: manifest.version, build: manifest.build, nshVersion: "0.11.1", packages: false },
         checkForUpdate: null,
         downloadUpdate: null,
         installOnQuit: null,
@@ -538,37 +539,34 @@ test("automatically opens What's New release notes modal once after upgrading fr
       },
     },
     storage: {
-      "explorer.updater.lastSeenVersion.v1": "0.6.0",
+      "explorer.updater.lastSeenVersion.v1": "0.6.1",
       "explorer.updater.pendingReleaseNotes.v1": JSON.stringify({
-        version: "0.6.1",
-        date: "2026-12-24",
+        version: manifest.version,
+        date: "2026-12-27",
         notes: "### Added\n- **Post-Update Notes**: Automatically shown once after upgrading.",
-        url: "https://github.com/shixiaozhong/VeloFiles/releases/tag/v0.6.1",
+        url: `https://github.com/shixiaozhong/VeloFiles/releases/tag/v${manifest.version}`,
         source: "post-update",
       }),
     },
   });
   await app.waitFor("id:release-notes-modal");
-  await app.waitFor("What's New in VeloFiles 0.6.1");
+  await app.waitFor(`What's New in VeloFiles ${manifest.version}`);
   await app.waitFor("Post-Update Notes");
   await app.press("id:release-notes-close-btn");
   await app.waitFor("id:release-notes-modal", { state: "gone" });
 });
 
 test("renders localized Simplified Chinese release notes aligned with CHANGELOG and keeps body text upright", async () => {
-  const enBundled = getBundledReleaseNotes("0.6.1", "en");
-  const zhBundled = getBundledReleaseNotes("0.6.1", "zh-CN");
+  const enBundled = getBundledReleaseNotes(manifest.version, "en");
+  const zhBundled = getBundledReleaseNotes(manifest.version, "zh-CN");
   expect(enBundled).toBeDefined();
   expect(zhBundled).toBeDefined();
 
   const enParsed = parseReleaseNotesMarkdown(enBundled!.notes);
   const zhParsed = parseReleaseNotesMarkdown(zhBundled!.notes);
-  expect(enParsed.sections.map((s) => [s.tone, s.items.length])).toEqual([
-    ["fixed", 1],
-  ]);
-  expect(zhParsed.sections.map((s) => [s.tone, s.items.length])).toEqual([
-    ["fixed", 1],
-  ]);
+  const expectedSections = [["added", 4], ["changed", 4], ["fixed", 6]];
+  expect(enParsed.sections.map((s) => [s.tone, s.items.length])).toEqual(expectedSections);
+  expect(zhParsed.sections.map((s) => [s.tone, s.items.length])).toEqual(expectedSections);
 
   const app = await open(APP_ENTRY, {
     ...DESKTOP,
@@ -583,10 +581,12 @@ test("renders localized Simplified Chinese release notes aligned with CHANGELOG 
   await app.press("id:about-changelog-btn");
 
   await app.waitFor("id:release-notes-modal");
-  await app.waitFor("VeloFiles 0.6.1 的更新内容");
-  await app.waitFor("插件安装与更新");
+  await app.waitFor(`VeloFiles ${manifest.version} 的更新内容`);
+  await app.waitFor("六种界面风格");
+  await app.waitFor("优化与变更");
   await app.waitFor("问题修复");
-  expect(app.spanStyle("text:插件安装与更新").italic).toBe(false);
+  await app.waitFor("Windows 拖放复制");
+  expect(app.spanStyle("text:六种界面风格").italic).toBe(false);
 
   await app.press("id:release-notes-close-btn");
   await app.waitFor("id:release-notes-modal", { state: "gone" });
@@ -1415,7 +1415,7 @@ test("exposes grouped update preferences in About, records last checked time, an
     ...DESKTOP,
     modules: {
       "nsh/updater": {
-        shellInfo: { version: "0.6.1", build: 10, nshVersion: "0.11.1", packages: false },
+        shellInfo: { version: manifest.version, build: manifest.build, nshVersion: "0.11.1", packages: false },
         checkForUpdate: null,
         downloadUpdate: null,
         installOnQuit: null,
@@ -1426,12 +1426,12 @@ test("exposes grouped update preferences in About, records last checked time, an
       "explorer.prefs.v1": JSON.stringify({
         showReleaseNotesAfterUpdate: false,
       }),
-      "explorer.updater.lastSeenVersion.v1": "0.6.0",
+      "explorer.updater.lastSeenVersion.v1": "0.6.1",
       "explorer.updater.pendingReleaseNotes.v1": JSON.stringify({
-        version: "0.6.1",
-        date: "2026-12-24",
+        version: manifest.version,
+        date: "2026-12-27",
         notes: "### Added\n- **Post-Update Notes**: Should stay suppressed when toggle is off.",
-        url: "https://github.com/shixiaozhong/VeloFiles/releases/tag/v0.6.1",
+        url: `https://github.com/shixiaozhong/VeloFiles/releases/tag/v${manifest.version}`,
         source: "post-update",
       }),
     },
@@ -1441,7 +1441,7 @@ test("exposes grouped update preferences in About, records last checked time, an
   await app.wait(100);
   // With showReleaseNotesAfterUpdate=false, upgrading shows a toast rather than popping the modal
   expect(app.shows("id:release-notes-modal")).toBe(false);
-  await app.waitFor("Updated to VeloFiles v0.6.1");
+  await app.waitFor(`Updated to VeloFiles v${manifest.version}`);
 
   // Open Settings -> About and verify the new Argus-style grouped update controls & removed env card
   await app.keyboard.press("mod+,");
