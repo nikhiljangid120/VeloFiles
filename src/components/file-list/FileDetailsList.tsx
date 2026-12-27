@@ -80,19 +80,12 @@ export function FileDetailsList(props: {
     localListRef = undefined;
     props.onListRef(undefined);
   });
-  const measuredRowHeights = new Map<string, number>();
 
   const marquee = createMarqueeController({
     pane,
     getListRef: () => localListRef,
-    hitTest: (rect) =>
-      hitTestDetailsRows(props.rows, rect, {
-        compact: compactView(),
-        rowWidth: props.cols.rowWidth,
-        measuredHeights: measuredRowHeights,
-      }),
-    estimateContentHeight: () =>
-      estimateDetailsContentHeight(props.rows, compactView(), measuredRowHeights),
+    hitTest: (rect, _width, range) => hitTestDetailsRows(props.rows, rect, range, props.cols.rowWidth),
+    estimateContentHeight: () => estimateDetailsContentHeight(props.rows, compactView()),
   });
 
   let lastPath = state().path;
@@ -100,16 +93,7 @@ export function FileDetailsList(props: {
     const nextPath = state().path;
     if (nextPath === lastPath) return;
     lastPath = nextPath;
-    measuredRowHeights.clear();
     marquee.resetScroll();
-  });
-
-  let lastCompact = compactView();
-  effect(() => {
-    const nextCompact = compactView();
-    if (nextCompact === lastCompact) return;
-    lastCompact = nextCompact;
-    measuredRowHeights.clear();
   });
 
   const showLocationCols = () => paneIsGlobalSearch(pane()) || isSmartView(state().path);
@@ -232,7 +216,7 @@ export function FileDetailsList(props: {
         class="flex-1"
         contentClass="px-2 py-0.5 gap-0"
       >
-        {(row) => (
+        {(row, index) => (
           <If
             when={
               row().kind === "group"
@@ -257,10 +241,7 @@ export function FileDetailsList(props: {
                   const renaming = () => isInlineRenaming(pane(), entry().path);
                   return (
                     <View
-                      onLayout={(e) => {
-                        const h = e.bounds.size.height;
-                        if (h > 0) measuredRowHeights.set(entry().path, h);
-                      }}
+                      ref={(r) => marquee.trackRow(r, index)}
                       class="w-full flex-row items-center"
                     >
                       <ShellContextMenuHost
@@ -449,12 +430,7 @@ export function FileDetailsList(props: {
             }
           >
             {(grp) => (
-              <View
-                onLayout={(e) => {
-                  const h = e.bounds.size.height;
-                  if (h > 0) measuredRowHeights.set(grp().id, h);
-                }}
-              >
+              <View ref={(r) => marquee.trackRow(r, index)}>
                 <GroupSectionHeader
                   groupId={grp().groupId}
                   label={grp().label}

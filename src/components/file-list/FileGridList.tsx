@@ -264,7 +264,6 @@ export function FileGridList(props: {
     localListRef = undefined;
     props.onListRef(undefined);
   });
-  const measuredRowHeights = new Map<string, number>();
 
   const estimatedRowH = () =>
     compactView() ? gridMetrics().compactRowHeight : gridMetrics().rowHeight;
@@ -272,16 +271,14 @@ export function FileGridList(props: {
   const marquee = createMarqueeController({
     pane,
     getListRef: () => localListRef,
-    hitTest: (rect, viewportWidth) =>
-      hitTestGridRows(props.rows, rect, {
+    hitTest: (rect, viewportWidth, range) =>
+      hitTestGridRows(props.rows, rect, range, {
         compact: compactView(),
         cols: paneGridColumnCount(pane()),
         viewportWidth,
-        estimatedRowHeight: estimatedRowH(),
-        measuredHeights: measuredRowHeights,
       }),
     estimateContentHeight: () =>
-      estimateGridContentHeight(props.rows, compactView(), estimatedRowH(), measuredRowHeights),
+      estimateGridContentHeight(props.rows, compactView(), estimatedRowH()),
   });
 
   let lastPath = state().path;
@@ -289,16 +286,7 @@ export function FileGridList(props: {
     const nextPath = state().path;
     if (nextPath === lastPath) return;
     lastPath = nextPath;
-    measuredRowHeights.clear();
     marquee.resetScroll();
-  });
-
-  let lastGridLayoutKey = `${compactView()}:${paneGridSize(pane())}:${paneGridColumnCount(pane())}`;
-  effect(() => {
-    const nextKey = `${compactView()}:${paneGridSize(pane())}:${paneGridColumnCount(pane())}`;
-    if (nextKey === lastGridLayoutKey) return;
-    lastGridLayoutKey = nextKey;
-    measuredRowHeights.clear();
   });
 
   return (
@@ -356,7 +344,7 @@ export function FileGridList(props: {
       class="flex-1"
       contentClass={compactView() ? "p-2 gap-1.5" : "p-3 gap-2"}
     >
-      {(row) => (
+      {(row, index) => (
         <If
           when={
             row().kind === "group"
@@ -373,10 +361,7 @@ export function FileGridList(props: {
             >
               {(items) => (
                 <View
-                  onLayout={(e) => {
-                    const h = e.bounds.size.height;
-                    if (h > 0) measuredRowHeights.set(row().id, h);
-                  }}
+                  ref={(r) => marquee.trackRow(r, index)}
                   class="w-full flex-row items-start gap-2"
                 >
                   <Each of={items()} key={(e) => e.path}>
@@ -566,12 +551,7 @@ export function FileGridList(props: {
           }
         >
           {(grp) => (
-            <View
-              onLayout={(e) => {
-                const h = e.bounds.size.height;
-                if (h > 0) measuredRowHeights.set(grp().id, h);
-              }}
-            >
+            <View ref={(r) => marquee.trackRow(r, index)}>
               <GroupSectionHeader
                 groupId={grp().groupId}
                 label={grp().label}

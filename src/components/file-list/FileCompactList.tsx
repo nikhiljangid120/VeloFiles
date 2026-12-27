@@ -332,7 +332,6 @@ function FlatCompactList(props: FileCompactListProps) {
 function GroupedCompactList(props: FileCompactListProps) {
   const pane = () => props.pane;
   let localListRef: ListRef | undefined;
-  const measuredRowHeights = new Map<string, number>();
 
   cleanup(() => {
     localListRef = undefined;
@@ -344,21 +343,15 @@ function GroupedCompactList(props: FileCompactListProps) {
   const marquee = createMarqueeController({
     pane,
     getListRef: () => localListRef,
-    hitTest: (rect, viewportWidth) =>
-      hitTestGridRows(props.groupedRows, rect, {
+    hitTest: (rect, viewportWidth, range) =>
+      hitTestGridRows(props.groupedRows, rect, range, {
         compact: compactView(),
         cols: paneGridColumnCount(pane()),
         viewportWidth,
-        estimatedRowHeight: estimatedRowH(),
-        measuredHeights: measuredRowHeights,
+        colGap: compactView() ? 6 : 8,
       }),
     estimateContentHeight: () =>
-      estimateGridContentHeight(
-        props.groupedRows,
-        compactView(),
-        estimatedRowH(),
-        measuredRowHeights,
-      ),
+      estimateGridContentHeight(props.groupedRows, compactView(), estimatedRowH()),
   });
 
   return (
@@ -411,12 +404,9 @@ function GroupedCompactList(props: FileCompactListProps) {
         class="flex-1"
         contentClass={compactView() ? "px-2 py-2 gap-1.5" : "px-3 py-3 gap-2"}
       >
-        {(row) => (
+        {(row, index) => (
           <View
-            onLayout={(e) => {
-              const h = e.bounds.size.height;
-              if (h > 0) measuredRowHeights.set(row().id, h);
-            }}
+            ref={(r) => marquee.trackRow(r, index)}
             class="w-full"
           >
             <If

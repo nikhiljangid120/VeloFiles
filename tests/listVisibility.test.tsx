@@ -29,3 +29,13 @@ test("nearest edge reveal leaves fully visible rows still and aligns clipped and
   await app.waitFor("id:row-2");
   await app.waitUntil(() => Math.abs(top(2)) < 1);
 });
+
+test("marquee hits the measured rows after a deep jump in a mixed-height list", async () => {
+  const app = await open("./fixtures/listVisibility.tsx", { platform: "windows", width: 400, height: 450 });
+  await app.press("id:reveal-90000");
+  await app.waitFor("id:row-90000");
+  await app.drag("id:row-89999", { x: 50, y: 2 });
+  await app.waitFor("89999..90000");
+  await app.drag("id:row-90000", "id:row-89997");
+  await app.waitFor("89997..90001");
+});
