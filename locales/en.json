@@ -1789,6 +1789,7 @@
     "copiedOne": "1 item copied",
     "copiedMany": "%{count} items copied",
     "cutOne": "1 item cut",
+    "cutFailed": "Could not cut items. Try again.",
     "cutMany": "%{count} items cut",
     "pathBusy": "Another task is using “%{path}” or a related folder. Operation blocked. Try again when the task finishes.",
     "trashBusy": "Another task is using the Recycle Bin. Try again when it finishes.",

@@ -1789,6 +1789,7 @@
     "copiedOne": "已复制 1 个项目",
     "copiedMany": "已复制 %{count} 个项目",
     "cutOne": "已剪切 1 个项目",
+    "cutFailed": "剪切失败，请重试。",
     "cutMany": "已剪切 %{count} 个项目",
     "pathBusy": "其他任务正在使用“%{path}”或其关联目录，已阻止本次操作。请在任务结束后重试。",
     "trashBusy": "其他任务正在使用回收站，请在任务结束后重试。",

@@ -71,6 +71,34 @@ test("does not move a file after another app replaces the cut", async () => {
   }
 });
 
+test("a failed Windows cut cannot turn an external copy of the same path into a move", async () => {
+  const root = FileSystem.createDir(FileSystem.currentDir() + "\\.nsh", "failed-cut-" + Date.now());
+  try {
+    const dest = FileSystem.createDir(root, "destination");
+    const file = FileSystem.createFile(root, "sample.txt");
+    const app = await open(APP_ENTRY, {
+      ...DESKTOP,
+      modules: {
+        "os-shell": { "OsShell.writeFileClipboard": 0 },
+        nsh: { "Clipboard.readFiles": () => [pathToFileUrl(file)] },
+      },
+    });
+    await app.waitFor("App.tsx");
+    await enterFolder(app, root);
+    await app.waitFor("label:sample.txt");
+    await app.press("label:sample.txt");
+    await app.keyboard.press("mod+x");
+    await app.waitFor("Could not cut items. Try again.");
+    await enterFolder(app, dest);
+    await app.waitFor("This folder is empty");
+    await app.keyboard.press("mod+v");
+    await app.waitFor("label:sample.txt");
+    expect((await FileSystem.listDir(root, true)).entries.some((e) => e.path === file)).toBe(true);
+  } finally {
+    FileSystem.deleteEntries([root]);
+  }
+});
+
 test("supports Ctrl+Z / Ctrl+Y undo and redo for rename and copy", async () => {
   const app = await open(APP_ENTRY, clipboardDesktop);
   await app.waitFor("App.tsx");
