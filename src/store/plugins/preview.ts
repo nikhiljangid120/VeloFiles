@@ -90,7 +90,7 @@ const pendingPreviews = new Map<string, Promise<FilePreviewResult>>();
 export async function inspectFileWithPlugins(
   entry: FileEntry,
   maxBytes: number,
-): Promise<FilePreviewResult> {
+): Promise<{ source: "builtin" | "plugin"; data: FilePreviewResult }> {
   if (!entry.isDir) {
     const match = findPreviewPluginForExt(entry.extension);
     if (match) {
@@ -117,18 +117,18 @@ export async function inspectFileWithPlugins(
       });
       const key = JSON.stringify([plugin.id, plugin.installDir, plugin.manifest.version, entry.modifiedMs, reqJson]);
       const existing = pendingPreviews.get(key);
-      if (existing) return existing;
+      if (existing) return { source: "plugin", data: await existing };
       if (!isPluginActive(plugin.id)) throw new Error("Preview plugin disabled");
       const pending = FilePreview.runPreviewSidecar(
         plugin.id, plugin.manifest.entry, entry.path, reqJson, 20000,
       );
       pendingPreviews.set(key, pending);
       try {
-        return await pending;
+        return { source: "plugin", data: await pending };
       } finally {
         pendingPreviews.delete(key);
       }
     }
   }
-  return FilePreview.inspect(entry.path, maxBytes);
+  return { source: "builtin", data: await FilePreview.inspect(entry.path, maxBytes) };
 }

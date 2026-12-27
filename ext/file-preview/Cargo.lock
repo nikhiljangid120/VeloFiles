@@ -779,6 +779,7 @@ dependencies = [
  "sevenz-rust2",
  "tar",
  "unrar-rs",
+ "url",
  "windows",
  "zip",
 ]

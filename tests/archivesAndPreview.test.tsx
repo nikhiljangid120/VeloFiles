@@ -1096,7 +1096,8 @@ test("3D model preview plugin applies persisted File Preview 3D defaults on open
 
 test("raster preview follows incomplete writes and same-path replacements (#24)", async () => {
   const dir = FileSystem.currentDir();
-  const root = FileSystem.createDir(dir + "\\.nsh", "raster-e2e-" + Date.now());
+  // Include characters for which the legacy encoder and standard file URLs differ.
+  const root = FileSystem.createDir(dir + "\\.nsh", "raster+照片 #%-" + Date.now());
   try {
     const stage = FileSystem.createDir(root, "stage");
     FileSystem.createFile(root, "photo.png");

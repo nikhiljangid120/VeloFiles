@@ -146,7 +146,7 @@ export function DetailsPane() {
     if (!previewDetailsPane3d() || !isModel3dPluginActive()) return null;
     const entry = primarySelectedEntry();
     if (!entry || isArchiveView(entry.path) || !is3dModelEntry(entry)) return null;
-    return inspectFileWithPlugins(entry, 1024);
+    return (await inspectFileWithPlugins(entry, 1024)).data;
   });
 
   const rasterSource = createRasterSource(() => {

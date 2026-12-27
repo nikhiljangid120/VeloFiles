@@ -1,4 +1,5 @@
 import { locale, localeSettings, type LocaleSettings } from "nsh";
+import { fileURLToPath, pathToFileURL } from "url";
 import type { FileEntry, FileKind } from "explorer-fs";
 import { OsShell } from "os-shell";
 import { t } from "./i18n";
@@ -340,57 +341,30 @@ export function isSvgEntry(entry: FileEntry): boolean {
 }
 
 export function pathToFileUrl(path: string): string {
-  const normalized = path.replace(/\\/g, "/");
-  const encoded = normalized
-    .split("/")
-    .map((seg, i) => (i === 0 && /^[A-Za-z]:$/.test(seg) ? seg : encodeURIComponent(seg)))
-    .join("/");
-  return encoded.startsWith("/") ? `file://${encoded}` : `file:///${encoded}`;
+  try {
+    return pathToFileURL(path).href;
+  } catch {
+    return "";
+  }
 }
 
-/** Converts a `file:` URL (from `Clipboard.readFiles()` or `onFileDrop`) to a local filesystem path. */
+/** Accept file URLs and absolute paths supplied by native clipboard and drop handlers. */
 export function fileUrlToPath(uri: string): string | null {
-  const trimmed = uri.trim();
-  if (!trimmed) return null;
-  if (!/^file:/i.test(trimmed)) {
-    return trimmed;
+  const input = uri.trim();
+  if (!input || input.includes("\0")) return null;
+  if (!/^file:/i.test(input)) {
+    return /^(?:[a-z]:[\\/]|\\\\|\/)/i.test(input) ? input : null;
   }
 
-  let rest = trimmed.replace(/^file:/i, "");
-  let uncHost = "";
-
-  if (rest.startsWith("///")) {
-    rest = rest.slice(3);
-  } else if (rest.startsWith("//")) {
-    const withoutSlashes = rest.slice(2);
-    const slashIdx = withoutSlashes.indexOf("/");
-    if (slashIdx === -1) return null;
-    const host = withoutSlashes.slice(0, slashIdx);
-    const pathPart = withoutSlashes.slice(slashIdx + 1);
-    if (host.toLowerCase() === "localhost") {
-      rest = pathPart;
-    } else {
-      uncHost = host;
-      rest = pathPart;
-    }
-  } else {
-    rest = rest.replace(/^\/+/, "");
-  }
-
-  let decoded: string;
+  // Older VeloFiles builds encoded UNC shares as file:////host/share.
+  const url = input.replace(/^file:\/{4}(?=[^/])/i, "file://");
   try {
-    decoded = decodeURIComponent(rest);
+    const path = fileURLToPath(url);
+    if (path.includes("\0") || /^[a-z]:(?![\\/])/i.test(path)) return null;
+    return path;
   } catch {
-    decoded = rest;
+    return null;
   }
-
-  if (uncHost) {
-    return `\\\\${uncHost}\\${decoded.replace(/\//g, "\\")}`;
-  }
-  if (/^[A-Za-z]:/.test(decoded)) {
-    return decoded.replace(/\//g, "\\");
-  }
-  return decoded.startsWith("/") ? decoded : `/${decoded}`;
 }
 
 /** Deduplicates and converts a list of `file:` URLs into valid local paths. */

@@ -87,37 +87,11 @@ fn is_known_binary_ext(ext: &str) -> bool {
     )
 }
 
-/// Converts a local filesystem path into a properly encoded `file://` URL.
+/// Use the same file path conversion as NSH's native url.pathToFileURL.
 pub fn path_to_file_url(path: &str) -> String {
-    let normalized = path.replace('\\', "/");
-    let encoded: String = normalized
-        .split('/')
-        .map(encode_uri_segment)
-        .collect::<Vec<_>>()
-        .join("/");
-    if encoded.starts_with('/') {
-        format!("file://{encoded}")
-    } else {
-        format!("file:///{encoded}")
-    }
-}
-
-fn encode_uri_segment(seg: &str) -> String {
-    // Preserve Windows drive letters like `C:` unencoded.
-    if seg.len() == 2 && seg.as_bytes()[0].is_ascii_alphabetic() && seg.as_bytes()[1] == b':' {
-        return seg.to_owned();
-    }
-    let mut out = String::with_capacity(seg.len());
-    for byte in seg.bytes() {
-        let safe = byte.is_ascii_alphanumeric()
-            || matches!(byte, b'-' | b'_' | b'.' | b'~' | b'!' | b'\'' | b'(' | b')' | b'*');
-        if safe {
-            out.push(byte as char);
-        } else {
-            out.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    out
+    url::Url::from_file_path(path)
+        .map(String::from)
+        .unwrap_or_default()
 }
 
 fn empty_result(mode: PreviewMode, total_bytes: f64) -> FilePreviewResult {
