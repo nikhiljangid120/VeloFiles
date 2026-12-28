@@ -1,6 +1,7 @@
 export * from "./theme";
 export { Switch } from "shadcn-nsh/switch";
 export { Slider } from "shadcn-nsh/slider";
+export { ScaleSlider, type ScaleSliderProps } from "./ScaleSlider";
 export { ShortcutInput } from "shadcn-nsh/shortcut-input";
 export { ColorArea, ColorPicker, ColorSlider } from "shadcn-nsh/color-picker";
 export { Card } from "shadcn-nsh/card";
@@ -39,7 +40,6 @@ export {
   BUNDLED_FONT_FAMILY,
   clampFontSize,
   DEFAULT_FONT_SIZE,
-  FONT_SIZE_PRESETS,
   fontScaleForPreference,
   MAX_FONT_SIZE,
   MIN_FONT_SIZE,

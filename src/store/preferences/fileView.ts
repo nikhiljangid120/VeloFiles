@@ -40,6 +40,7 @@ export function folderLayoutKey(path: string): string {
   if (
     lower === "home://" ||
     lower === "settings://" ||
+    lower === "release-notes://" ||
     lower === "trash://" ||
     lower.startsWith("disktree://")
   ) {
@@ -67,6 +68,7 @@ export function supportsColumnsViewForPath(path: string): boolean {
   if (
     lower === "home://" ||
     lower === "settings://" ||
+    lower === "release-notes://" ||
     lower === "trash://" ||
     lower === "linux://" ||
     lower.startsWith("disktree://") ||

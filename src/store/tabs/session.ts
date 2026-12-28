@@ -71,7 +71,7 @@ export function createTabSession(
     });
   }
 
-  void hydrateTabSession();
+  const sessionReady = hydrateTabSession();
 
   function dispose() {
     disposed = true;
@@ -79,6 +79,7 @@ export function createTabSession(
   }
 
   return {
+    sessionReady,
     stopTabSessionTimer,
     flushTabSession,
     schedulePersistTabSession,

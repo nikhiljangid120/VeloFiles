@@ -27,6 +27,7 @@ import {
   isHomeView,
   isLinuxView,
   isNonDirectoryPath,
+  isAppPage,
   isSettingsView,
   isProviderPath,
   isTabBarDetachHovered,
@@ -330,7 +331,7 @@ export function TopTabTitleBar(props: { onCloseLastTab?: () => void }) {
                   return !isNonDirectoryPath(p) && p ? p : title();
                 };
                 const onHome = () => isHomeView(activePath());
-                const onSettings = () => isSettingsView(activePath());
+                const onAppPage = () => isAppPage(activePath());
                 const onTrash = () => isTrashView(activePath());
                 const onLinux = () => isLinuxView(activePath());
                 const onDiskTree = () => isDiskTreeView(activePath());
@@ -444,8 +445,8 @@ export function TopTabTitleBar(props: { onCloseLastTab?: () => void }) {
                           >
                             <Icon
                               name={
-                                onSettings()
-                                  ? "settings"
+                                onAppPage()
+                                  ? (isSettingsView(activePath()) ? "settings" : "scroll-text")
                                   : onTrash()
                                     ? "trash-2"
                                     : onLinux()
@@ -467,7 +468,7 @@ export function TopTabTitleBar(props: { onCloseLastTab?: () => void }) {
                                 isActive()
                                   ? onArchive()
                                     ? "archive"
-                                    : onHome() || onSettings() || onTrash() || onLinux() || onDiskTree()
+                                    : onHome() || onAppPage() || onTrash() || onLinux() || onDiskTree()
                                       ? "primary"
                                       : "folder"
                                   : "muted"

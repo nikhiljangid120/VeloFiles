@@ -1,6 +1,7 @@
 import { isProviderPath, folderFor, folderInfo } from "./plugins/extensions/kernel";
 // Stateless helpers, types, and global shared signals for Explorer tabs.
 import { signal } from "nsh";
+import type { ReleaseNotesEntry } from "../releaseNotes";
 import {
   FileSystem,
   type DirListing,
@@ -50,6 +51,7 @@ export type KeyboardZone = "files" | "sidebar-grid" | "sidebar-favorites" | "sid
 export const HOME_VIEW_PATH = "home://";
 /** Virtual path representing the full-page Settings tab. */
 export const SETTINGS_VIEW_PATH = "settings://";
+export const RELEASE_NOTES_VIEW_PATH = "release-notes://";
 /** Virtual path representing the in-app Recycle Bin / Trash view. */
 export const TRASH_VIEW_PATH = "trash://";
 /** Virtual path representing the top-level Linux (WSL) distributions overview. */
@@ -63,10 +65,12 @@ export const diskTreeTargetFromPath = (path: string): string | null =>
 
 export const isHomeView = (path: string) => path === HOME_VIEW_PATH;
 export const isSettingsView = (path: string) => path === SETTINGS_VIEW_PATH;
+export const isReleaseNotesView = (path: string) => path === RELEASE_NOTES_VIEW_PATH;
+export const isAppPage = (path: string) => isSettingsView(path) || isReleaseNotesView(path);
 export const isTrashView = (path: string) => path === TRASH_VIEW_PATH;
 export const isLinuxView = (path: string) => path === LINUX_VIEW_PATH;
 export const isVirtualView = (path: string) =>
-  isHomeView(path) || isSettingsView(path) || isTrashView(path) || isDiskTreeView(path);
+  isHomeView(path) || isAppPage(path) || isTrashView(path) || isDiskTreeView(path);
 export const isNonDirectoryPath = (path: string) =>
   isVirtualView(path) ||
   isTagView(path) ||
@@ -185,6 +189,7 @@ export interface PaneState {
 
 export interface ExplorerTab {
   id: string;
+  releaseNotes?: ReleaseNotesEntry;
   pinned: boolean;
   dualPane: boolean;
   activePane: PaneId;
@@ -253,7 +258,7 @@ export function snapshotTab(tab: ExplorerTab): SavedTabSnapshot {
 }
 
 export function isTransientPath(path: string): boolean {
-  return isSettingsView(path) || isDiskTreeView(path) || isArchiveView(path);
+  return isAppPage(path) || isDiskTreeView(path) || isArchiveView(path);
 }
 
 export function wslDistroForPath(path: string): WslDistroItem | null {
@@ -375,7 +380,7 @@ export function orderPaneEntries(
 
 /** True when a path can live inside a Dual Pane split (excludes full-page virtual views). */
 export function isSplitEligiblePath(path: string): boolean {
-  return !isSettingsView(path) && !isTrashView(path) && !isDiskTreeView(path);
+  return !isAppPage(path) && !isTrashView(path) && !isDiskTreeView(path);
 }
 
 /** True when a tab can be dragged/merged into another tab as a Dual Pane side. */
@@ -400,6 +405,7 @@ export function resolveDefaultOpenPath(
 
 function paneTitle(path: string): string {
   if (isSettingsView(path)) return t("common.settings");
+  if (isReleaseNotesView(path)) return t("releaseNotes.fallbackTitle");
   if (isTrashView(path)) return t("common.recycleBin");
   if (isLinuxView(path)) return t("sidebar.wsl");
   const dtTarget = diskTreeTargetFromPath(path);

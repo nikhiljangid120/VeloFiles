@@ -3,6 +3,7 @@ import type { Point } from "nsh";
 import { batch, context, signal } from "nsh";
 import { DiskTree } from "disk-tree";
 import type { SortDir, SortKey } from "../format";
+import type { ReleaseNotesEntry } from "../releaseNotes";
 import { autoCalculateFolderSizes, type GridIconSize, type GroupByKey, type ViewMode } from "./prefs";
 import { createTabsStore, type CreateTabsStoreOptions, type TabsStore } from "./tabsFactory";
 import {
@@ -23,6 +24,7 @@ import {
   openExplorerWindow,
   openWindows,
   removeExplorerWindow,
+  silentTrayActive,
 } from "./windows";
 
 export * from "./tabsHelpers";
@@ -78,9 +80,9 @@ function runOnActiveTabsStore(fn: (store: TabsStore) => void) {
     fn(existing);
     return;
   }
-  // When a window was just opened from silent tray mode and hasn't mounted its TabsStore yet,
-  // defer the action until `registerTabsStore` runs so it targets the real window instead of fallback.
-  if (openWindows().some((w) => w.id === winId)) {
+  // Silent startup can queue release notes before the first window even exists.
+  // Wait for its real TabsStore instead of writing to the fallback store.
+  if (silentTrayActive() || openWindows().some((w) => w.id === winId)) {
     const queue = _pendingStoreCallbacks.get(winId) ?? [];
     queue.push(fn);
     _pendingStoreCallbacks.set(winId, queue);
@@ -357,6 +359,13 @@ export const openTrash = () => runOnActiveTabsStore((store) => store.openTrash()
 export const openNewTab = (path?: string, selectPath?: string) =>
   runOnActiveTabsStore((store) => store.openNewTab(path, selectPath));
 export const openSettings = () => runOnActiveTabsStore((store) => store.openSettings());
+export const openReleaseNotesTab = (entry: ReleaseNotesEntry) => runOnActiveTabsStore((store) => {
+  if (entry.source !== "post-update") return store.openReleaseNotesTab(entry);
+  // Opening a tab marks the session as edited. Let startup restore saved folders first.
+  void store.sessionReady.then(() => {
+    if (getTabsStore(store.windowId) === store) store.openReleaseNotesTab(entry);
+  });
+});
 export const closeSettings = () => currentTabsStore().closeSettings();
 export const openDiskTree = (targetPath?: string) => currentTabsStore().openDiskTree(targetPath);
 export const closeDiskTree = () => currentTabsStore().closeDiskTree();

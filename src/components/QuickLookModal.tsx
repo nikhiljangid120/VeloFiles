@@ -13,7 +13,6 @@ import {
   isPreviewableImage,
   isSvgEntry,
   kindLabel,
-  pathToFileUrl,
 } from "../format";
 import { createImageTransition, imageTransition, thumbnailKey } from "./preview/imageTransition";
 import { createRasterSource, imageRevision } from "./preview/rasterSource";
@@ -61,6 +60,7 @@ import { requestSettingsSection } from "./settings/settingsShared";
 interface QuickLookSnapshot {
   entry: FileEntry;
   data: FilePreviewResult;
+  source: "archive" | "builtin" | "plugin";
 }
 
 function recommendedPluginDisplayName(rec: RecommendedPluginMatch): string {
@@ -93,20 +93,18 @@ export function QuickLookModal() {
     void installedPlugins();
     rendererFor(target)?.revision();
     const inner = parseArchiveViewPath(target.path);
+    const limitBytes = previewTextMaxKb() * 1024;
     if (inner && inner.innerPath) {
       void archivePasswordsVersion();
+      const data = await FilePreview.inspectArchiveEntry(
+        inner.archivePath,
+        inner.innerPath,
+        limitBytes,
+        getArchivePassword(inner.archivePath),
+      );
+      return { entry: target, source: "archive", data };
     }
-    const limitBytes = previewTextMaxKb() * 1024;
-    const data =
-      inner && inner.innerPath
-        ? await FilePreview.inspectArchiveEntry(
-            inner.archivePath,
-            inner.innerPath,
-            limitBytes,
-            getArchivePassword(inner.archivePath),
-          )
-        : await inspectFileWithPlugins(target, limitBytes);
-    return { entry: target, data };
+    return { entry: target, ...await inspectFileWithPlugins(target, limitBytes) };
   });
 
   // Atomically commit new entry + preview payload together so header metadata and body swap in one frame.
@@ -249,13 +247,12 @@ export function QuickLookModal() {
   const localRaster = computed(() => {
     const snap = committed();
     if (
-      !snap ||
+      snap?.source !== "builtin" ||
       snap.data.mode !== "image" ||
       !isPreviewableImage(snap.entry) ||
-      isSvgEntry(snap.entry) ||
-      parseArchiveViewPath(snap.entry.path)
+      isSvgEntry(snap.entry)
     ) return null;
-    return snap.data.fileUrl === pathToFileUrl(snap.entry.path) ? snap.entry : null;
+    return snap.entry;
   });
   const rasterSource = createRasterSource(localRaster);
   const imageUrl = () => (localRaster() ? rasterSource() : activeData()?.fileUrl);

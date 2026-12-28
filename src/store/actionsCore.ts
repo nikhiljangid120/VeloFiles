@@ -1,5 +1,5 @@
 // Core per-window UI state, clipboard state, conflict prompt state, and concurrent transfer queue.
-import { batch, Clipboard, context, signal, type Signal } from "nsh";
+import { batch, Clipboard, context, platform, signal, type Signal } from "nsh";
 import { AlertDialog } from "nsh/base";
 import { Window } from "nsh/desktop";
 import {
@@ -264,31 +264,38 @@ let publishedSequence = 0;
 let progressErrorTimer: ReturnType<typeof setTimeout> | null = null;
 let confirmingQuit = false;
 
-function publishClipboard(next: ClipboardState | null, expected = 0) {
+let clipboardRevision = 0;
+
+async function publishClipboard(next: ClipboardState | null, expected = 0) {
+  const revision = ++clipboardRevision;
   const paths = next?.paths ?? [];
-  const result = OsShell.writeFileClipboard(paths, next?.mode === "cut", expected) as
-    | number
-    | Promise<number>;
-  if (typeof result === "number") {
-    publishedSequence = result;
-    if (publishedSequence) _systemClipboardFiles.set(paths);
-    systemClipboardSignatureAtInternalCopy = pathListSignature(_systemClipboardFiles());
-    _clipboard.set(next);
-    return;
+  const cutting = next?.mode === "cut";
+  let sequence = 0;
+  try {
+    const result = OsShell.writeFileClipboard(paths, cutting, expected) as number | Promise<number>;
+    if (typeof result === "number") {
+      sequence = result;
+    } else {
+      // A deferred publication must not leave the previous cut active.
+      publishedSequence = 0;
+      _clipboard.set(null);
+      sequence = await result;
+    }
+  } catch {
+    // Handle a failed bridge call like an unavailable clipboard.
   }
-  publishedSequence = 0;
-  _clipboard.set(next);
+  if (clipboardRevision !== revision) return;
+
+  publishedSequence = sequence;
+  if (sequence) _systemClipboardFiles.set(paths);
   systemClipboardSignatureAtInternalCopy = pathListSignature(_systemClipboardFiles());
-  if (result && typeof (result as Promise<number>).then === "function") {
-    void Promise.resolve(result).then((resolved) => {
-      if (_clipboard() !== next) return;
-      publishedSequence = typeof resolved === "number" ? resolved : 0;
-      if (publishedSequence) {
-        _systemClipboardFiles.set(paths);
-        systemClipboardSignatureAtInternalCopy = pathListSignature(_systemClipboardFiles());
-      }
-    });
+  // Only Windows can verify that a cut still owns the system clipboard.
+  if (cutting && platform.os === "windows" && !sequence) {
+    _clipboard.set(null);
+    return false;
   }
+  _clipboard.set(next);
+  return true;
 }
 
 // Never replay an old cut after the clipboard changed, even if the new
@@ -307,7 +314,7 @@ export function finishCut(clip: ClipboardState, processedPaths: readonly string[
   const processed = new Set(processedPaths);
   const remaining = clip.paths.filter((path) => !processed.has(path));
   const next = remaining.length ? { mode: "cut" as const, paths: remaining } : null;
-  if (publishedSequence) publishClipboard(next, publishedSequence);
+  if (publishedSequence) void publishClipboard(next, publishedSequence);
   else _clipboard.set(next);
 }
 
@@ -474,8 +481,9 @@ function pathListSignature(paths: readonly string[]): string {
 export async function refreshSystemClipboard(): Promise<string[]> {
   try {
     const before = _clipboard();
+    const revision = clipboardRevision;
     const uris = await Clipboard.readFiles();
-    if (_clipboard() !== before) return _systemClipboardFiles();
+    if (revision !== clipboardRevision || _clipboard() !== before) return [];
     const paths = fileUrlsToPaths(uris);
     _systemClipboardFiles.set(paths);
     const sig = pathListSignature(paths);
@@ -489,14 +497,15 @@ export async function refreshSystemClipboard(): Promise<string[]> {
     }
     return paths;
   } catch {
-    return _systemClipboardFiles();
+    // Cached paths may still be useful for the UI, never for a transfer.
+    return [];
   }
 }
 
 export function copySelected(overridePaths?: string[]) {
   const paths = (overridePaths ?? selectedPaths()).filter((p) => !isArchiveView(p));
   if (paths.length === 0) return;
-  publishClipboard({ mode: "copy", paths });
+  void publishClipboard({ mode: "copy", paths });
   showNotice(
     paths.length === 1
       ? t("actions.copiedOne")
@@ -510,15 +519,22 @@ export function copySelected(overridePaths?: string[]) {
 export function cutSelected(overridePaths?: string[]) {
   const paths = (overridePaths ?? selectedPaths()).filter((p) => !isArchiveView(p));
   if (paths.length === 0) return;
-  publishClipboard({ mode: "cut", paths });
-  showNotice(
-    paths.length === 1
-      ? t("actions.cutOne")
-      : t("actions.cutMany", { count: paths.length }),
-    false,
-    undefined,
-    { tone: "info" },
-  );
+  const ui = currentUi();
+  void publishClipboard({ mode: "cut", paths }).then((published) => {
+    if (published === undefined) return;
+    if (!published) {
+      showNotice(t("actions.cutFailed"), true, ui);
+      return;
+    }
+    showNotice(
+      paths.length === 1
+        ? t("actions.cutOne")
+        : t("actions.cutMany", { count: paths.length }),
+      false,
+      ui,
+      { tone: "info" },
+    );
+  });
 }
 
 // Retain the original paired API for callers without native task handles.

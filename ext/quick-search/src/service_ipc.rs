@@ -403,22 +403,28 @@ pub fn legacy_service_exe_path() -> std::path::PathBuf {
         .join("nsh-index-service.exe")
 }
 
-/// Locates the app-bundled `VeloFilesIndexService.exe` (next to the running app or dev build targets),
-/// excluding the installed `%ProgramData%` copy.
+// NSH preserves the project-relative windows.assets path under nsh/assets.
+fn service_asset(app_dir: &std::path::Path) -> std::path::PathBuf {
+    app_dir
+        .join("nsh/assets/ext/quick-search/target/release")
+        .join(SERVICE_EXE_NAME)
+}
+
+/// Locate the packaged service, excluding the installed ProgramData copy and
+/// any stale sibling left by an earlier installation.
 pub fn locate_bundled_service_binary() -> Option<std::path::PathBuf> {
     let mut candidates = Vec::new();
 
-    // 1. Next to the running app executable (packaged app distribution).
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            candidates.push(dir.join(SERVICE_EXE_NAME));
+            candidates.push(service_asset(dir));
         }
     }
 
     // Packaged releases must never elevate a binary found via the working directory.
     #[cfg(debug_assertions)]
     {
-        // 2. Development workspace release / debug builds (via compile-time crate manifest dir).
+        // Development builds use the crate's compile-time manifest directory.
         let manifest_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         candidates.push(
             manifest_dir
@@ -694,6 +700,17 @@ mod tests {
             name
         ));
         p
+    }
+
+    #[test]
+    fn packaged_service_matches_windows_asset_in_app_manifest() {
+        let manifest: serde_json::Value =
+            serde_json::from_str(include_str!("../../../nsh.json")).unwrap();
+        let app_dir = std::path::Path::new("VeloFiles");
+        let expected = super::service_asset(app_dir);
+        assert!(manifest["windows"]["assets"].as_array().unwrap().iter().any(|asset| {
+            app_dir.join("nsh/assets").join(asset.as_str().unwrap()) == expected
+        }));
     }
 
     #[test]

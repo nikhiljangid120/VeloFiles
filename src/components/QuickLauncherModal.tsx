@@ -1,3 +1,4 @@
+import { createListVisibility } from "./file-list/listVisibility";
 import { CompactButton } from "../ui/Button";
 import { colors } from "shadcn-nsh/theme";
 import { panelStyle, rowShape, rowState } from "../ui/chrome";
@@ -133,15 +134,13 @@ function LauncherKeys() {
   return null;
 }
 
-const ROW_HEIGHT = 46;
 const ROW_STEP = 48; // 46px row + 2px gap-0.5
-const LIST_PAD = 6;
 
 export function QuickLauncherPanel(props: { standalone?: boolean }) {
   let queryInput: InputRef | undefined;
   let resultsList: ListRef | undefined;
   let scrollTop = 0;
-  let viewportHeight = 380;
+  const visibility = createListVisibility();
   let focusTimers: ReturnType<typeof setTimeout>[] = [];
 
   const clearFocusTimers = () => {
@@ -192,15 +191,7 @@ export function QuickLauncherPanel(props: { standalone?: boolean }) {
       return;
     }
 
-    const itemTop = LIST_PAD + idx * ROW_STEP;
-    const itemBottom = itemTop + ROW_HEIGHT;
-    const viewH = viewportHeight > 0 ? viewportHeight : 380;
-
-    if (itemTop < scrollTop) {
-      resultsList.scrollToIndex({ index: idx, viewPosition: 0, animated: false });
-    } else if (itemBottom > scrollTop + viewH) {
-      resultsList.scrollToIndex({ index: idx, viewPosition: 1, animated: false });
-    }
+    visibility.reveal(resultsList, idx);
   });
 
   const statusLine = () => {
@@ -305,10 +296,9 @@ export function QuickLauncherPanel(props: { standalone?: boolean }) {
           each={launcherResults()}
           keyExtractor={(item) => item.id}
           estimatedItemSize={ROW_STEP}
-          onScroll={(e) => {
-            scrollTop = e.offset.y;
-            if (e.size.height > 0) viewportHeight = e.size.height;
-          }}
+          viewabilityConfig={{ itemVisibleThreshold: 1 }}
+          onViewableItemsChange={visibility.update}
+          onScroll={(e) => { scrollTop = e.offset.y; }}
           empty={
             <If when={!launcherAwaitingFirstFileResult()}>
               <View class="items-center justify-center gap-1.5 py-12 px-4">

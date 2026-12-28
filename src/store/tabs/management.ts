@@ -1,18 +1,22 @@
 import { batch } from "nsh";
+import type { ReleaseNotesEntry } from "../../releaseNotes";
 import { FileSystem } from "explorer-fs";
 import { diskTreeEnabled } from "../prefs";
 import {
   diskTreeTargetFromPath,
   diskTreeViewPath,
   HOME_VIEW_PATH,
+  isAppPage,
   isDiskTreeView,
   isNonDirectoryPath,
+  isReleaseNotesView,
   isSettingsView,
   isVirtualView,
   makePane,
   makeTab,
   MAX_CLOSED_TABS,
   nextTabId,
+  RELEASE_NOTES_VIEW_PATH,
   resolveDefaultOpenPath,
   SETTINGS_VIEW_PATH,
   snapshotTab,
@@ -71,6 +75,18 @@ export function createTabActions(
       return;
     }
     openNewTab(SETTINGS_VIEW_PATH);
+  }
+
+  function openReleaseNotesTab(entry: ReleaseNotesEntry) {
+    const existing = _tabs().find((tab) => isReleaseNotesView(tab.left.path));
+    const tab = existing ?? makeTab(RELEASE_NOTES_VIEW_PATH);
+    batch(() => {
+      const next = { ...tab, releaseNotes: entry };
+      _tabs.update((list) => existing
+        ? list.map((item) => item.id === tab.id ? next : item)
+        : [...list, next]);
+      selectTab(tab.id);
+    });
   }
 
   function closeSettings() {
@@ -193,7 +209,7 @@ export function createTabActions(
     const closed = list[idx];
     const nextList = list.filter((t) => t.id !== id);
     batch(() => {
-      if (closed.dualPane || !isSettingsView(closed.left.path)) {
+      if (closed.dualPane || !isAppPage(closed.left.path)) {
         _closedTabs.update((stack) =>
           [...stack, { ...snapshotTab(closed), index: idx }].slice(-MAX_CLOSED_TABS),
         );
@@ -218,7 +234,7 @@ export function createTabActions(
     for (let i = 0; i < list.length; i++) {
       const tab = list[i];
       if (shouldClose(tab, i)) {
-        if (tab.dualPane || !isSettingsView(tab.left.path)) {
+        if (tab.dualPane || !isAppPage(tab.left.path)) {
           closedEntries.push({ ...snapshotTab(tab), index: i });
         }
       } else {
@@ -435,6 +451,7 @@ export function createTabActions(
     const copy: ExplorerTab = {
       id: nextTabId(),
       pinned: false,
+      releaseNotes: src.releaseNotes,
       dualPane: src.dualPane,
       activePane: src.activePane,
       left: makePane(src.left.path),
@@ -451,6 +468,7 @@ export function createTabActions(
   return {
     openNewTab,
     openSettings,
+    openReleaseNotesTab,
     closeSettings,
     openDiskTree,
     closeDiskTree,

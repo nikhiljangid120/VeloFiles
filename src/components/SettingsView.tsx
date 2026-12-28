@@ -47,10 +47,31 @@ export function SettingsView() {
   const pluginsResetSeq = signal(0);
   const cpuCount = DiskTree.cpuCount();
   let scrollRef: ScrollRef | undefined;
-  let scrollY = initialSaved?.scrollY ?? 0;
-  let scrollRestoreLockUntil = scrollY > 0 ? Date.now() + 140 : 0;
-  let scrollTimer1: ReturnType<typeof setTimeout> | undefined;
-  let scrollTimer2: ReturnType<typeof setTimeout> | undefined;
+  let scrollY = requestedSettingsEntry() ? 0 : (initialSaved?.scrollY ?? 0);
+  const initialOffset = signal(0);
+  let pendingY = scrollY;
+  let viewportHeight = 0;
+  let contentHeight = 0;
+
+  // Layout may arrive before the plugin list. Apply the saved offset once,
+  // without feeding every subsequent scroll back into the native view.
+  const restoreWhenReady = () => {
+    if (!pendingY || !viewportHeight || contentHeight <= viewportHeight) return;
+    const target = pendingY;
+    pendingY = 0;
+    initialOffset.set(target);
+  };
+
+  const resetScroll = () => {
+    pendingY = 0;
+    scrollY = 0;
+    scrollRef?.scrollTo({ y: 0, animated: false });
+  };
+
+  const updateQuery = (query: string) => {
+    resetScroll();
+    filterQuery.set(query);
+  };
 
   const persistCurrentState = () => {
     patchSettingsTabState(initialKey, {
@@ -60,22 +81,14 @@ export function SettingsView() {
     });
   };
 
-  cleanup(() => {
-    if (scrollTimer1 !== undefined) clearTimeout(scrollTimer1);
-    if (scrollTimer2 !== undefined) clearTimeout(scrollTimer2);
-    clearRequestedSettingsSection();
-  });
+  cleanup(clearRequestedSettingsSection);
 
   effect(() => {
     persistCurrentState();
   });
 
   effect(() => {
-    const req = requestedSettingsEntry();
-    if (req) {
-      scrollY = 0;
-      scrollRef?.scrollTo({ y: 0, animated: false });
-    }
+    if (requestedSettingsEntry()) resetScroll();
   });
   const isSearching = () => filterQuery().trim().length > 0;
   const currentSectionMeta = () =>
@@ -133,8 +146,8 @@ export function SettingsView() {
           <SearchField
             testID="settings-search-input"
             value={filterQuery()}
-            onChange={filterQuery.set}
-            onClear={() => filterQuery.set("")}
+            onChange={updateQuery}
+            onClear={() => updateQuery("")}
             placeholder={t("settings.findSetting")}
             clearLabel={t("settings.clearSearch")}
           />
@@ -160,8 +173,7 @@ export function SettingsView() {
                     if (sec().id === "plugins") {
                       pluginsResetSeq.update((n) => n + 1);
                     }
-                    scrollY = 0;
-                    scrollRef?.scrollTo({ y: 0, animated: false });
+                    resetScroll();
                     persistCurrentState();
                   }}
                   style={navigationStyle()}
@@ -196,33 +208,29 @@ export function SettingsView() {
       <Scroll
         testID="settings-scroll-canvas"
         smoothWheel={smoothScrolling()}
-        ref={(r) => {
-          scrollRef = r;
-          const targetY = scrollY;
-          if (targetY > 0) {
-            scrollRestoreLockUntil = Date.now() + 140;
-            r.scrollTo({ y: targetY, animated: false });
-            if (scrollTimer1 !== undefined) clearTimeout(scrollTimer1);
-            if (scrollTimer2 !== undefined) clearTimeout(scrollTimer2);
-            scrollTimer1 = setTimeout(() => {
-              scrollTimer1 = undefined;
-              scrollRef?.scrollTo({ y: targetY, animated: false });
-            }, 0);
-            scrollTimer2 = setTimeout(() => {
-              scrollTimer2 = undefined;
-              scrollRef?.scrollTo({ y: targetY, animated: false });
-            }, 50);
-          }
+        ref={(r) => { scrollRef = r; }}
+        contentOffset={{ y: initialOffset() }}
+        onLayout={({ bounds }) => {
+          viewportHeight = bounds.size.height;
+          restoreWhenReady();
         }}
         onScroll={(e) => {
-          if (Date.now() < scrollRestoreLockUntil) return;
+          if (pendingY && e.offset.y === 0) return;
+          pendingY = 0;
           scrollY = Math.max(0, Math.round(e.offset.y));
           persistCurrentState();
         }}
         class="flex-1 min-w-0"
-        contentClass="w-full items-center px-8 py-6"
+        contentClass="w-full items-center px-8"
       >
-        <View testID="settings-content-column" class="w-full max-w-[760px] gap-5">
+        <View
+          testID="settings-content-column"
+          class="w-full max-w-[760px] gap-5 py-6"
+          onLayout={({ bounds }) => {
+            contentHeight = bounds.size.height;
+            restoreWhenReady();
+          }}
+        >
           {/* Page Heading */}
           <View class="gap-1">
             <Text role="header" variant="page" class="text-foreground">

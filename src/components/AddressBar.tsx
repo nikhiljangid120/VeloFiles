@@ -29,6 +29,8 @@ import {
   isHomeView,
   isLinuxView,
   isNonDirectoryPath,
+  isAppPage,
+  isReleaseNotesView,
   isSettingsView,
   isProviderPath,
   isTagView,
@@ -612,7 +614,9 @@ export function AddressBar(props: {
                                   <Text variant="detail" class="px-1 font-medium text-muted-foreground">
                                     {isSettingsView(currentPath())
                                       ? t("common.settings")
-                                      : t("common.home")}
+                                      : isReleaseNotesView(currentPath())
+                                        ? t("releaseNotes.fallbackTitle")
+                                        : t("common.home")}
                                   </Text>
                                 }
                               >
@@ -720,7 +724,7 @@ export function AddressBar(props: {
 
         <If
           when={
-            !isSettingsView(currentPath()) &&
+            !isAppPage(currentPath()) &&
             !isTrashView(currentPath()) &&
             !diskTreeTargetFromPath(currentPath()) &&
             (!isHomeView(currentPath()) || quickSearchEnabled())
@@ -829,24 +833,26 @@ export function AddressBar(props: {
       </View>
 
       <PluginViews slot="addressbar.trailing" />
-      <View class="flex-row items-center gap-0.5">
-        <IconButton
-          icon="columns-2"
-          accessibilityLabel={t("addressBar.dualPane")}
-          tooltip={dualPaneEnabled() ? t("addressBar.closeDualPane") : t("addressBar.dualPane")}
-          shortcut={shortcutLabel("dualPane")}
-          selected={dualPaneEnabled()}
-          onPress={toggleDualPane}
-        />
-        <IconButton
-          icon="panel-right"
-          accessibilityLabel={
-            detailsOpen() ? t("addressBar.hideDetailsPane") : t("addressBar.showDetailsPane")
-          }
-          selected={detailsOpen()}
-          onPress={toggleDetailsPane}
-        />
-      </View>
+      <If when={!isReleaseNotesView(currentPath())}>
+        <View class="flex-row items-center gap-0.5">
+          <IconButton
+            icon="columns-2"
+            accessibilityLabel={t("addressBar.dualPane")}
+            tooltip={dualPaneEnabled() ? t("addressBar.closeDualPane") : t("addressBar.dualPane")}
+            shortcut={shortcutLabel("dualPane")}
+            selected={dualPaneEnabled()}
+            onPress={toggleDualPane}
+          />
+          <IconButton
+            icon="panel-right"
+            accessibilityLabel={
+              detailsOpen() ? t("addressBar.hideDetailsPane") : t("addressBar.showDetailsPane")
+            }
+            selected={detailsOpen()}
+            onPress={toggleDetailsPane}
+          />
+        </View>
+      </If>
       <If when={editingPath() && suggestions().length > 0 && popupAnchor()}>
         {() => {
           const anchor = () => popupAnchor()!;

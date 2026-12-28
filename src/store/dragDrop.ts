@@ -3,7 +3,7 @@ import type { Point } from "nsh";
 import { signal, windowSize } from "nsh";
 import { Window } from "nsh/desktop";
 import { FileSystem, type TransferKind } from "explorer-fs";
-import { OsShell } from "os-shell";
+import { OsShell, type ExternalDragResult } from "os-shell";
 import { isArchiveView } from "../archivePath";
 import { t } from "../i18n";
 import { reservePaths } from "./pathConflicts";
@@ -66,8 +66,12 @@ const externalDragInFlight = signal<ActiveFileDrag | null>(null);
 export const isExternalDragInFlight = () => !!externalDragInFlight();
 export const nativeDragHasFolders = () => !!externalDragInFlight()?.dirPaths.length;
 export const fileDragEnabled = () => !externalDragInFlight();
-let activeExternalDragDone: Promise<void> | null = null;
-let recentExternalDrag: { paths: Set<string>; finishedAt: number | null } | null = null;
+type ExternalDrag = {
+  paths: Set<string>;
+  finishedAt: number | null;
+  result: Promise<ExternalDragResult | null>;
+};
+let recentExternalDrag: ExternalDrag | null = null;
 
 // Keep the native preview separate from activeFileDrag. Re-enabling NSH's
 // drag source while OLE owns capture would allow two drops for one gesture.
@@ -155,16 +159,11 @@ export function isRecentExternalDragPath(path: string): boolean {
 /**
  * When a file dragged out of one VeloFiles window is dropped onto another window
  * of the same instance, OLE DoDragDrop still holds the outbound write reservation
- * until the Drop callback returns. Wait for that reservation to settle first.
+ * until the Drop callback returns. Keep the result with its paths so a queued
+ * onFileDrop gets the same button-up modifiers even if OLE has already returned.
  */
-export function waitForExternalDragIfActive(paths: readonly string[]): Promise<void> | null {
-  if (!activeExternalDragDone || !recentExternalDrag || recentExternalDrag.finishedAt !== null) {
-    return null;
-  }
-  if (!paths.some((p) => recentExternalDrag!.paths.has(normalizePathKey(p)))) {
-    return null;
-  }
-  return activeExternalDragDone;
+export function externalDragResultFor(paths: readonly string[]) {
+  return paths.some(isRecentExternalDragPath) ? recentExternalDrag?.result : undefined;
 }
 
 export const activeFileDrag = () => {
@@ -324,41 +323,40 @@ function handoffToExternalFileDrag(drag: ActiveFileDrag) {
   }
   // Removing dragValue ends NSH's drag before OLE takes mouse capture.
   externalDragInFlight.set(drag);
-  recentExternalDrag = {
-    paths: new Set(paths.map(normalizePathKey)),
-    finishedAt: null,
-  };
   cancelFileDrag();
 
-  let dragPromise: Promise<{ effect: string; cancelled: boolean }>;
+  let dragPromise: Promise<ExternalDragResult>;
   try {
     dragPromise = Promise.resolve(OsShell.startExternalFileDrag(paths));
   } catch {
     release();
     externalHover.set(null);
     externalDragInFlight.set(null);
-    if (recentExternalDrag) recentExternalDrag.finishedAt = Date.now();
+    recentExternalDrag = null;
     return false;
   }
 
-  const done = dragPromise
+  const result = dragPromise
     .then((result) => {
       if (result && !result.cancelled) {
         invalidateFolderSizesForPaths(paths);
         bumpRefreshTickAllWindows();
       }
+      return result;
     })
-    .catch(() => {})
+    .catch(() => null)
     .finally(() => {
       release();
       externalHover.set(null);
       externalDragInFlight.set(null);
-      if (activeExternalDragDone === done) activeExternalDragDone = null;
-      if (recentExternalDrag) {
-        recentExternalDrag.finishedAt = Date.now();
-      }
+      dragRecord.finishedAt = Date.now();
     });
-  activeExternalDragDone = done;
+  const dragRecord: ExternalDrag = {
+    paths: new Set(paths.map(normalizePathKey)),
+    finishedAt: null,
+    result,
+  };
+  recentExternalDrag = dragRecord;
   return true;
 }
 

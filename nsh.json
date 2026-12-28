@@ -1,11 +1,14 @@
 {
   "name": "VeloFiles",
   "id": "io.github.shixiaozhong.velofiles",
-  "version": "0.6.1",
-  "build": 10,
+  "version": "0.7.0",
+  "build": 11,
   "icon": "assets/icon.png",
   "singleInstance": true,
   "windows": {
+    "assets": [
+      "ext/quick-search/target/release/VeloFilesIndexService.exe"
+    ],
     "removeOnUninstall": [
       "updates",
       "logs"

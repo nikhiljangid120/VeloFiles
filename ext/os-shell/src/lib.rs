@@ -293,10 +293,7 @@ impl OsShell {
         {
             blocking(move || drag_out::start_external_file_drag(paths))
                 .await
-                .unwrap_or(ExternalDragResult {
-                    effect: "none".to_owned(),
-                    cancelled: true,
-                })
+                .unwrap_or_else(|_| ExternalDragResult::cancelled())
         }
         #[cfg(target_arch = "wasm32")]
         {
@@ -316,8 +313,7 @@ impl OsShell {
         drag_out::can_continue_external_drag()
     }
 
-    /// Returns `true` while the physical Ctrl key is held (used to choose Copy vs Move when an
-    /// outbound VeloFiles OLE drag is dropped back onto a VeloFiles folder target).
+    /// Current physical Ctrl state. Use the drag result's controlAtDrop for completed drops.
     pub fn is_control_key_down() -> bool {
         drag_out::is_control_key_down()
     }

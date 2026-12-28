@@ -19,6 +19,18 @@ pub struct ExternalDragResult {
     pub effect: String,
     /// True when the drag was cancelled (Escape pressed, mouse not down, or dropped on invalid target).
     pub cancelled: bool,
+    /// Ctrl in OLE's button-up event. Unknown when the release wasn't observed.
+    pub control_at_drop: Option<bool>,
+}
+
+impl ExternalDragResult {
+    pub(crate) fn cancelled() -> Self {
+        Self {
+            effect: "none".to_owned(),
+            cancelled: true,
+            control_at_drop: None,
+        }
+    }
 }
 
 /// Pointer position relative to the receiving window's client area during an OLE drag.
@@ -146,7 +158,7 @@ mod win {
         DoDragDrop, IDropSource, IDropSource_Impl, IDropSourceNotify, IDropSourceNotify_Impl,
         OleInitialize, OleUninitialize,
     };
-    use windows::Win32::System::SystemServices::{MK_LBUTTON, MODIFIERKEYS_FLAGS};
+    use windows::Win32::System::SystemServices::{MK_CONTROL, MK_LBUTTON, MODIFIERKEYS_FLAGS};
     use windows::Win32::System::Threading::{
         AttachThreadInput, GetCurrentProcessId, GetCurrentThreadId,
     };
@@ -556,7 +568,7 @@ mod win {
 
     #[implement(IDropSource, IDropSourceNotify)]
     struct ExplorerDropSource {
-        user_dropped: Arc<AtomicBool>,
+        control_at_drop: Arc<OnceLock<bool>>,
     }
 
     impl IDropSourceNotify_Impl for ExplorerDropSource_Impl {
@@ -580,13 +592,12 @@ mod win {
             let async_escape =
                 unsafe { (GetAsyncKeyState(VK_ESCAPE.0 as i32) as u16 & 0x8000) != 0 };
             if fescapepressed.as_bool() || async_escape {
-                self.user_dropped.store(false, Ordering::Relaxed);
                 return DRAGDROP_S_CANCEL;
             }
-            let async_lbutton =
-                unsafe { (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0 };
-            if (grfkeystate.0 & MK_LBUTTON.0) == 0 || !async_lbutton {
-                self.user_dropped.store(true, Ordering::Relaxed);
+            // A physical key poll can already be ahead of the queued mouse event.
+            // Take both button and Ctrl from the same OLE event.
+            if (grfkeystate.0 & MK_LBUTTON.0) == 0 {
+                let _ = self.control_at_drop.set(grfkeystate.0 & MK_CONTROL.0 != 0);
                 return DRAGDROP_S_DROP;
             }
             S_OK
@@ -793,20 +804,14 @@ mod win {
             .filter(|p| !p.is_empty() && std::path::Path::new(p).exists())
             .collect();
         if paths.is_empty() {
-            return ExternalDragResult {
-                effect: "none".to_owned(),
-                cancelled: true,
-            };
+            return ExternalDragResult::cancelled();
         }
 
         // Only launch an OS modal drag loop while the physical left mouse button is actually held.
         // This guarantees headless/synthetic tests and already-released drags return immediately.
         let lbutton_down = unsafe { (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0 };
         if !lbutton_down {
-            return ExternalDragResult {
-                effect: "none".to_owned(),
-                cancelled: true,
-            };
+            return ExternalDragResult::cancelled();
         }
 
         // Run on a dedicated one-shot OLE STA thread so the NSH UI thread stays free to process
@@ -816,36 +821,24 @@ mod win {
             .spawn(move || run_drag_on_sta(&paths));
 
         match handle {
-            Ok(h) => h.join().unwrap_or(ExternalDragResult {
-                effect: "none".to_owned(),
-                cancelled: true,
-            }),
-            Err(_) => ExternalDragResult {
-                effect: "none".to_owned(),
-                cancelled: true,
-            },
+            Ok(h) => h.join().unwrap_or_else(|_| ExternalDragResult::cancelled()),
+            Err(_) => ExternalDragResult::cancelled(),
         }
     }
 
     fn run_drag_on_sta(paths: &[String]) -> ExternalDragResult {
         unsafe {
             if OleInitialize(None).is_err() {
-                return ExternalDragResult {
-                    effect: "none".to_owned(),
-                    cancelled: true,
-                };
+                return ExternalDragResult::cancelled();
             }
 
             let result = (|| -> ExternalDragResult {
                 let Ok(data_obj) = create_file_data_object(paths) else {
-                    return ExternalDragResult {
-                        effect: "none".to_owned(),
-                        cancelled: true,
-                    };
+                    return ExternalDragResult::cancelled();
                 };
-                let user_dropped = Arc::new(AtomicBool::new(false));
+                let control_at_drop = Arc::new(OnceLock::new());
                 let drop_source: IDropSource = ExplorerDropSource {
-                    user_dropped: Arc::clone(&user_dropped),
+                    control_at_drop: Arc::clone(&control_at_drop),
                 }
                 .into();
 
@@ -854,10 +847,7 @@ mod win {
                 // app). In both cases VeloFiles' own UI thread owns the live mouse-down gesture.
                 let sta_tid = GetCurrentThreadId();
                 let Some((source_hwnd, source_tid)) = resolve_drag_source_hwnd() else {
-                    return ExternalDragResult {
-                        effect: "none".to_owned(),
-                        cancelled: true,
-                    };
+                    return ExternalDragResult::cancelled();
                 };
                 let mut attached_tid: u32 = 0;
                 if source_tid != 0 && source_tid != sta_tid {
@@ -878,19 +868,18 @@ mod win {
                 // Re-check physical button after releasing capture in case user released mid-handoff.
                 let still_down = (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0;
                 let outcome = if !still_down {
-                    ExternalDragResult {
-                        effect: "none".to_owned(),
-                        cancelled: true,
-                    }
+                    ExternalDragResult::cancelled()
                 } else {
                     // Guard against lost mouse capture (e.g. Alt+Tab task switcher or button
                     // release mid-handoff) so SHDoDragDrop can never stall in GetMessageW.
                     let drag_done = Arc::new(AtomicBool::new(false));
                     let watchdog_done = Arc::clone(&drag_done);
+                    let observed_release = Arc::clone(&control_at_drop);
                     let watchdog = std::thread::Builder::new()
                         .name("velofiles-ole-watchdog".into())
                         .spawn(move || {
                             let mut released_ticks = 0u32;
+                            let mut synthetic_release = false;
                             while !watchdog_done.load(Ordering::Acquire) {
                                 std::thread::sleep(std::time::Duration::from_millis(30));
                                 if watchdog_done.load(Ordering::Acquire) {
@@ -903,6 +892,8 @@ mod win {
                                 if !lbutton_down || escape_down {
                                     released_ticks = released_ticks.saturating_add(1);
                                     if released_ticks == 3 {
+                                        // Our recovery WM_LBUTTONUP carries no real modifiers.
+                                        synthetic_release |= !escape_down && observed_release.get().is_none();
                                         wake_ole_drag_thread(sta_tid, escape_down);
                                     } else if released_ticks >= 8 && released_ticks % 4 == 0 {
                                         wake_ole_drag_thread(sta_tid, true);
@@ -911,6 +902,7 @@ mod win {
                                     released_ticks = 0;
                                 }
                             }
+                            synthetic_release
                         })
                         .ok();
 
@@ -926,7 +918,7 @@ mod win {
                     ) {
                         Ok(effect) => {
                             let did_drop =
-                                user_dropped.load(Ordering::Relaxed) || effect != DROPEFFECT_NONE;
+                                control_at_drop.get().is_some() || effect != DROPEFFECT_NONE;
                             (did_drop, effect)
                         }
                         Err(_) => {
@@ -944,9 +936,7 @@ mod win {
 
                     OLE_TARGET_HWND.store(0, Ordering::Release);
                     drag_done.store(true, Ordering::Release);
-                    if let Some(handle) = watchdog {
-                        let _ = handle.join();
-                    }
+                    let synthetic_release = watchdog.is_some_and(|handle| handle.join().unwrap_or(true));
 
                     ExternalDragResult {
                         effect: if dropped {
@@ -955,6 +945,7 @@ mod win {
                             "none".to_owned()
                         },
                         cancelled: !dropped,
+                        control_at_drop: control_at_drop.get().copied().filter(|_| dropped && !synthetic_release),
                     }
                 };
 
@@ -978,13 +969,33 @@ mod win {
         use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
 
         #[test]
+        fn ole_drop_uses_ctrl_from_button_up_not_previous_hover_or_live_keyboard() {
+            for (hover, release, expected) in [
+                (MK_LBUTTON, MK_CONTROL, true),
+                (MK_LBUTTON | MK_CONTROL, MODIFIERKEYS_FLAGS(0), false),
+            ] {
+                let control_at_drop = Arc::new(OnceLock::new());
+                let source: IDropSource = ExplorerDropSource {
+                    control_at_drop: Arc::clone(&control_at_drop),
+                }
+                .into();
+                unsafe {
+                    assert_eq!(source.QueryContinueDrag(false, hover), S_OK);
+                    assert_eq!(control_at_drop.get(), None);
+                    assert_eq!(source.QueryContinueDrag(false, release), DRAGDROP_S_DROP);
+                }
+                assert_eq!(control_at_drop.get(), Some(&expected));
+            }
+        }
+
+        #[test]
         fn drag_preview_uses_ole_target_client_even_when_hit_testing_misses() {
             use windows::Win32::Graphics::Gdi::ClientToScreen;
             use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, WS_POPUP};
             use windows_core::{Interface, w};
 
             let source: IDropSource = ExplorerDropSource {
-                user_dropped: Arc::new(AtomicBool::new(false)),
+                control_at_drop: Arc::new(OnceLock::new()),
             }
             .into();
             let notify: IDropSourceNotify = source.cast().unwrap();
@@ -1153,10 +1164,7 @@ pub fn start_external_file_drag(paths: Vec<String>) -> ExternalDragResult {
 
 #[cfg(not(windows))]
 pub fn start_external_file_drag(_paths: Vec<String>) -> ExternalDragResult {
-    ExternalDragResult {
-        effect: "none".to_owned(),
-        cancelled: true,
-    }
+    ExternalDragResult::cancelled()
 }
 
 #[cfg(windows)]

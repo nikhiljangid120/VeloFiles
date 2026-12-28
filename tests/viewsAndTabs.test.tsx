@@ -10,6 +10,8 @@ import {
   shouldMiddleClickCloseTab,
 } from "../src/components/tabBarInteractions";
 import {
+  betweenRows,
+  rowAtPoint,
   hitTestDetailsRows,
   hitTestGridRows,
   mergeMarqueeSelection,
@@ -1142,6 +1144,43 @@ test("AddressBar collapses overflowing ancestor breadcrumbs into a dropdown and 
   }
 });
 
+test("marquee from the row gutter keeps its start through auto-scroll and recycling", async () => {
+  const root = FileSystem.createDir(FileSystem.currentDir() + "\\.nsh", "marquee-scroll-" + Date.now());
+  try {
+    const names = Array.from({ length: 80 }, (_, i) => "row-" + String(i).padStart(2, "0") + ".txt");
+    for (const name of names) FileSystem.createFile(root, name);
+    const app = await open(APP_ENTRY, { ...DESKTOP, height: 520 });
+    await app.waitFor("App.tsx");
+    await enterFolder(app, root);
+    await app.waitFor("label:" + names[0]);
+    const list = app.layout("id:pane-left-list")!;
+    const gutter = "id:pane-left-row-gutter >> nth=2";
+    const start = app.layout(gutter)!;
+    const target = app.layout("label:" + names[2])!;
+    expect(start.y).toBe(target.y);
+    await app.dragAndHold(gutter, {
+      x: target.x + 40 - start.x - start.width / 2,
+      y: list.y + list.height - 2 - start.y - start.height / 2,
+    });
+    await app.waitFor("id:pane-left-marquee");
+    await app.waitUntil(() => app.layout("label:" + names[2]) === null);
+    await app.waitFor("78 selected", { timeout: 8000 });
+    await app.drop();
+    await app.waitFor("id:pane-left-marquee", { state: "gone" });
+    expect(app.shows("78 selected")).toBe(true);
+    expect(app.accessibility("label:" + names[79])?.selected).toBe(true);
+
+    // Exercise the actual file pane's selection-to-index mapping after recycling.
+    for (const [key, index] of [["home", 0], ["end", 79]] as const) {
+      await app.keyboard.press(key);
+      const label = "label:" + names[index];
+      await app.waitUntil(() => app.accessibility(label)?.selected === true && !app.layout(label)?.clipped);
+    }
+  } finally {
+    FileSystem.deleteEntries([root]);
+  }
+});
+
 test("marquee drag-selection selects multiple items in Details and Grid views and supports modifier modes", async () => {
   // 1. Unit checks for pure marquee geometry & modifier merge helpers
   const mkEntry = (name: string) => ({
@@ -1163,13 +1202,16 @@ test("marquee drag-selection selects multiple items in Details and Grid views an
     { kind: "entry" as const, id: e2.path, entry: e2 },
     { kind: "entry" as const, id: e3.path, entry: e3 },
   ];
-  // Group header is y=[2..28], e1=[28..56], e2=[56..84], e3=[84..112]
+  const frames = detailsRows.map((_, index) => ({
+    index, top: index ? index * 28 : 2, bottom: (index + 1) * 28,
+  }));
+  const range = betweenRows(rowAtPoint(frames, 30)!, rowAtPoint(frames, 80)!);
   expect(
-    hitTestDetailsRows(detailsRows, { left: 100, top: 30, right: 300, bottom: 80 }, { compact: false, rowWidth: 600 }),
+    hitTestDetailsRows(detailsRows, { left: 100, top: 30, right: 300, bottom: 80 }, range, 600),
   ).toEqual([e1.path, e2.path]);
   // Dragging exclusively inside right-hand empty gutter does not hit entry rows
   expect(
-    hitTestDetailsRows(detailsRows, { left: 650, top: 30, right: 750, bottom: 100 }, { compact: false, rowWidth: 600 }),
+    hitTestDetailsRows(detailsRows, { left: 650, top: 30, right: 750, bottom: 100 }, range, 600),
   ).toEqual([]);
 
   const gridRows = [{ kind: "items" as const, id: "row:0", items: [e1, e2, e3] }];
@@ -1177,7 +1219,8 @@ test("marquee drag-selection selects multiple items in Details and Grid views an
     hitTestGridRows(
       gridRows,
       { left: 10, top: 10, right: 260, bottom: 100 },
-      { compact: false, cols: 3, viewportWidth: 400, estimatedRowHeight: 164 },
+      { start: 0, end: 1 },
+      { compact: false, cols: 3, viewportWidth: 400 },
     ),
   ).toEqual([e1.path, e2.path]);
 

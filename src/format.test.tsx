@@ -8,6 +8,7 @@ import {
   displayEntryName,
   fileUrlsToPaths,
   fileUrlToPath,
+  pathToFileUrl,
   formatDate,
   formatDateWithSettings,
   groupEntries,
@@ -28,6 +29,30 @@ test("decodes file: URLs for Windows paths, Chinese filenames, and UNC shares", 
       "",
     ]),
   ).toEqual(["F:\\repos\\nsh-file-explorer\\App.tsx"]);
+});
+
+test("file URLs use canonical drives and UNC hosts and preserve literal filename characters", () => {
+  expect(pathToFileUrl("c:\\Users\\Demo User\\pic+#1%.png")).toBe(
+    "file:///C:/Users/Demo%20User/pic+%231%25.png",
+  );
+  const share = "\\\\server\\share\\文档.png";
+  const url = "file://server/share/%E6%96%87%E6%A1%A3.png";
+  expect(pathToFileUrl(share)).toBe(url);
+  expect(fileUrlsToPaths([url, "file:////server/share/文档.png", share])).toEqual([share]);
+  const literal = "C:\\Test\\a+b %2F#1.txt";
+  expect(fileUrlToPath(pathToFileUrl(literal))).toBe(literal);
+  expect(fileUrlToPath(literal)).toBe(literal);
+});
+
+test("drop and clipboard paths exclude invalid URLs and encoded separators", () => {
+  expect(fileUrlsToPaths([
+    "https://server/sample.txt",
+    "relative.txt",
+    "file:///C:/sample%2Ffile.txt",
+    "file:///C:/sample%5cfile.txt",
+    "file:///C:/sample%00file.txt",
+    "file:///C:/%FF",
+  ])).toEqual([]);
 });
 
 test("sorts folders by calculated size while keeping uncached folders ordered", () => {

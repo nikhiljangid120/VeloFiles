@@ -40,7 +40,7 @@ import { PropertiesDialog } from "./src/components/PropertiesDialog";
 import { OnboardingModal } from "./src/components/OnboardingModal";
 import { QuickLauncherModal, QuickLauncherPanel } from "./src/components/QuickLauncherModal";
 import { QuickLookModal } from "./src/components/QuickLookModal";
-import { ReleaseNotesModal } from "./src/components/ReleaseNotesModal";
+import { ReleaseNotesView } from "./src/components/ReleaseNotesView";
 import { ServiceUpdateBanner } from "./src/components/ServiceUpdateBanner";
 import { SettingsView } from "./src/components/SettingsView";
 import { ShelfPanel } from "./src/components/ShelfPanel";
@@ -63,7 +63,6 @@ import {
   cleanupWindowShelf,
   closeLauncher,
   closeOnboardingModal,
-  closeReleaseNotesModal,
   confirmQuitIfBusy,
   conflictPrompt,
   createTabsStore,
@@ -83,7 +82,8 @@ import {
   handoffActiveFileDrag,
   HOME_VIEW_PATH,
   isAutostartLaunchArgs,
-  isSettingsView,
+  isAppPage,
+  isReleaseNotesView,
   isTrashView,
   isUpdaterPackaged,
   isVirtualView,
@@ -281,7 +281,7 @@ function App(props: { windowId: string; onCloseWindow: () => void }) {
       <ResizablePanelGroup
         axis="horizontal"
         class="flex-1 min-h-0"
-        handleClass={`${isSettingsView(currentPath()) ? "my-3 rounded-full bg-border/60" : "bg-border"} group-hover:bg-primary/50 group-active:bg-primary transition-colors`}
+        handleClass={`${isAppPage(currentPath()) ? "my-3 rounded-full bg-border/60" : "bg-border"} group-hover:bg-primary/50 group-active:bg-primary transition-colors`}
         handleThumbClass="h-8 w-[3px] rounded-full bg-muted-foreground opacity-0 group-hover:opacity-50 transition"
         handleAccessibilityLabel={t("app.resizeSidebar")}
       >
@@ -308,7 +308,7 @@ function App(props: { windowId: string; onCloseWindow: () => void }) {
           >
             <AppErrorBoundary scope="workspace" onGoHome={() => navigate(HOME_VIEW_PATH)}>
               <If
-                when={isSettingsView(currentPath())}
+                when={isAppPage(currentPath())}
                 else={
                   <If
                     when={isTrashView(currentPath())}
@@ -410,12 +410,14 @@ function App(props: { windowId: string; onCloseWindow: () => void }) {
                   </If>
                 }
               >
-                <SettingsView />
+                <If when={isReleaseNotesView(currentPath())} else={<SettingsView />}>
+                  <ReleaseNotesView />
+                </If>
               </If>
               <TransferProgressBanner onHeightChange={(height) => transferHeight.set(height)} />
               <If
                 when={
-                  !isSettingsView(currentPath()) &&
+                  !isAppPage(currentPath()) &&
                   !isTrashView(currentPath()) &&
                   !diskTreeTargetFromPath(currentPath())
                 }
@@ -438,7 +440,6 @@ function App(props: { windowId: string; onCloseWindow: () => void }) {
       <AppErrorBoundary scope="launcher">
         <QuickLauncherModal />
       </AppErrorBoundary>
-      <ReleaseNotesModal />
       <OnboardingModal />
       <ExtensionDialog windowId={props.windowId} />
       <PluginAccessDialog windowId={props.windowId} />
@@ -468,7 +469,6 @@ function ExplorerWindow(props: { spec: ExplorerWindowSpec; onQuitRequested: () =
     unregisterWindowActionUi(spec.id, actionUi);
     cleanupWindowDrags(spec.id);
     cleanupWindowShelf(spec.id);
-    closeReleaseNotesModal(spec.id);
     closeOnboardingModal(spec.id);
   });
 

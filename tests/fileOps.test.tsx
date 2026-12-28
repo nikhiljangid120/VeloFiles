@@ -4,7 +4,7 @@ import { FileSystem } from "explorer-fs";
 import { OsShell, type SystemIconRequest, type TrashItem } from "os-shell";
 import { renameSelectionEnd } from "../src/components/InlineRenameInput";
 import { formatBytes, pathToFileUrl } from "../src/format";
-import { createExternalDrop } from "../src/components/file-list/fileListInteractions";
+import { CLICK_TO_RENAME_DELAY_MS, createExternalDrop } from "../src/components/file-list/fileListInteractions";
 import { createFolderOnlyHover } from "../src/components/externalDrop";
 import { findMatchingTrashItem } from "../src/store/actionsHistory";
 import { APP_ENTRY, DESKTOP, enterFolder } from "./testHelpers";
@@ -66,6 +66,34 @@ test("does not move a file after another app replaces the cut", async () => {
     await app.waitUntil(() => reads > before);
     expect((await FileSystem.listDir(dest, true)).entries.length).toBe(0);
     expect((await FileSystem.listDir(root, true)).entries.some((e) => e.name === "sample.txt")).toBe(true);
+  } finally {
+    FileSystem.deleteEntries([root]);
+  }
+});
+
+test("a failed Windows cut cannot turn an external copy of the same path into a move", async () => {
+  const root = FileSystem.createDir(FileSystem.currentDir() + "\\.nsh", "failed-cut-" + Date.now());
+  try {
+    const dest = FileSystem.createDir(root, "destination");
+    const file = FileSystem.createFile(root, "sample.txt");
+    const app = await open(APP_ENTRY, {
+      ...DESKTOP,
+      modules: {
+        "os-shell": { "OsShell.writeFileClipboard": 0 },
+        nsh: { "Clipboard.readFiles": () => [pathToFileUrl(file)] },
+      },
+    });
+    await app.waitFor("App.tsx");
+    await enterFolder(app, root);
+    await app.waitFor("label:sample.txt");
+    await app.press("label:sample.txt");
+    await app.keyboard.press("mod+x");
+    await app.waitFor("Could not cut items. Try again.");
+    await enterFolder(app, dest);
+    await app.waitFor("This folder is empty");
+    await app.keyboard.press("mod+v");
+    await app.waitFor("label:sample.txt");
+    expect((await FileSystem.listDir(root, true)).entries.some((e) => e.path === file)).toBe(true);
   } finally {
     FileSystem.deleteEntries([root]);
   }
@@ -1764,14 +1792,19 @@ test("native folder drag shows both folder hints before leaving the file pane", 
   }
 });
 
-test("starts native OLE drag immediately on real Windows desktop local file drags", async () => {
+async function checkNativeFolderDrop(
+  controlAtDrop: boolean | null,
+  liveCtrl: boolean,
+  finishFirst: boolean,
+  expected: "copy" | "move",
+) {
   const curDir = FileSystem.currentDir();
   const root = FileSystem.createDir(curDir + "\\.nsh", "drag-out-immediate-e2e-" + Date.now());
+  let finishExternalDrag = () => {};
   try {
     const dest = FileSystem.createDir(root, "target");
     const file = FileSystem.createFile(root, "instant-drag.txt");
     let handedOffPaths: string[] = [];
-    let finishExternalDrag = () => {};
 
     const app = await open(APP_ENTRY, {
       ...DESKTOP,
@@ -1780,11 +1813,12 @@ test("starts native OLE drag immediately on real Windows desktop local file drag
           "OsShell.startExternalFileDrag": (paths: string[]) => {
             handedOffPaths = paths;
             return new Promise((resolve) => {
-              finishExternalDrag = () => resolve({ effect: "copy", cancelled: false });
+              // NSH can return COPY to OLE even for a same-drive move.
+              finishExternalDrag = () => resolve({ effect: "copy", cancelled: false, controlAtDrop });
             });
           },
           "OsShell.canContinueExternalDrag": true,
-          "OsShell.isControlKeyDown": false,
+          "OsShell.isControlKeyDown": liveCtrl,
         },
       },
     });
@@ -1800,15 +1834,37 @@ test("starts native OLE drag immediately on real Windows desktop local file drag
     expect(app.shows("id:sidebar-favorites-drop-hint")).toBe(false);
     await app.drop();
 
-    // Dropping the same self-dragged file onto a subfolder on the same drive moves it once OLE settles.
+    // The JS drop callback may run either side of the native promise settling.
+    if (finishFirst) {
+      finishExternalDrag();
+      await app.wait(50);
+    }
     await app.dropFiles("label:target", [pathToFileUrl(file)]);
-    finishExternalDrag();
-    await app.waitUntil(() => app.texts().some((t) => t.includes("Moved 1 item to")));
+    if (!finishFirst) finishExternalDrag();
+    const notice = expected === "copy" ? "Copied 1 item to" : "Moved 1 item to";
+    await app.waitUntil(() => app.texts().some((t) => t.includes(notice)));
     expect(await directoryNames(dest)).toEqual(["instant-drag.txt"]);
-    expect(await directoryNames(root)).toEqual(["target"]);
+    expect(await directoryNames(root)).toEqual(expected === "copy" ? ["instant-drag.txt", "target"] : ["target"]);
   } finally {
+    finishExternalDrag();
     FileSystem.deleteEntries([root]);
   }
+}
+
+test("native OLE drop moves on the same drive even if Ctrl is pressed after release", async () => {
+  await checkNativeFolderDrop(false, true, false, "move");
+});
+
+test("native OLE drop copies when Ctrl is released before the drop callback", async () => {
+  await checkNativeFolderDrop(true, false, false, "copy");
+});
+
+test("native OLE drop retains Ctrl for a callback delivered after OLE settles", async () => {
+  await checkNativeFolderDrop(true, false, true, "copy");
+});
+
+test("native OLE drop preserves the source when release modifiers are unknown", async () => {
+  await checkNativeFolderDrop(null, false, false, "copy");
 });
 
 for (const mode of ["Details", "List", "Small icons", "Columns view"]) {
@@ -1941,8 +1997,9 @@ test("supports slow-second-click inline rename while preserving double-click, mu
     const subDir = FileSystem.createDir(root, "sub-folder");
     FileSystem.createFile(subDir, "inside.txt");
 
-    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-    const app = await open(APP_ENTRY, DESKTOP);
+    const app = await open(APP_ENTRY, { ...DESKTOP, clock: {} });
+    const clock = app.clock!;
+    const afterRenameDelay = CLICK_TO_RENAME_DELAY_MS + 50;
     await app.waitFor("App.tsx");
     await enterFolder(app, root);
     await app.waitFor("label:note.txt");
@@ -1952,7 +2009,7 @@ test("supports slow-second-click inline rename while preserving double-click, mu
     // 1. First click selects note.txt without triggering inline rename
     await app.press("label:note.txt");
     await app.waitFor("1 selected");
-    await sleep(500);
+    await app.wait(afterRenameDelay);
     expect(app.shows("id:inline-rename-input")).toBe(false);
 
     // 2. Slow second click on the sole-selected item opens inline rename after the double-click window
@@ -1961,12 +2018,16 @@ test("supports slow-second-click inline rename while preserving double-click, mu
     await app.keyboard.press("escape");
     await app.waitFor("id:inline-rename-input", { state: "gone" });
 
-    // 3. Opening Quick Look (Space) during the 450ms window prevents inline rename from firing behind/over it
-    await sleep(460);
+    // 3. Keep Space inside the pending rename window even if CI stalls between steps.
+    await app.wait(afterRenameDelay);
+    clock.pause();
     await app.press("label:note.txt");
+    await clock.runFor(CLICK_TO_RENAME_DELAY_MS / 2);
+    expect(app.shows("id:inline-rename-input")).toBe(false);
     await app.keyboard.press("space");
+    clock.resume();
     await app.waitFor("id:quick-look-modal");
-    await sleep(520);
+    await app.wait(afterRenameDelay);
     expect(app.shows("id:inline-rename-input")).toBe(false);
     expect(app.shows("id:quick-look-modal")).toBe(true);
     await app.keyboard.press("escape");
@@ -1977,10 +2038,10 @@ test("supports slow-second-click inline rename while preserving double-click, mu
     await app.press("label:other.txt");
     await app.keyboard.up("ctrl");
     await app.waitFor("2 selected");
-    await sleep(460);
+    await app.wait(afterRenameDelay);
     await app.press("label:note.txt");
     await app.waitFor("1 selected");
-    await sleep(520);
+    await app.wait(afterRenameDelay);
     expect(app.shows("id:inline-rename-input")).toBe(false);
 
     // 5. Fast double-click on a folder opens it rather than entering inline rename

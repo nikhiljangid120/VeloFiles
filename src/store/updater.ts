@@ -32,7 +32,8 @@ import {
   type UpdateProxyPreset,
   type UpdateRouteMode,
 } from "./prefs";
-import { currentWindowId, openWindowCount, silentTrayActive } from "./windows";
+import { openReleaseNotesTab } from "./tabs";
+import { openWindowCount, silentTrayActive } from "./windows";
 
 export type UpdateStatus =
   | "idle"
@@ -132,7 +133,6 @@ const _installQueuedOnQuit = signal(false);
 const _cancellingDownload = signal(false);
 const _lastUpdateCheckAt = signal<number | null>(null);
 const _lastUpdateCheckSource = signal<string>("GitHub");
-const _releaseNotesModal = signal<{ windowId: string; entry: ReleaseNotesEntry } | null>(null);
 
 let _startupCheckScheduled = false;
 let _startupCheckTimer: ReturnType<typeof setTimeout> | null = null;
@@ -283,12 +283,6 @@ export const installQueuedOnQuit = () => _installQueuedOnQuit();
 export const updateCancelling = () => _cancellingDownload();
 export const lastUpdateCheckAt = () => _lastUpdateCheckAt();
 export const lastUpdateCheckSource = () => _lastUpdateCheckSource();
-export const releaseNotesModal = (windowId?: string): ReleaseNotesEntry | null => {
-  const cur = _releaseNotesModal();
-  if (!cur) return null;
-  const winId = windowId ?? currentWindowId();
-  return cur.windowId === winId ? cur.entry : null;
-};
 
 /** Builds the canonical GitHub Release tag URL for `version`. */
 export function githubReleaseUrlForVersion(version: string): string {
@@ -345,56 +339,32 @@ async function persistPendingReleaseNotes(update: AppUpdate | null): Promise<voi
   }
 }
 
-/** Opens the What's New / Release Notes dialog for the supplied entry in the calling window. */
-export function openReleaseNotesModal(
-  entry: ReleaseNotesEntry,
-  windowId: string = currentWindowId(),
-): void {
-  _releaseNotesModal.set({ windowId, entry });
-}
-
-/** Closes the Release Notes dialog. */
-export function closeReleaseNotesModal(windowId?: string): void {
-  const cur = _releaseNotesModal();
-  if (!cur) return;
-  if (!windowId || cur.windowId === windowId) {
-    _releaseNotesModal.set(null);
-  }
-}
-
-/** Opens the Release Notes dialog for the currently installed app version. */
+/** Opens the release notes tab for the currently installed app version. */
 export function openCurrentReleaseNotes(): void {
   const ver = nshManifest.version;
   const bundled = getBundledReleaseNotes(ver, activeUpdateLocale());
-  _releaseNotesModal.set({
-    windowId: currentWindowId(),
-    entry: {
-      version: ver,
-      date: bundled?.date,
-      notes: bundled?.notes ?? "",
-      url: githubReleaseUrlForVersion(ver),
-      source: "current",
-    },
+  openReleaseNotesTab({
+    version: ver,
+    date: bundled?.date,
+    notes: bundled?.notes ?? "",
+    url: githubReleaseUrlForVersion(ver),
+    source: "current",
   });
 }
 
-/** Opens the Release Notes dialog for the discovered update (when available or ready). */
+/** Opens the release notes tab for the discovered update (when available or ready). */
 export function openAvailableReleaseNotes(): void {
   const upd = _availableUpdate();
   if (!upd) {
     openCurrentReleaseNotes();
     return;
   }
-  _releaseNotesModal.set({
-    windowId: currentWindowId(),
-    entry: {
-      version: upd.version,
-      notes: (upd.notes ?? "").trim(),
-      url: githubReleaseUrlForVersion(upd.version),
-      source: "available",
-    },
+  openReleaseNotesTab({
+    version: upd.version,
+    notes: (upd.notes ?? "").trim(),
+    url: githubReleaseUrlForVersion(upd.version),
+    source: "available",
   });
-  void refreshAvailableUpdateLocale();
 }
 
 /**
@@ -416,16 +386,6 @@ export async function refreshAvailableUpdateLocale(): Promise<void> {
     batch(() => {
       _availableUpdate.set(refreshed);
       _availableUpdateLocale.set(targetLocale);
-      const modal = _releaseNotesModal();
-      if (modal && modal.entry.source === "available" && modal.entry.version === refreshed.version) {
-        _releaseNotesModal.set({
-          windowId: modal.windowId,
-          entry: {
-            ...modal.entry,
-            notes: (refreshed.notes ?? "").trim(),
-          },
-        });
-      }
     });
   } catch (err) {
     logWarn("updater", "Failed to refresh localized update notes", err);
@@ -434,8 +394,7 @@ export async function refreshAvailableUpdateLocale(): Promise<void> {
 
 /**
  * Checks whether the app just upgraded from a previous version and, if so, automatically
- * presents the What's New release notes dialog once. First-time installs record the version
- * silently without popping a modal.
+ * opens the What's New tab once. First-time installs record the version silently.
  */
 export async function checkPostUpdateReleaseNotes(): Promise<void> {
   if (_postUpdateChecked) return;
@@ -483,15 +442,12 @@ export async function checkPostUpdateReleaseNotes(): Promise<void> {
       !notesMatchLocale(pendingNotes, activeLocale);
     const notes = (preferBundledLocalized ? bundled?.notes : pendingNotes || bundled?.notes) || "";
     if (notes || pending) {
-      _releaseNotesModal.set({
-        windowId: currentWindowId(),
-        entry: {
-          version: currentVersion,
-          date: pending?.date ?? bundled?.date,
-          notes,
-          url: pending?.url ?? githubReleaseUrlForVersion(currentVersion),
-          source: "post-update",
-        },
+      openReleaseNotesTab({
+        version: currentVersion,
+        date: pending?.date ?? bundled?.date,
+        notes,
+        url: pending?.url ?? githubReleaseUrlForVersion(currentVersion),
+        source: "post-update",
       });
     }
   } catch {
@@ -983,6 +939,5 @@ export function resetUpdaterStateForTest(): void {
     _cancellingDownload.set(false);
     _lastUpdateCheckAt.set(null);
     _lastUpdateCheckSource.set("GitHub");
-    _releaseNotesModal.set(null);
   });
 }

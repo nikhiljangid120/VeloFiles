@@ -3,7 +3,6 @@ import type { LanguagePreference } from "../../i18n";
 import {
   BUNDLED_FONT_FAMILY,
   DEFAULT_FONT_SIZE,
-  FONT_SIZE_PRESETS,
   MAX_FONT_SIZE,
   MIN_FONT_SIZE,
   type AccentColor,
@@ -36,7 +35,7 @@ export type UpdateProxyPreset = "gh-proxy.com" | "gh-proxy.org" | "ghfast.top" |
 export const BUILTIN_UPDATE_PROXIES = ["gh-proxy.com", "gh-proxy.org", "ghfast.top"] as const;
 export const PREVIEW_TEXT_LIMIT_PRESETS: readonly PreviewTextLimitKb[] = [256, 512, 1024, 2048];
 export type { AccentColor, FontFamilyPreference, LanguagePreference, ThemePreference };
-export { BUNDLED_FONT_FAMILY, DEFAULT_FONT_SIZE, FONT_SIZE_PRESETS, MAX_FONT_SIZE, MIN_FONT_SIZE };
+export { BUNDLED_FONT_FAMILY, DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE };
 
 export interface FavoriteFolder {
   id?: string;

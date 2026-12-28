@@ -416,8 +416,22 @@ mod tests {
         assert!(FilePreview::can_preview_image(".webp".into()));
         assert!(!FilePreview::can_preview_image("rs".into()));
 
-        let url = inspect::path_to_file_url(r"C:\Users\Demo User\pic #1.png");
-        assert_eq!(url, "file:///C:/Users/Demo%20User/pic%20%231.png");
+        #[cfg(windows)]
+        {
+            assert_eq!(
+                inspect::path_to_file_url(r"c:\Users\Demo User\pic+#1%.png"),
+                "file:///C:/Users/Demo%20User/pic+%231%25.png"
+            );
+            assert_eq!(
+                inspect::path_to_file_url(r"\\server\share\文档.png"),
+                "file://server/share/%E6%96%87%E6%A1%A3.png"
+            );
+        }
+        #[cfg(unix)]
+        assert_eq!(
+            inspect::path_to_file_url("/tmp/Demo User/pic+#1%.png"),
+            "file:///tmp/Demo%20User/pic+%231%25.png"
+        );
     }
 
     #[test]

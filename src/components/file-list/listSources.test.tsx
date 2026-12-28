@@ -10,6 +10,8 @@ import {
 import {
   estimateDetailsContentHeight,
   estimateGridContentHeight,
+  betweenRows,
+  rowAtPoint,
   hitTestDetailsRows,
   hitTestGridRows,
 } from "./marqueeSelection";
@@ -60,7 +62,8 @@ test("flat Details and Grid ReadonlyListSource lazily index 25,000 entries and h
   const detailsHits = hitTestDetailsRows(
     detailsSrc,
     { left: 20, top: hitTop, right: 200, bottom: hitBottom },
-    { compact: false, rowWidth: 600 },
+    { start: hitStartRow, end: hitStartRow + 3 },
+    600,
   );
   expect(detailsHits).toEqual([
     "C:\\HugeDir\\file_10000.txt",
@@ -85,7 +88,8 @@ test("flat Details and Grid ReadonlyListSource lazily index 25,000 entries and h
   const gridHits = hitTestGridRows(
     gridSrc,
     { left: 16, top: gridRowY, right: 120, bottom: gridRowY + 40 },
-    { compact: false, cols: 5, viewportWidth: 600, estimatedRowHeight: 100 },
+    { start: 2000, end: 2001 },
+    { compact: false, cols: 5, viewportWidth: 600 },
   );
   expect(gridHits).toEqual(["C:\\HugeDir\\file_10000.txt"]);
 });
@@ -181,4 +185,30 @@ test("grouped Details and Grid ReadonlyListSource resolve group headers and entr
   });
   expect(collapsedGrid.findEntryRowIndex("C:\\HugeDir\\file_00000.txt")).toBe(-1);
   expect(collapsedGrid.findEntryRowIndex("C:\\HugeDir\\file_00011.txt")).toBe(4);
+});
+
+test("marquee retains its starting boundary across recycling and reads only the hit rows", () => {
+  const mounted = [
+    { index: 89999, top: -12, bottom: 16 },
+    { index: 90000, top: 24, bottom: 72 },
+    { index: 90001, top: 80, bottom: 108 },
+  ];
+  const anchor = rowAtPoint(mounted, 20)!;
+  expect(betweenRows(anchor, rowAtPoint(mounted, 24)!)).toEqual({ start: 90000, end: 90000 });
+  expect(betweenRows(anchor, rowAtPoint(mounted, 8)!)).toEqual({ start: 89999, end: 90000 });
+  const range = betweenRows(anchor, rowAtPoint(mounted, 72)!);
+  const reads: number[] = [];
+  const entry = makeEntries(1)[0];
+  const rows = {
+    length: 100000,
+    at(i: number) {
+      reads.push(i);
+      return { kind: "entry" as const, id: String(i), entry };
+    },
+  };
+  expect(hitTestDetailsRows(rows, { left: 10, right: 20, top: 20, bottom: 72 }, range, 600)).toEqual([entry.path]);
+  expect(reads).toEqual([90000]);
+  const recycled = [{ index: 90100, top: -2, bottom: 26 }];
+  expect(betweenRows(anchor, rowAtPoint(recycled, 5)!)).toEqual({ start: 90000, end: 90101 });
+  expect(rowAtPoint(mounted, 180)).toEqual({ start: 90002, end: 90002 });
 });

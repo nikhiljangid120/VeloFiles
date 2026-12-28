@@ -1,6 +1,6 @@
 import {
   defineTheme, parseCssColorToRgba, selectTheme, withSystemAccent,
-  type AppTheme,
+  type AppTheme, type ThemePatch,
 } from "shadcn-nsh/theme";
 import apple from "shadcn-nsh/themes/apple";
 import hero from "shadcn-nsh/themes/heroui";
@@ -22,6 +22,28 @@ export function isDesignTheme(value: unknown): value is DesignTheme {
 }
 
 const presets = { winui, classic: gallery, apple, shadcn, material, heroui: hero };
+
+const controlOverrides: Partial<Record<DesignTheme, ThemePatch["controls"]>> = {
+  classic: {
+    list: { item: { hover: "muted", selected: "accent", selectedHover: "accent" } },
+    slider: {
+      thumb: {
+        size: { pointer: 18 },
+        dragging: { pointer: 20 },
+        shadow: "0 1px 2px oklch(from {scrim} l c h / 0.28), 0 2px 4px oklch(from {scrim} l c h / 0.18)",
+      },
+    },
+  },
+  shadcn: { slider: { thumb: { edge: "border" } } },
+  // HeroUI's stock rail is as tall as the thumb and shares its edge color.
+  heroui: {
+    slider: {
+      height: { pointer: 6, touch: 8 },
+      band: { pointer: 28 },
+      thumb: { edge: "border" },
+    },
+  },
+};
 
 type Palette = Record<string, string>;
 const classic = buildExplorerTheme("system", "blue").cssVars;
@@ -107,9 +129,7 @@ export function resolveDesignTheme(
   // shadcn-nsh's system watcher cannot recompile away the extra roles.
   const resolved = defineTheme({
     id, label: legacy ? "VeloFiles Classic" : base.label, extends: source.spec, accent: "theme",
-    ...(legacy ? { controls: { list: { item: {
-      hover: "muted", selected: "accent", selectedHover: "accent",
-    } } } } as const : {}),
+    controls: controlOverrides[id],
     tokens: {
       light: overrides("light"), dark: overrides("dark"),
       font: { sans: resolveThemeFontStack(family) ?? "system-ui" },

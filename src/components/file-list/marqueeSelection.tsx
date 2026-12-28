@@ -41,7 +41,7 @@ const SCROLLBAR_GUARD_PX = 14;
 const AUTO_SCROLL_EDGE_PX = 30;
 const AUTO_SCROLL_INTERVAL_MS = 16;
 const BLANK_PRESS_SUPPRESS_MS = 150;
-const DEFAULT_GROUP_HEADER_HEIGHT = 26;
+const DEFAULT_GROUP_HEADER_HEIGHT = 36; // GroupSectionHeader h-9
 
 const lastMarqueeEndByPane = new Map<string, number>();
 
@@ -198,186 +198,85 @@ function rowAt<T>(rows: RowCollection<T>, index: number): T {
   return Array.isArray(rows) ? rows[index] : (rows as ReadonlyListSource<T>).at(index);
 }
 
-function knownGroupCount<T>(rows: RowCollection<T>): number | null {
-  if (!Array.isArray(rows) && "groupCount" in rows && typeof (rows as { groupCount?: unknown }).groupCount === "number") {
-    return (rows as { groupCount: number }).groupCount;
+export interface MountedRow {
+  index: number;
+  top: number;
+  bottom: number;
+}
+
+// A point in a gap is a boundary, not a hit. Keep both bounds so a drag can
+// reverse direction after its starting cell has been recycled.
+export interface RowRange {
+  start: number;
+  end: number; // exclusive
+}
+
+export function rowAtPoint(rows: readonly MountedRow[], y: number): RowRange | null {
+  if (!rows.length) return null;
+  for (const row of rows) {
+    if (y <= row.top) return { start: row.index, end: row.index };
+    if (y < row.bottom) return { start: row.index, end: row.index + 1 };
   }
-  return null;
+  const end = rows[rows.length - 1].index + 1;
+  return { start: end, end };
+}
+
+export function betweenRows(anchor: RowRange, cursor: RowRange): RowRange {
+  return { start: Math.min(anchor.start, cursor.start), end: Math.max(anchor.end, cursor.end) };
 }
 
 export function hitTestDetailsRows(
   rows: RowCollection<DetailsListRow>,
   rect: Rect,
-  opts: {
-    compact: boolean;
-    rowWidth: number;
-    measuredHeights?: ReadonlyMap<string, number>;
-  },
+  range: RowRange,
+  rowWidth: number,
 ): string[] {
-  // Matches FileDetailsList <List contentClass="px-2 py-0.5 gap-0">
-  const padX = 8;
-  const padTop = 2;
-  const entryLeft = padX;
-  const entryRight = padX + opts.rowWidth;
-
-  if (rect.right <= entryLeft || rect.left >= entryRight) {
-    return [];
-  }
-
-  const defaultEntryH = opts.compact ? 24 : 28;
   const hits: string[] = [];
-
-  // Fast O(visible hits) path for large flat ungrouped directories when uniform row height holds.
-  const hasMeasured = (opts.measuredHeights?.size ?? 0) > 0;
-  const groups = knownGroupCount(rows);
-  if (!hasMeasured && groups === 0) {
-    const startIdx = Math.max(0, Math.floor((rect.top - padTop) / defaultEntryH));
-    for (let i = startIdx; i < rows.length; i++) {
-      const y = padTop + i * defaultEntryH;
-      if (y >= rect.bottom) break;
-      const row = rowAt(rows, i);
-      if (row.kind === "entry" && y + defaultEntryH > rect.top) {
-        hits.push(row.entry.path);
-      }
-    }
-    return hits;
-  }
-
-  let y = padTop;
-  for (let i = 0; i < rows.length; i++) {
+  if (rect.right <= 8 || rect.left >= 8 + rowWidth) return hits;
+  for (let i = range.start; i < Math.min(rows.length, range.end); i++) {
     const row = rowAt(rows, i);
-    const h =
-      opts.measuredHeights?.get(row.id) ??
-      (row.kind === "group" ? DEFAULT_GROUP_HEADER_HEIGHT : defaultEntryH);
-    const rowBottom = y + h;
-    if (row.kind === "entry" && rowBottom > rect.top && y < rect.bottom) {
-      hits.push(row.entry.path);
-    }
-    y = rowBottom;
-    if (y >= rect.bottom) break;
+    if (row.kind === "entry") hits.push(row.entry.path);
   }
-
   return hits;
 }
 
-export function estimateDetailsContentHeight(
-  rows: RowCollection<DetailsListRow>,
-  compact: boolean,
-  measuredHeights?: ReadonlyMap<string, number>,
-): number {
-  const defaultEntryH = compact ? 24 : 28;
-  const groups = knownGroupCount(rows);
-  if (groups !== null && rows.length > 2000) {
-    return 4 + groups * DEFAULT_GROUP_HEADER_HEIGHT + (rows.length - groups) * defaultEntryH;
-  }
-  let total = 4; // py-0.5 top + bottom
-  for (let i = 0; i < rows.length; i++) {
-    const row = rowAt(rows, i);
-    total +=
-      measuredHeights?.get(row.id) ??
-      (row.kind === "group" ? DEFAULT_GROUP_HEADER_HEIGHT : defaultEntryH);
-  }
-  return total;
+// Only used to start auto-scroll before the first native content-size report.
+export function estimateDetailsContentHeight(rows: { length: number; groupCount: number }, compact: boolean): number {
+  return 4 + rows.groupCount * DEFAULT_GROUP_HEADER_HEIGHT + (rows.length - rows.groupCount) * (compact ? 24 : 28);
 }
 
 export function hitTestGridRows(
   rows: RowCollection<GridListRow>,
   rect: Rect,
-  opts: {
-    compact: boolean;
-    cols: number;
-    viewportWidth: number;
-    estimatedRowHeight: number;
-    measuredHeights?: ReadonlyMap<string, number>;
-  },
+  range: RowRange,
+  opts: { compact: boolean; cols: number; viewportWidth: number; colGap?: number },
 ): string[] {
-  // Matches FileGridList <List contentClass={compact ? "p-2 gap-1.5" : "p-3 gap-2"}> and row gap-2.
   const padX = opts.compact ? 8 : 12;
-  const padTop = opts.compact ? 8 : 12;
-  const rowGap = opts.compact ? 6 : 8;
-  const colGap = 8;
+  const colGap = opts.colGap ?? 8;
   const cols = Math.max(1, opts.cols);
-  const innerWidth = Math.max(0, opts.viewportWidth - padX * 2);
-  if (innerWidth <= 0) return [];
-  const cellWidth = (innerWidth - colGap * (cols - 1)) / cols;
+  const cellWidth = (opts.viewportWidth - padX * 2 - colGap * (cols - 1)) / cols;
   if (cellWidth <= 0) return [];
 
   const hits: string[] = [];
-  const hasMeasured = (opts.measuredHeights?.size ?? 0) > 0;
-  const groups = knownGroupCount(rows);
-  const uniformStep = opts.estimatedRowHeight + rowGap;
-
-  if (!hasMeasured && groups === 0 && uniformStep > 0) {
-    const startIdx = Math.max(0, Math.floor((rect.top - padTop) / uniformStep));
-    for (let i = startIdx; i < rows.length; i++) {
-      const y = padTop + i * uniformStep;
-      if (y >= rect.bottom) break;
-      const row = rowAt(rows, i);
-      if (row.kind === "items" && y + opts.estimatedRowHeight > rect.top) {
-        for (let c = 0; c < row.items.length; c++) {
-          const cellLeft = padX + c * (cellWidth + colGap);
-          const cellRight = cellLeft + cellWidth;
-          if (rect.left < cellRight && rect.right > cellLeft) {
-            hits.push(row.items[c].path);
-          }
-        }
-      }
-    }
-    return hits;
-  }
-
-  let y = padTop;
-  for (let i = 0; i < rows.length; i++) {
+  for (let i = range.start; i < Math.min(rows.length, range.end); i++) {
     const row = rowAt(rows, i);
-    const h =
-      opts.measuredHeights?.get(row.id) ??
-      (row.kind === "group" ? DEFAULT_GROUP_HEADER_HEIGHT : opts.estimatedRowHeight);
-    const rowBottom = y + h;
-
-    if (row.kind === "items" && rowBottom > rect.top && y < rect.bottom) {
-      for (let c = 0; c < row.items.length; c++) {
-        const cellLeft = padX + c * (cellWidth + colGap);
-        const cellRight = cellLeft + cellWidth;
-        if (rect.left < cellRight && rect.right > cellLeft) {
-          hits.push(row.items[c].path);
-        }
-      }
+    if (row.kind !== "items") continue;
+    for (let c = 0; c < row.items.length; c++) {
+      const left = padX + c * (cellWidth + colGap);
+      if (rect.left < left + cellWidth && rect.right > left) hits.push(row.items[c].path);
     }
-
-    y = rowBottom + rowGap;
-    if (y >= rect.bottom) break;
   }
-
   return hits;
 }
 
 export function estimateGridContentHeight(
-  rows: RowCollection<GridListRow>,
+  rows: { length: number; groupCount: number },
   compact: boolean,
   estimatedRowHeight: number,
-  measuredHeights?: ReadonlyMap<string, number>,
 ): number {
-  const padY = compact ? 8 : 12;
-  const rowGap = compact ? 6 : 8;
-  const groups = knownGroupCount(rows);
-  if (groups !== null && rows.length > 2000) {
-    const gaps = rows.length > 1 ? (rows.length - 1) * rowGap : 0;
-    return (
-      padY * 2 +
-      groups * DEFAULT_GROUP_HEADER_HEIGHT +
-      (rows.length - groups) * estimatedRowHeight +
-      gaps
-    );
-  }
-  let total = padY * 2;
-  for (let i = 0; i < rows.length; i++) {
-    const row = rowAt(rows, i);
-    total +=
-      measuredHeights?.get(row.id) ??
-      (row.kind === "group" ? DEFAULT_GROUP_HEADER_HEIGHT : estimatedRowHeight);
-    if (i > 0) total += rowGap;
-  }
-  return total;
+  const gaps = Math.max(0, rows.length - 1) * (compact ? 6 : 8);
+  return (compact ? 16 : 24) + gaps + rows.groupCount * DEFAULT_GROUP_HEADER_HEIGHT
+    + (rows.length - rows.groupCount) * estimatedRowHeight;
 }
 
 export function hitTestCompactListColumns(
@@ -425,7 +324,7 @@ export function hitTestCompactListColumns(
 export interface MarqueeControllerOptions {
   pane: () => PaneId;
   getListRef: () => ListRef | undefined;
-  hitTest: (contentRect: Rect, viewportWidth: number) => string[];
+  hitTest: (contentRect: Rect, viewportWidth: number, range: RowRange) => string[];
   estimateContentHeight: () => number;
   horizontal?: boolean;
 }
@@ -457,7 +356,23 @@ export function createMarqueeController(opts: MarqueeControllerOptions) {
   let activeMode: MarqueeMode = "replace";
   let initialSelection: string[] = [];
   let autoScrollTimer: ReturnType<typeof setInterval> | null = null;
-  let pendingMeasure: Promise<boolean> | null = null;
+  const cells = new Map<ViewRef, () => number>();
+  let mounted: MountedRow[] = [];
+  let anchorRow: RowRange | null = null;
+  let anchorOffset = 0;
+  let measurement = 0;
+
+  // Only measure while dragging. onLayout is relative to the recycled cell
+  // (always y=0), whereas measure() includes scroll offsets in page coordinates.
+  const measureRows = async () => {
+    const frames = await Promise.all(Array.from(cells, async ([ref, index]) => {
+      const at = index();
+      const m = await ref.measure().catch(() => null);
+      if (!m || !cells.has(ref) || index() !== at || m.bounds.size.height <= 0) return null;
+      return { index: at, top: m.pagePosition.y, bottom: m.pagePosition.y + m.bounds.size.height };
+    }));
+    return frames.filter((row): row is MountedRow => row !== null).sort((a, b) => a.index - b.index);
+  };
 
   const stopAutoScroll = () => {
     if (autoScrollTimer !== null) {
@@ -511,7 +426,14 @@ export function createMarqueeController(opts: MarqueeControllerOptions) {
     if (params.updateVisual) {
       visualRect.set(vis);
     }
-    const hits = opts.hitTest(contentRect, viewportW);
+    let range: RowRange = { start: 0, end: 0 };
+    if (!opts.horizontal) {
+      anchorRow ??= rowAtPoint(mounted, params.anchorY);
+      const cursor = rowAtPoint(mounted, clamp(params.curY, originY, originY + viewportH));
+      if (!anchorRow || !cursor) return;
+      range = betweenRows(anchorRow, cursor);
+    }
+    const hits = opts.hitTest(contentRect, viewportW, range);
     const merged = mergeMarqueeSelection(params.initial, hits, params.mode);
     setSelection(merged, opts.pane(), {
       anchor: merged[0] ?? null,
@@ -534,9 +456,34 @@ export function createMarqueeController(opts: MarqueeControllerOptions) {
     });
   };
 
+  const updateRows = async (refresh = false) => {
+    const version = ++measurement;
+    const [frames, ready] = await Promise.all([
+      opts.horizontal ? [] : measureRows(),
+      refresh ? refreshOrigin() : hasOrigin,
+    ]);
+    if (!ready || version !== measurement || !active) return;
+    mounted = frames;
+    if (!opts.horizontal) {
+      const firstMeasure = !anchorRow;
+      anchorRow ??= rowAtPoint(mounted, anchorPageY);
+      // Keep the overlay attached to the press as rows above it change size.
+      // A gap is already an insertion boundary and has no row of its own.
+      if (anchorRow && anchorRow.start !== anchorRow.end) {
+        const index = anchorRow.start;
+        const frame = mounted.find((row) => row.index === index);
+        if (frame) {
+          if (firstMeasure) anchorOffset = anchorPageY - frame.top;
+          startScrollTop = scrollTop + frame.top + anchorOffset - anchorPageY;
+        }
+      }
+    }
+    recompute();
+  };
+
   const stepAutoScroll = () => {
     const axisSize = opts.horizontal ? viewportW : viewportH;
-    if (!active || !hasOrigin || axisSize <= 0) return;
+    if (!active || !hasOrigin || axisSize <= 0 || (!opts.horizontal && !anchorRow)) return;
     const rel = opts.horizontal ? currentPageX - originX : currentPageY - originY;
     let delta = 0;
     if (rel < AUTO_SCROLL_EDGE_PX) {
@@ -548,35 +495,40 @@ export function createMarqueeController(opts: MarqueeControllerOptions) {
     }
     if (delta === 0) return;
 
-    const totalSize = Math.max(measuredContentH, opts.estimateContentHeight());
+    const totalSize = measuredContentH || opts.estimateContentHeight();
     const maxScroll = Math.max(0, totalSize - axisSize);
     const nextScroll = clamp(scrollTop + delta, 0, maxScroll);
     if (Math.abs(nextScroll - scrollTop) < 0.5) return;
 
-    scrollTop = nextScroll;
     opts.getListRef()?.scrollToOffset({ offset: nextScroll, animated: false });
-    recompute();
   };
 
   const finish = () => {
     active = false;
+    mounted = [];
     stopAutoScroll();
     visualRect.set(null);
   };
 
   const cancel = () => {
     sessionGen++;
-    finish();
+    if (active) finish();
   };
 
   cleanup(() => {
+    cells.clear();
     sessionGen++;
     active = false;
+    mounted = [];
     stopAutoScroll();
   });
 
   return {
     visualRect,
+    trackRow(ref: ViewRef, index: () => number) {
+      cells.set(ref, index);
+      cleanup(() => cells.delete(ref));
+    },
     setContainerRef: (ref: ViewRef | undefined) => {
       containerRef = ref;
       if (ref) {
@@ -586,7 +538,8 @@ export function createMarqueeController(opts: MarqueeControllerOptions) {
     onContainerLayout: (w: number, h: number) => {
       if (w > 0) viewportW = w;
       if (h > 0) viewportH = h;
-      void refreshOrigin();
+      if (active) void updateRows(true);
+      else void refreshOrigin();
     },
     onScroll: (offset: number, viewExtent: number, contentExtent: number) => {
       scrollTop = Math.max(0, offset);
@@ -595,20 +548,19 @@ export function createMarqueeController(opts: MarqueeControllerOptions) {
         else viewportH = viewExtent;
       }
       if (contentExtent > 0) measuredContentH = contentExtent;
-      if (active) {
-        recompute();
-      }
+      if (active) void updateRows();
     },
     resetScroll: () => {
       scrollTop = 0;
       measuredContentH = 0;
-      if (active) cancel();
+      cancel();
     },
     markEntryTouchStart: () => {
       entryPressed = true;
     },
     cancel,
     onTouchStartCapture: (e: GestureResponderEvent) => {
+      sessionGen++;
       clearMarqueeEnded(opts.pane());
       entryPressed = false;
       touchStartPageX = e.pageX;
@@ -625,7 +577,7 @@ export function createMarqueeController(opts: MarqueeControllerOptions) {
       if (Math.hypot(g.dx, g.dy) <= DRAG_ACTIVATION_PX) return false;
       // Avoid hijacking scrollbar drags on the overflow edge.
       if (hasOrigin && viewportW > 0 && viewportH > 0) {
-        const totalSize = Math.max(measuredContentH, opts.estimateContentHeight());
+        const totalSize = measuredContentH || opts.estimateContentHeight();
         if (opts.horizontal) {
           if (totalSize > viewportW + 1 && g.y0 - originY >= viewportH - SCROLLBAR_GUARD_PX) {
             return false;
@@ -639,9 +591,10 @@ export function createMarqueeController(opts: MarqueeControllerOptions) {
     onResponderTerminationRequest: () => false,
     onResponderGrant: (e: GestureResponderEvent) => {
       active = true;
-      const gen = ++sessionGen;
-      anchorPageX = touchStartPageX || e.pageX;
-      anchorPageY = touchStartPageY || e.pageY;
+      anchorRow = null;
+      mounted = [];
+      anchorPageX = touchStartPageX;
+      anchorPageY = touchStartPageY;
       currentPageX = e.pageX;
       currentPageY = e.pageY;
       startScrollTop = scrollTop;
@@ -652,15 +605,7 @@ export function createMarqueeController(opts: MarqueeControllerOptions) {
       stopAutoScroll();
       autoScrollTimer = setInterval(stepAutoScroll, AUTO_SCROLL_INTERVAL_MS);
 
-      if (hasOrigin) {
-        recompute();
-      }
-      pendingMeasure = refreshOrigin().then((ok) => {
-        if (ok && active && gen === sessionGen) {
-          recompute();
-        }
-        return ok;
-      });
+      void updateRows(true);
       return true;
     },
     onResponderMove: (e: GestureResponderEvent) => {
@@ -686,15 +631,14 @@ export function createMarqueeController(opts: MarqueeControllerOptions) {
         mode: activeMode,
         initial: initialSelection,
       };
-      if (hasOrigin) {
+      // Resolve the final frame even for a quick drag released before the
+      // first measurement, or immediately after an auto-scroll step.
+      void Promise.all([opts.horizontal ? [] : measureRows(), hasOrigin || refreshOrigin()]).then(([frames, ok]) => {
+        if (!ok || snapshot.gen !== sessionGen) return;
+        mounted = frames;
         applySelectionForState({ ...snapshot, updateVisual: false });
-      } else if (pendingMeasure) {
-        void pendingMeasure.then((ok) => {
-          if (ok && snapshot.gen === sessionGen) {
-            applySelectionForState({ ...snapshot, updateVisual: false });
-          }
-        });
-      }
+        mounted = [];
+      });
       markMarqueeEnded(opts.pane());
       finish();
       requestPaneFocus();

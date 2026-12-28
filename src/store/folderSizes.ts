@@ -10,7 +10,6 @@ export interface CachedFolderSize {
 }
 
 const MAX_CACHE_ENTRIES = 2000;
-const FOLDER_SIZE_POLL_MS = 50;
 
 const sizeCache = new Map<string, CachedFolderSize>();
 const _folderSizesVersion = signal(0);
@@ -18,7 +17,9 @@ const _calculatingPaths = signal<Record<string, boolean>>({});
 // Non-reactive ref-counted mirror so effects calling `calculateFolderSizes` never subscribe
 // to `_calculatingPaths` (which would otherwise form a reactive read/write feedback loop).
 const calculatingKeyCounts = new Map<string, number>();
-const channels = createJobChannels("folderSize", FOLDER_SIZE_POLL_MS);
+const channels = createJobChannels("folderSize", (id, notify) =>
+  FileSystem.onFolderSizeProgress(id, notify),
+);
 
 function normalizeKey(path: string): string {
   return path.trim().replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
@@ -169,7 +170,7 @@ export function clearFolderSizeCache() {
   _folderSizesVersion.update((n) => n + 1);
 }
 
-/** Stops all active folder-size timers/workers cleanly on shutdown or reset. */
+/** Stops all active folder-size subscriptions and workers on shutdown or reset. */
 export function cleanupFolderSizeJobs() {
   channels.stopAll();
   calculatingKeyCounts.clear();

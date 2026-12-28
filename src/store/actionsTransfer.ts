@@ -12,7 +12,6 @@ import {
   type TransferPair,
   type TransferPlanItem,
 } from "explorer-fs";
-import { OsShell } from "os-shell";
 import { isArchiveView } from "../archivePath";
 import { fileUrlsToPaths, folderTitleFromPath } from "../format";
 import { localizeNativeError, t } from "../i18n";
@@ -36,7 +35,7 @@ import {
 } from "./actionsCore";
 import { historyRecord, pushUndo, reversiblePairs } from "./actionsHistory";
 import { extractSelectedArchiveItems } from "./actionsArchive";
-import { isRecentExternalDragPath, nativeDragMode, waitForExternalDragIfActive } from "./dragDrop";
+import { externalDragResultFor, isRecentExternalDragPath, nativeDragMode } from "./dragDrop";
 
 export interface TransferBatchOutcome {
   completed: TransferPair[];
@@ -433,14 +432,16 @@ export function importDroppedFiles(uris: readonly string[], destDir: string) {
     return true;
   });
   if (!paths.length) return;
-  const fromSelfOle = paths.every((p) => isRecentExternalDragPath(p));
-  const ctrlHeld =
-    typeof OsShell.isControlKeyDown === "function" && OsShell.isControlKeyDown() === true;
-  const kind = fromSelfOle ? nativeDragMode(paths, destDir, ctrlHeld) : "copy";
-  const pendingDrag = waitForExternalDragIfActive(paths);
-  if (pendingDrag) {
-    void pendingDrag.then(() => transferEntries(kind, paths, destDir, origin));
+  const drag = externalDragResultFor(paths);
+  if (!drag) {
+    void transferEntries("copy", paths, destDir, origin);
     return;
   }
-  void transferEntries(kind, paths, destDir, origin);
+  const fromSelfOle = paths.every(isRecentExternalDragPath);
+  void drag.then((result) => {
+    if (!result || result.cancelled) return;
+    // Never infer a move from a late key poll or a missing button-up event.
+    const kind = fromSelfOle ? nativeDragMode(paths, destDir, result.controlAtDrop ?? true) : "copy";
+    return transferEntries(kind, paths, destDir, origin);
+  });
 }

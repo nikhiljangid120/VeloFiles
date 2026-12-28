@@ -12,12 +12,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [Plugin SDK 0.1.0](docs/EXTENSIONS.md) supports independent plugin projects, 20 UI slots, commands, events, per-plugin storage, versioned services and sandboxed Rust computation. All ten official plugins now use the SDK. UI extensions target API 1.0. Update older UI packages before use.
 - The explorer now builds without plugin sources. Signed manifests declare composable native capabilities, workspace tools and migrations. Only official VeloFiles plugins are accepted. Each plugin can ship independently from the same repository.
 
+## [0.7.0] - 2026-12-27
+
+### Added
+- **Six interface styles** — Choose WinUI (the default), VeloFiles Classic, Apple, shadcn, Material or HeroUI in Settings → Appearance. Color mode and accent color are saved separately.
+- **Live font preview** — Use the system font size or choose a size from 12 to 18. Drag the slider for a live preview and release it to save.
+- **New documents and shortcuts** — Create blank Word, Excel and PowerPoint files, bitmaps, Markdown, CSV and JSON files from the New menu. Create a Windows shortcut to a file or folder without leaving VeloFiles.
+- **Address bar drops** — Drag files onto a parent folder in the address bar to move them up the folder tree. Hold Ctrl when dropping to keep the originals.
+
 ### Changed
-- Upgraded NSH to 0.11.1 for fixes to keyboard focus after menu actions, multi-window shortcuts and local image caching.
+- **File and folder pickers** — Browse or enter a path in VeloFiles when choosing an extraction folder, a shortcut target, a custom terminal, wallpaper or folders for Smart Collections and Smart Organizer.
+- **Task status** — The bottom bar now lists only active tasks and failures. Completed and cancelled tasks no longer accumulate.
+- **Search index service** — The service now has its own version. An upgrade backs up the previous service, checks that the new version responds and attempts to restore the backup if the upgrade fails.
+- **Plugins** — Official plugins can ship independently of the app. Installation progress is easier to read, and cancelling an installation no longer makes the panel flicker.
 
 ### Fixed
-- **Network folder listing stuck reloading on SMB/NAS shares**: Windows change notifications that fail immediately (some NAS shares answer every `ReadDirectoryChangesW` request with `ERROR_MORE_DATA`) made the directory watcher reconnect every 250 ms, continually marking the folder dirty so large folders never finished loading. The watcher now stops quietly when notifications are unavailable, uses a 64 KB change buffer and keeps backoff for missing roots, and panes coalesce watcher refreshes while a listing is still loading.
-- **Stable click selection in file lists**: Clicking a file or folder no longer rebuilds the row source of virtualized Details, List, Columns and Grid views, so the clicked card stays under the pointer instead of shifting or re-rendering while thumbnails are still loading.
+- **Ctrl-drag on Windows** — Releasing Ctrl immediately after the mouse button could turn a copy into a move. VeloFiles now uses the Ctrl state at mouse release and keeps the source if that state is unavailable.
+- **Cut and paste** — VeloFiles discards stale clipboard reads and rejects unconfirmed cuts to prevent unintended moves.
+- **SMB and NAS folders** — Fixed a reload loop that could prevent large network folders from opening when a share rejected change notifications. Refreshes are combined while a folder loads.
+- **File selection** — Items stay under the pointer when clicked while thumbnails are loading in Details, List, Columns and Grid views.
+- **Windows launches** — Fixed how VeloFiles handles the default File Explorer icon and repeated launches just after restoring from the tray. Settings now explain when Win+E requires VeloFiles to be running.
+- **Focus and previews** — NSH 0.11.1 improves keyboard focus after menu actions, shortcuts across windows and local image caching. File previews now handle special characters in paths more reliably.
 
 ## [0.6.1] - 2026-12-24
 

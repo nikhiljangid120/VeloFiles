@@ -136,7 +136,7 @@ export function DetailsPane() {
     const entry = primarySelectedEntry();
     if (!entry || !provider) return null;
     provider.revision();
-    return inspectFileWithPlugins(entry, 1024);
+    return (await inspectFileWithPlugins(entry, 1024)).data;
   });
 
   const rasterSource = createRasterSource(() => {

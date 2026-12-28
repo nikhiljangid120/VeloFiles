@@ -78,6 +78,7 @@ export function createTabsStore(options: CreateTabsStoreOptions) {
     bumpRefreshTick: state.bumpRefreshTick,
     setEditingPath: state.setEditingPath,
     ...sorting,
+    sessionReady: session.sessionReady,
     stopTabSessionTimer: session.stopTabSessionTimer,
     flushTabSession: session.flushTabSession,
     paneGlobalSearchMeta: search.paneGlobalSearchMeta,

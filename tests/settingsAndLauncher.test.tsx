@@ -2,6 +2,7 @@
 import { expect, open, test } from "nsh/test";
 import { FileSystem } from "explorer-fs";
 import { OsShell } from "os-shell";
+import manifest from "../nsh.json";
 import { folderTitleFromPath } from "../src/format";
 import { formatError } from "../src/logger";
 import { getBundledReleaseNotes, parseReleaseNotesMarkdown } from "../src/releaseNotes";
@@ -356,8 +357,24 @@ test("uses bundled Noto Sans SC by default, enumerates system fonts, and scales 
   // Bundled Noto Sans SC remains as CJK fallback behind the selected system font
   expect(app.spanStyle("text:Home").fontFamily ?? "").toContain("Noto Sans SC");
 
-  // Switch font size via preset pill and fine + stepper and verify live native setFontScale() scaling
-  await app.press("id:font-size-option-16");
+  // The scale has seven stops, from 12px through 18px.
+  const slider = "id:font-size-slider";
+  const thumb = "label:Font size";
+  const canvas = app.layout("id:settings-scroll-canvas")!;
+  const savedSize = () => JSON.parse(app.storage()["explorer.prefs.v1"] ?? "{}").fontSize;
+  expect(app.accessibility(thumb)?.role).toBe("adjustable");
+  await app.wheel("id:settings-scroll-canvas", { y: app.layout(slider)!.y - canvas.y - canvas.height / 2 });
+  const rail = app.layout(slider)!;
+  const travel = rail.width - app.layout(thumb)!.width;
+  await app.dragAndHold(thumb, { x: travel / 3, y: 0 });
+  expect(app.texts()).toContain("16px");
+  expect(app.layout(slider)!.y).toBe(rail.y);
+  expect(app.spanStyle("id:typography-preview >> text:VeloFiles").fontSize).toBe(16);
+  expect(app.spanStyle("text:Home").fontSize).toBe(13);
+  expect(savedSize()).toBe(14);
+  await app.drop();
+  await app.waitUntil(() => savedSize() === 16);
+  expect(app.accessibility(thumb)?.value).toBe("16");
   expect(Math.abs(app.spanStyle("text:Home").fontSize - (13 * 16) / 14)).toBeLessThan(0.05);
   const page = app.spanStyle("id:settings-content-column >> text:Appearance");
   expect(Math.abs(page.fontSize - (18 * 16) / 14)).toBeLessThan(0.05);
@@ -366,13 +383,22 @@ test("uses bundled Noto Sans SC by default, enumerates system fonts, and scales 
 
   await app.press("id:font-size-inc");
   expect(Math.abs(app.spanStyle("text:Home").fontSize - (13 * 17) / 14)).toBeLessThan(0.05);
+  await app.press("id:font-size-inc");
+  await app.waitUntil(() => savedSize() === 18);
+  expect(app.enabled("id:font-size-inc")).toBe(false);
+  await app.press("id:font-size-dec");
 
   // Switch to Follow system font scale and verify persistence
   await app.press("id:font-size-option-system");
-  await app.waitUntil(() => {
-    const raw = app.storage()["explorer.prefs.v1"];
-    return typeof raw === "string" && JSON.parse(raw).fontSize === "system";
-  });
+  await app.waitUntil(() => savedSize() === "system");
+  expect(app.enabled("id:font-size-inc")).toBe(false);
+  expect(app.enabled("id:font-size-dec")).toBe(false);
+  expect(app.accessibility(thumb)?.disabled).toBe(true);
+  await app.press("id:font-size-option-system");
+  await app.waitUntil(() => savedSize() === 17);
+  await app.drag(thumb, { x: -travel, y: 0 });
+  await app.waitUntil(() => savedSize() === 12);
+  expect(app.enabled("id:font-size-dec")).toBe(false);
 
   // Reset restores bundled Noto Sans SC + 13px default sidebar nav size
   await app.press("id:typography-reset-btn");
@@ -391,7 +417,7 @@ test("uses bundled Noto Sans SC by default, enumerates system fonts, and scales 
   expect(Math.abs(scaledApp.spanStyle("text:Home").fontSize - 13 * 1.25)).toBeLessThan(0.05);
 });
 
-test("Settings About exposes auto-download toggle, manual update check, Sidebar update button, and Release Notes modal", async () => {
+test("Settings About exposes auto-download toggle, manual update check, Sidebar update button, and Release Notes tab", async () => {
   // 1) Verify structured Keep-a-Changelog parser produces categorized sections
   const parsed = parseReleaseNotesMarkdown(`Intro summary paragraph.
 
@@ -400,13 +426,13 @@ test("Settings About exposes auto-download toggle, manual update check, Sidebar 
 
 ### Added
 - **Git Badges**: TortoiseGit-style folder icons.
-- **Release Notes**: Post-update changelog modal.`);
+- **Release Notes**: Post-update changelog tab.`);
   expect(parsed.hasStructuredSections).toBe(true);
   expect(parsed.introParagraphs).toEqual(["Intro summary paragraph."]);
   expect(parsed.sections.map((s) => s.tone)).toEqual(["breaking", "added"]);
   expect(parsed.sections[1].items.length).toBe(2);
 
-  // 2) Dev/non-packaged runtime: auto-download toggle present, auto-check switch removed, changelog modal opens
+  // 2) Dev/non-packaged runtime: auto-download toggle present, auto-check switch removed, changelog tab opens
   const devApp = await open(APP_ENTRY, DESKTOP);
   await devApp.waitFor("App.tsx");
   expect(devApp.shows("id:sidebar-update-btn")).toBe(false);
@@ -423,12 +449,21 @@ test("Settings About exposes auto-download toggle, manual update check, Sidebar 
   await devApp.press("id:about-auto-download-switch");
   await devApp.press("id:about-auto-download-switch");
 
-  // Open current version changelog modal from hero button
+  // Open current version changelog tab from hero button
   await devApp.press("id:about-changelog-btn");
-  await devApp.waitFor("id:release-notes-modal");
+  await devApp.waitFor("id:release-notes-view");
   await devApp.waitFor("id:release-notes-github-btn");
-  await devApp.press("id:release-notes-close-btn");
-  await devApp.waitFor("id:release-notes-modal", { state: "gone" });
+  await devApp.waitFor("label:Close Release notes tab");
+  expect(devApp.shows("id:settings-view")).toBe(false);
+  expect(devApp.shows("label:Dual pane")).toBe(false);
+  await devApp.keyboard.press("mod+,");
+  await devApp.waitFor("id:about-changelog-btn");
+  await devApp.press("id:about-changelog-btn");
+  await devApp.waitFor("id:release-notes-view");
+  await devApp.press("label:Close Release notes tab");
+  await devApp.waitFor("label:Close Release notes tab", { state: "gone" });
+  await devApp.waitFor("id:settings-view");
+  await devApp.waitFor("id:release-notes-view", { state: "gone" });
 
   // Manual check in dev runtime shows friendly non-packaged notice
   await devApp.press("id:about-check-updates-btn");
@@ -476,13 +511,19 @@ test("Settings About exposes auto-download toggle, manual update check, Sidebar 
   expect(settingsButton.y + settingsButton.height / 2).toBe(updateButton.y + updateButton.height / 2);
   await updApp.waitFor("id:about-view-release-notes-btn");
 
-  // Open incoming update's What's New modal
+  // Open incoming update's What's New tab
   await updApp.press("id:about-view-release-notes-btn");
-  await updApp.waitFor("id:release-notes-modal");
+  await updApp.waitFor("id:release-notes-view");
   await updApp.waitFor("What's New in VeloFiles 0.2.0");
   await updApp.waitFor("Sidebar Updater");
-  await updApp.press("id:release-notes-close-btn");
-  await updApp.waitFor("id:release-notes-modal", { state: "gone" });
+  await updApp.waitFor("id:release-notes-download-btn");
+  await updApp.keyboard.press("mod+,");
+  await updApp.press("id:about-changelog-btn");
+  await updApp.waitFor(`What's New in VeloFiles ${manifest.version}`);
+  expect(updApp.shows("id:release-notes-download-btn")).toBe(false);
+  await updApp.keyboard.press("mod+,");
+  await updApp.press("id:about-view-release-notes-btn");
+  await updApp.waitFor("id:release-notes-download-btn");
 
   // Changing the icon must not resize the Settings row or move the update target.
   await updApp.press("id:sidebar-update-btn");
@@ -490,7 +531,10 @@ test("Settings About exposes auto-download toggle, manual update check, Sidebar 
   expect(updApp.layout("id:sidebar-update-btn")).toEqual(updateButton);
   expect(updApp.layout("id:sidebar-settings")).toEqual(settingsButton);
   finishDownload();
+  await updApp.waitFor("id:release-notes-install-btn");
+  await updApp.keyboard.press("mod+w");
   await updApp.waitFor("id:about-install-now-btn");
+  expect(updApp.shows("label:Close Release notes tab")).toBe(false);
   await updApp.waitFor("label:Update v0.2.0 ready, restart to install");
   expect(updApp.layout("id:sidebar-update-btn")).toEqual(updateButton);
   expect(updApp.layout("id:sidebar-settings")).toEqual(settingsButton);
@@ -498,12 +542,45 @@ test("Settings About exposes auto-download toggle, manual update check, Sidebar 
   await updApp.waitUntil(() => restartRequested);
 });
 
-test("automatically opens What's New release notes modal once after upgrading from a previous version", async () => {
+test("release notes tab downloads an update and shows installation errors without leaving the tab", async () => {
+  const app = await open(APP_ENTRY, {
+    ...DESKTOP,
+    width: 820,
+    height: 520,
+    storage: {
+      "explorer.prefs.v1": JSON.stringify({ autoDownloadUpdates: false, sidebarWidth: 340 }),
+    },
+    modules: {
+      "nsh/updater": {
+        shellInfo: { version: manifest.version, build: manifest.build, nshVersion: "0.11.1", packages: false },
+        checkForUpdate: { version: "0.8.0", notes: "New version", canInstall: true, shell: false },
+        downloadUpdate: null,
+        installOnQuit: null,
+        installAndRestart: () => { throw new Error("Installer unavailable"); },
+      },
+    },
+  });
+  await app.waitFor("App.tsx");
+  await app.keyboard.press("mod+,");
+  await app.press("id:settings-nav-about");
+  await app.press("id:about-check-updates-btn");
+  await app.waitFor("id:about-view-release-notes-btn");
+  await app.press("id:about-view-release-notes-btn");
+  await app.waitFor("id:release-notes-download-btn");
+  expect(app.layout("id:release-notes-download-btn")!.clipped).toBe(false);
+  await app.press("id:release-notes-download-btn");
+  await app.waitFor("id:release-notes-install-btn");
+  await app.press("id:release-notes-install-btn");
+  await app.waitFor("Update failed: Installer unavailable");
+  expect(app.shows("id:release-notes-view")).toBe(true);
+});
+
+test("automatically opens What's New release notes tab once after upgrading from a previous version", async () => {
   const app = await open(APP_ENTRY, {
     ...DESKTOP,
     modules: {
       "nsh/updater": {
-        shellInfo: { version: "0.6.1", build: 10, nshVersion: "0.11.1", packages: false },
+        shellInfo: { version: manifest.version, build: manifest.build, nshVersion: "0.11.1", packages: false },
         checkForUpdate: null,
         downloadUpdate: null,
         installOnQuit: null,
@@ -511,37 +588,54 @@ test("automatically opens What's New release notes modal once after upgrading fr
       },
     },
     storage: {
-      "explorer.updater.lastSeenVersion.v1": "0.6.0",
+      "explorer.session.v1": JSON.stringify({
+        activeIndex: 0,
+        tabs: [{ leftPath: FileSystem.currentDir() + "\\src", dualPane: false, pinned: false }],
+      }),
+      "explorer.updater.lastSeenVersion.v1": "0.6.1",
       "explorer.updater.pendingReleaseNotes.v1": JSON.stringify({
-        version: "0.6.1",
-        date: "2026-12-24",
+        version: manifest.version,
+        date: "2026-12-27",
         notes: "### Added\n- **Post-Update Notes**: Automatically shown once after upgrading.",
-        url: "https://github.com/shixiaozhong/VeloFiles/releases/tag/v0.6.1",
+        url: `https://github.com/shixiaozhong/VeloFiles/releases/tag/v${manifest.version}`,
         source: "post-update",
       }),
     },
   });
-  await app.waitFor("id:release-notes-modal");
-  await app.waitFor("What's New in VeloFiles 0.6.1");
+  await app.waitFor("id:release-notes-view");
+  await app.waitFor(`What's New in VeloFiles ${manifest.version}`);
   await app.waitFor("Post-Update Notes");
-  await app.press("id:release-notes-close-btn");
-  await app.waitFor("id:release-notes-modal", { state: "gone" });
+  await app.keyboard.press("mod+w");
+  await app.waitFor("id:release-notes-view", { state: "gone" });
+  await app.waitFor("label:store");
+});
+
+test("defers post-update release notes until the first window opens after silent startup", async () => {
+  const app = await open("./fixtures/relaunch.tsx", {
+    ...DESKTOP,
+    host: {},
+    storage: { "explorer.updater.lastSeenVersion.v1": "0.6.1" },
+    modules: { "os-shell": { "OsShell.launchArgs": ["--autostart"] } },
+  });
+  await app.wait(100);
+  expect(app.windowIds()).toEqual([]);
+  await relaunchOnWindows(app);
+  await app.waitFor("id:release-notes-view");
+  await app.keyboard.press("mod+w");
+  await app.waitFor("App.tsx");
 });
 
 test("renders localized Simplified Chinese release notes aligned with CHANGELOG and keeps body text upright", async () => {
-  const enBundled = getBundledReleaseNotes("0.6.1", "en");
-  const zhBundled = getBundledReleaseNotes("0.6.1", "zh-CN");
+  const enBundled = getBundledReleaseNotes(manifest.version, "en");
+  const zhBundled = getBundledReleaseNotes(manifest.version, "zh-CN");
   expect(enBundled).toBeDefined();
   expect(zhBundled).toBeDefined();
 
   const enParsed = parseReleaseNotesMarkdown(enBundled!.notes);
   const zhParsed = parseReleaseNotesMarkdown(zhBundled!.notes);
-  expect(enParsed.sections.map((s) => [s.tone, s.items.length])).toEqual([
-    ["fixed", 1],
-  ]);
-  expect(zhParsed.sections.map((s) => [s.tone, s.items.length])).toEqual([
-    ["fixed", 1],
-  ]);
+  const expectedSections = [["added", 4], ["changed", 4], ["fixed", 6]];
+  expect(enParsed.sections.map((s) => [s.tone, s.items.length])).toEqual(expectedSections);
+  expect(zhParsed.sections.map((s) => [s.tone, s.items.length])).toEqual(expectedSections);
 
   const app = await open(APP_ENTRY, {
     ...DESKTOP,
@@ -555,14 +649,34 @@ test("renders localized Simplified Chinese release notes aligned with CHANGELOG 
   await app.waitFor("id:about-changelog-btn");
   await app.press("id:about-changelog-btn");
 
-  await app.waitFor("id:release-notes-modal");
-  await app.waitFor("VeloFiles 0.6.1 的更新内容");
-  await app.waitFor("插件安装与更新");
+  await app.waitFor("id:release-notes-view");
+  await app.waitFor(`VeloFiles ${manifest.version} 的更新内容`);
+  await app.waitFor("六种界面风格");
+  await app.waitFor("优化与变更");
   await app.waitFor("问题修复");
-  expect(app.spanStyle("text:插件安装与更新").italic).toBe(false);
+  await app.waitFor("Windows 拖放复制");
+  expect(app.spanStyle("text:六种界面风格").italic).toBe(false);
 
-  await app.press("id:release-notes-close-btn");
-  await app.waitFor("id:release-notes-modal", { state: "gone" });
+  const first = "text:六种界面风格";
+  const second = "text:字号实时预览";
+  expect(app.layout(first)!.y).toBe(app.layout(second)!.y);
+  await app.setViewport(820, 520);
+  expect(app.layout(second)!.y).toBeGreaterThan(app.layout(first)!.y);
+  const github = app.layout("id:release-notes-github-btn")!;
+  expect(github.clipped).toBe(false);
+  const lastItems = zhParsed.sections[zhParsed.sections.length - 1].items;
+  const lastTitle = "text:" + lastItems[lastItems.length - 1].title;
+  expect(app.layout(lastTitle)!.clipped).toBe(true);
+  await app.scroll("id:release-notes-body", 5000);
+  expect(app.layout(lastTitle)!.clipped).toBe(false);
+  expect(app.layout("id:release-notes-github-btn")!.y).toBe(github.y);
+  await app.keyboard.press("mod+,");
+  await app.waitFor("id:settings-view");
+  await app.press("label:更新内容");
+  await app.waitFor("id:release-notes-view");
+  expect(app.layout(lastTitle)!.clipped).toBe(false);
+  await app.keyboard.press("mod+w");
+  await app.waitFor("id:release-notes-view", { state: "gone" });
 });
 
 test("exposes local logs folder in Settings About and formats structured errors cleanly", async () => {
@@ -759,16 +873,26 @@ test("shortcut registry normalizes keys, validates reserved/standalone keys, and
   expect(shortcutKey("newTab")).toBe("mod+t");
 });
 
-test("Settings Shortcuts section records custom keybindings, resolves conflicts, rebinds live keys, and resets", async () => {
-  // NSH 0.11 only dispatches raw view key events on its Linux headless driver.
-  const app = await open(APP_ENTRY, { ...DESKTOP, platform: "linux" });
-  await app.waitFor("App.tsx");
-
-  // Open Settings -> Shortcuts section
+async function openShortcutSettings(app: Awaited<ReturnType<typeof open>>) {
   await app.keyboard.press("mod+,");
   await app.waitFor("id:settings-view");
   await app.press("id:settings-nav-shortcuts");
   await app.waitFor("id:settings-shortcuts-section");
+}
+
+test("Windows shortcut settings load saved keys, filter actions and reset live bindings", async () => {
+  const key = "explorer.shortcuts.v1";
+  const app = await open(APP_ENTRY, {
+    ...DESKTOP,
+    storage: { [key]: JSON.stringify({ dualPane: "alt+shift+d" }) },
+  });
+  await app.waitFor("App.tsx");
+  await app.keyboard.press("alt+shift+d");
+  await app.waitFor("id:pane-right");
+  await app.keyboard.press("alt+shift+d");
+  await app.waitFor("id:pane-right", { state: "gone" });
+
+  await openShortcutSettings(app);
   await app.waitFor("id:shortcuts-group-navigation");
   await app.waitFor("id:shortcuts-group-files");
   await app.waitFor("id:shortcuts-group-workspace");
@@ -782,6 +906,25 @@ test("Settings Shortcuts section records custom keybindings, resolves conflicts,
   expect(app.shows("id:shortcut-row-newTab")).toBe(false);
   await app.press("label:Clear shortcut filter");
   await app.waitFor("id:shortcut-row-newTab");
+
+  await app.waitFor("Alt+Shift+D");
+  await app.press("id:shortcuts-reset-all-btn");
+  await app.waitFor("Alt+Shift+P");
+  await app.waitUntil(() => app.storage()[key] === "{}");
+  await app.press("label:Close Settings tab");
+  await app.waitFor("id:settings-view", { state: "gone" });
+  await app.keyboard.press("alt+shift+d");
+  expect(app.shows("id:pane-right")).toBe(false);
+  await app.keyboard.press("alt+shift+p");
+  await app.waitFor("id:pane-right");
+});
+
+test("Settings Shortcuts section records custom keybindings, resolves conflicts and rebinds live keys", async () => {
+  // Only recording needs raw view key events. Use DESKTOP once the pinned
+  // NSH includes longbridge/nsh#7692 (missing from 0.11.1).
+  const app = await open(APP_ENTRY, { ...DESKTOP, platform: "linux" });
+  await app.waitFor("App.tsx");
+  await openShortcutSettings(app);
 
   // Start recording Dual Pane shortcut and cancel with Escape
   await app.press("id:shortcut-edit-dualPane");
@@ -837,13 +980,10 @@ test("Settings Shortcuts section records custom keybindings, resolves conflicts,
   await app.keyboard.press("alt+shift+d");
   await app.waitFor("id:pane-right", { state: "gone" });
 
-  // Reopen Settings -> Shortcuts and Reset All Defaults
-  await app.keyboard.press("mod+,");
-  await app.waitFor("id:settings-view");
-  await app.press("id:settings-nav-shortcuts");
-  await app.waitFor("id:shortcuts-reset-all-btn");
-  await app.press("id:shortcuts-reset-all-btn");
-  await app.waitFor("Alt+Shift+P");
+  await app.waitUntil(() => {
+    const saved = JSON.parse(app.storage()["explorer.shortcuts.v1"] ?? "{}");
+    return saved.dualPane === "alt+shift+d" && saved.newTab === null;
+  });
 });
 
 test("detects login auto-start CLI flags and shows autostartOpenWindow switch only when launchAtLogin is enabled", async () => {
@@ -1247,7 +1387,7 @@ test("exposes grouped update preferences in About, records last checked time, an
     ...DESKTOP,
     modules: {
       "nsh/updater": {
-        shellInfo: { version: "0.6.1", build: 10, nshVersion: "0.11.1", packages: false },
+        shellInfo: { version: manifest.version, build: manifest.build, nshVersion: "0.11.1", packages: false },
         checkForUpdate: null,
         downloadUpdate: null,
         installOnQuit: null,
@@ -1258,12 +1398,12 @@ test("exposes grouped update preferences in About, records last checked time, an
       "explorer.prefs.v1": JSON.stringify({
         showReleaseNotesAfterUpdate: false,
       }),
-      "explorer.updater.lastSeenVersion.v1": "0.6.0",
+      "explorer.updater.lastSeenVersion.v1": "0.6.1",
       "explorer.updater.pendingReleaseNotes.v1": JSON.stringify({
-        version: "0.6.1",
-        date: "2026-12-24",
+        version: manifest.version,
+        date: "2026-12-27",
         notes: "### Added\n- **Post-Update Notes**: Should stay suppressed when toggle is off.",
-        url: "https://github.com/shixiaozhong/VeloFiles/releases/tag/v0.6.1",
+        url: `https://github.com/shixiaozhong/VeloFiles/releases/tag/v${manifest.version}`,
         source: "post-update",
       }),
     },
@@ -1271,9 +1411,9 @@ test("exposes grouped update preferences in About, records last checked time, an
 
   await app.waitFor("App.tsx");
   await app.wait(100);
-  // With showReleaseNotesAfterUpdate=false, upgrading shows a toast rather than popping the modal
-  expect(app.shows("id:release-notes-modal")).toBe(false);
-  await app.waitFor("Updated to VeloFiles v0.6.1");
+  // With showReleaseNotesAfterUpdate=false, upgrading shows a toast without opening the tab
+  expect(app.shows("id:release-notes-view")).toBe(false);
+  await app.waitFor(`Updated to VeloFiles v${manifest.version}`);
 
   // Open Settings -> About and verify the new Argus-style grouped update controls & removed env card
   await app.keyboard.press("mod+,");
@@ -1300,6 +1440,71 @@ test("exposes grouped update preferences in About, records last checked time, an
   await app.waitFor("id:about-custom-proxy-input");
   await app.type("id:about-custom-proxy-input", "http://bad.example");
   await app.waitFor("Enter a valid HTTPS proxy URL (e.g. https://gh-proxy.com).");
+});
+
+test("About keeps update descriptions readable when the controls no longer fit beside them", async () => {
+  const app = await open(APP_ENTRY, {
+    ...DESKTOP,
+    width: 952,
+    locale: "zh-CN",
+    storage: { "explorer.prefs.v1": JSON.stringify({ sidebarWidth: 340, designTheme: "heroui" }) },
+  });
+  await app.waitFor("App.tsx");
+  await app.keyboard.press("mod+,");
+  await app.waitFor("id:settings-nav-about");
+  await app.press("id:settings-nav-about");
+  await app.waitFor("id:about-update-route-trigger");
+  const rows = [
+    ["更新后显示更新内容", "about-changelog-btn"],
+    ["下载线路", "about-update-route-trigger"],
+    ["加速代理", "about-update-proxy-trigger"],
+  ];
+  // With a wide sidebar these give the settings group 322, 760 and 190 points.
+  for (const width of [952, 1400, 820]) {
+    await app.setViewport(width, 800);
+    const group = app.layout("id:about-updates-group")!;
+    for (const [title, control] of rows) {
+      const label = app.layout("text:" + title)!;
+      const field = app.layout("id:" + control)!;
+      expect(field.x).toBeGreaterThan(group.x);
+      expect(field.x + field.width).toBeLessThan(group.x + group.width);
+      if (width === 1400) {
+        expect(field.x).toBeGreaterThan(label.x + label.width);
+      } else {
+        expect(label.width).toBeGreaterThan(group.width * 0.6);
+        expect(field.y).toBeGreaterThan(label.y + label.height);
+      }
+    }
+  }
+  await app.scroll("id:settings-scroll-canvas", 5000);
+  await app.press("id:about-update-route-trigger");
+  await app.press("仅 GitHub");
+  await app.waitFor("id:about-update-proxy-trigger", { state: "gone" });
+});
+
+test("restores Settings scroll on tab return and resets it on section change", async () => {
+  const app = await open(APP_ENTRY, { ...DESKTOP, height: 540 });
+  await app.waitFor("App.tsx");
+  await app.keyboard.press("mod+,");
+  await app.waitFor("id:settings-nav-appearance");
+  await app.press("id:settings-nav-appearance");
+  await app.waitFor("id:language-selector");
+  const column = "id:settings-content-column";
+  const top = app.layout(column)!.y;
+  await app.wheel("id:settings-scroll-canvas", { y: 300 });
+  await app.waitUntil(() => app.layout(column)!.y < top - 100);
+  const saved = app.layout(column)!.y;
+  await app.press("label:New tab");
+  await app.waitFor("Recent locations");
+  await app.keyboard.press("mod+w");
+  await app.waitFor("id:language-selector");
+  await app.waitUntil(() => Math.abs(app.layout(column)!.y - saved) <= 1);
+  await app.press("id:settings-nav-files");
+  await app.waitUntil(() => app.layout(column)!.y === top);
+  await app.wheel("id:settings-scroll-canvas", { y: 200 });
+  await app.waitUntil(() => app.layout(column)!.y < top);
+  await app.type("id:settings-search-input", "hidden");
+  await app.waitUntil(() => app.layout(column)!.y === top);
 });
 
 test("centers Settings content column on wide windows and keeps search docked in the left rail", async () => {
@@ -1586,6 +1791,26 @@ test("rejects invalid design names", () => {
   expect(isDesignTheme("toString")).toBe(false);
   expect(isDesignTheme("native")).toBe(false);
   expect(isDesignTheme(null)).toBe(false);
+});
+
+test("Classic enlarges the desktop slider thumb and preserves touch sizing", () => {
+  const theme = resolveDesignTheme("classic", "system", "theme", "bundled", null, "#0067c0", "vibrant");
+  const { thumb } = theme.spec.controls.slider;
+  expect(thumb.size).toEqual({ pointer: 18, touch: 20 });
+  expect(thumb.dragging).toEqual({ pointer: 20, touch: 32 });
+});
+
+test("shadcn keeps a neutral slider thumb edge with a custom accent", () => {
+  const theme = resolveDesignTheme("shadcn", "system", "custom", "bundled", null, "#0067c0", "vibrant");
+  expect(theme.spec.controls.slider.thumb.edge).toBe("border");
+});
+
+test("HeroUI keeps a thin slider rail and a neutral thumb edge with a custom accent", () => {
+  const theme = resolveDesignTheme("heroui", "system", "custom", "bundled", null, "#0067c0", "vibrant");
+  const { slider } = theme.spec.controls;
+  expect(slider.height).toEqual({ pointer: 6, touch: 8 });
+  expect(slider.band).toEqual({ pointer: 28, touch: 32 });
+  expect(slider.thumb.edge).toBe("border");
 });
 
 for (const id of DESIGNS) {

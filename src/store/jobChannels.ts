@@ -1,8 +1,10 @@
 import { logWarn } from "../logger";
 import { registerTask, type BackgroundTask, type TaskResult } from "./backgroundTasks";
 
-/** A channel owns one native reader and its timer. Replacing it invalidates queued polls. */
-export function createJobChannels(kind: "extension" | "folderSize", interval: number) {
+type Subscribe = (jobId: number, notify: () => void) => () => void;
+
+/** A channel owns its native reader and either a timer or a progress subscription. */
+export function createJobChannels(kind: "extension" | "folderSize", updates: number | Subscribe) {
   const channels = new Map<string, BackgroundTask>();
 
   function stop(channel: string) {
@@ -21,7 +23,7 @@ export function createJobChannels(kind: "extension" | "folderSize", interval: nu
     },
   ) {
     stop(channel);
-    let timer: ReturnType<typeof setInterval> | undefined;
+    let stopUpdates: (() => void) | undefined;
     let jobId: number | undefined;
     const task: BackgroundTask = registerTask(kind, {
       priority: "maintenance",
@@ -29,15 +31,20 @@ export function createJobChannels(kind: "extension" | "folderSize", interval: nu
       hidden: job.hidden,
       cancel: () => task.finish("cancelled"),
       release() {
-        if (timer !== undefined) clearInterval(timer);
+        stopUpdates?.();
         channels.delete(channel);
         job.release(jobId);
       },
     });
     channels.set(channel, task);
     let polling = false;
+    let notified = false;
     async function poll() {
-      if (task.disposed || jobId === undefined || polling) return;
+      if (task.disposed || jobId === undefined) return;
+      if (polling) {
+        if (typeof updates !== "number") notified = true;
+        return;
+      }
       polling = true;
       try {
         const pending = job.poll(task, jobId);
@@ -48,6 +55,10 @@ export function createJobChannels(kind: "extension" | "folderSize", interval: nu
         logWarn("tasks", `Could not poll ${kind}`, err);
       } finally {
         polling = false;
+        if (notified) {
+          notified = false;
+          void poll();
+        }
       }
     }
     void task.ready.then(async (ready) => {
@@ -59,8 +70,16 @@ export function createJobChannels(kind: "extension" | "folderSize", interval: nu
           job.release(jobId);
           return;
         }
-        timer = setInterval(poll, interval);
-        if (job.immediate) poll();
+        if (typeof updates === "number") {
+          const timer = setInterval(poll, updates);
+          stopUpdates = () => clearInterval(timer);
+          if (job.immediate) void poll();
+        } else {
+          stopUpdates = updates(jobId, poll);
+          // A fast scan may already have finished before registration.
+          if (task.disposed) stopUpdates();
+          else void poll();
+        }
       } catch (err) {
         task.finish("failed");
         logWarn("tasks", "Could not start " + kind, err);
