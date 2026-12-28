@@ -67,6 +67,24 @@ fn registry() -> MutexGuard<'static, Registry> {
         .unwrap_or_else(|e| e.into_inner())
 }
 
+pub fn is_disabled(id: &str) -> bool {
+    registry().disabled.contains(id)
+}
+
+pub fn terminate(id: &str) {
+    #[cfg(windows)]
+    {
+        let reg = registry();
+        for worker in reg.live.values().filter(|worker| worker.id == id) {
+            worker.sample.terminate();
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = id;
+    }
+}
+
 // Also stop one-shot jobs, which are not owned by the reusable worker pool.
 // Serialize with registration so no pending launch escapes a disable.
 pub fn set_disabled(id: &str, disabled: bool) {
@@ -117,13 +135,32 @@ pub fn measure<T>(
     reused: bool,
     run: impl FnOnce() -> Result<T, String>,
 ) -> Result<T, String> {
+    struct ActiveGuard<'a> {
+        id: &'a str,
+        completed: bool,
+    }
+    impl Drop for ActiveGuard<'_> {
+        fn drop(&mut self) {
+            if !self.completed {
+                let mut reg = registry();
+                if let Some(stats) = reg.totals.get_mut(self.id) {
+                    stats.active = stats.active.saturating_sub(1);
+                }
+            }
+        }
+    }
     let start = Instant::now();
     registry().totals.entry(id.into()).or_default().active += 1;
+    let mut guard = ActiveGuard {
+        id,
+        completed: false,
+    };
     let result = run();
     let ms = start.elapsed().as_secs_f64() * 1000.;
     let mut reg = registry();
     let stats = reg.totals.get_mut(id).unwrap();
-    stats.active -= 1;
+    stats.active = stats.active.saturating_sub(1);
+    guard.completed = true;
     stats.calls += 1;
     stats.reused += u64::from(reused);
     stats.elapsed_ms += ms;

@@ -83,10 +83,29 @@ fn resolve_on_path(binary_name: &str) -> Option<PathBuf> {
     None
 }
 
+fn is_local_absolute(path: &Path) -> bool {
+    if !path.is_absolute() {
+        return false;
+    }
+    #[cfg(windows)]
+    {
+        use std::path::{Component, Prefix};
+        matches!(
+            path.components().next(),
+            Some(Component::Prefix(pre))
+                if matches!(pre.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_))
+        )
+    }
+    #[cfg(not(windows))]
+    {
+        true
+    }
+}
+
 pub fn detect(profile: &Profile, custom_path: &str) -> ToolEnvironment {
     let resolved_path: String = if !custom_path.is_empty() {
         let p = Path::new(custom_path);
-        if !p.is_absolute()
+        if !is_local_absolute(p)
             || !p.is_file()
             || !p
                 .file_stem()
@@ -203,6 +222,14 @@ fn run_raw_command(
         .spawn()
         .map_err(|e| format!("Failed to spawn tool: {e}"))?;
 
+    #[cfg(all(windows, feature = "host"))]
+    let tool_job = {
+        use std::os::windows::io::AsHandle;
+        plugin_process::create_tool_job()
+            .ok()
+            .filter(|job| plugin_process::assign_process_to_job(job, child.as_handle()).is_ok())
+    };
+
     let mut stdout_pipe = child.stdout.take();
     let mut stderr_pipe = child.stderr.take();
 
@@ -235,6 +262,8 @@ fn run_raw_command(
             Ok(Some(st)) => break st,
             Ok(None) => {
                 if !running() || Instant::now() >= deadline {
+                    #[cfg(all(windows, feature = "host"))]
+                    drop(tool_job);
                     let _ = child.kill();
                     let _ = child.wait();
                     let _ = stdout_handle.join();
@@ -247,6 +276,8 @@ fn run_raw_command(
                 thread::sleep(Duration::from_millis(8));
             }
             Err(e) => {
+                #[cfg(all(windows, feature = "host"))]
+                drop(tool_job);
                 let _ = child.kill();
                 let _ = child.wait();
                 let _ = stdout_handle.join();
@@ -255,6 +286,8 @@ fn run_raw_command(
             }
         }
     };
+    #[cfg(all(windows, feature = "host"))]
+    drop(tool_job);
 
     let stdout = stdout_handle.join().unwrap_or_default();
     let stderr = stderr_handle.join().unwrap_or_default();

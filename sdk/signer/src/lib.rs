@@ -38,6 +38,26 @@ fn make_staging_dir(root: &Path) -> Result<PathBuf, String> {
         .map_err(|e| e.to_string())
 }
 
+pub fn validate_staging(dir: &Path) -> Result<(), String> {
+    let (manifest, _) = validate_plugin_dir(dir)?;
+    if extension::requires_update(&manifest) {
+        return Err("Refusing to sign a retired extension API package".into());
+    }
+    if manifest.runtime != "nsh-extension"
+        && (manifest.runtime != "sidecar" || manifest.sandbox.is_none())
+    {
+        return Err("An updated AppContainer plugin is required".into());
+    }
+    if manifest.ui.is_some() {
+        let ui_file = dir.join("ui.nshpkg");
+        let meta = fs::metadata(&ui_file).map_err(|e| format!("Missing ui.nshpkg: {e}"))?;
+        if !meta.is_file() || meta.len() > 16 * 1024 * 1024 {
+            return Err("Invalid ui.nshpkg package".into());
+        }
+    }
+    Ok(())
+}
+
 pub fn verify_official_archive(archive: &Path, expected: &str) -> Result<(), String> {
     let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
     let file = fs::File::open(archive).map_err(|e| e.to_string())?;

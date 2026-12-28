@@ -46,6 +46,50 @@ pub(crate) fn validate_plugin_id(id: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn is_windows_reserved_name(segment: &str) -> bool {
+    let stem = segment.split('.').next().unwrap_or(segment).trim_end_matches(' ');
+    matches!(
+        stem.to_ascii_uppercase().as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
+}
+
+fn validate_safe_relative_path(path: &Path) -> Result<(), String> {
+    for comp in path.components() {
+        let Component::Normal(seg) = comp else {
+            return Err("Plugin archive contains an unsafe relative path.".to_owned());
+        };
+        let Some(name) = seg.to_str() else {
+            return Err("Plugin archive contains an invalid UTF-8 path.".to_owned());
+        };
+        if name.contains(':') || is_windows_reserved_name(name) {
+            return Err("Plugin archive contains a disallowed Windows path segment.".to_owned());
+        }
+    }
+    Ok(())
+}
+
 /// Validates a relative file path inside a plugin folder, rejecting `..` or root prefixes.
 pub(crate) fn validate_relative_subpath(rel: &str) -> Result<PathBuf, String> {
     let trimmed = rel.trim();
@@ -57,7 +101,17 @@ pub(crate) fn validate_relative_subpath(rel: &str) -> Result<PathBuf, String> {
     let mut clean = PathBuf::new();
     for comp in p.components() {
         match comp {
-            Component::Normal(seg) => clean.push(seg),
+            Component::Normal(seg) => {
+                let Some(name) = seg.to_str() else {
+                    return Err(format!("Plugin entry path “{rel}” is not valid UTF-8."));
+                };
+                if name.contains(':') || is_windows_reserved_name(name) {
+                    return Err(format!(
+                        "Plugin entry path “{rel}” contains a disallowed segment."
+                    ));
+                }
+                clean.push(seg);
+            }
             Component::CurDir => {}
             _ => {
                 return Err(format!(
@@ -158,13 +212,13 @@ fn unpack_archive(archive: impl Read + Seek, staging: &Path) -> Result<PathBuf, 
         let Some(enclosed) = entry.enclosed_name().map(|p| p.to_path_buf()) else {
             return Err("Plugin archive contains an unsafe relative path.".to_owned());
         };
+        validate_safe_relative_path(&enclosed)?;
         let out_path = staging.join(&enclosed);
         if entry.is_dir() {
             fs::create_dir_all(&out_path)
                 .map_err(|e| format!("Could not create folder during extraction: {e}"))?;
         } else {
-            total_bytes = total_bytes.saturating_add(entry.size());
-            if total_bytes > MAX_PLUGIN_ARCHIVE_BYTES {
+            if total_bytes.saturating_add(entry.size()) > MAX_PLUGIN_ARCHIVE_BYTES {
                 return Err(
                     "Plugin archive exceeds maximum allowed uncompressed size (128 MB).".to_owned(),
                 );
@@ -175,8 +229,15 @@ fn unpack_archive(archive: impl Read + Seek, staging: &Path) -> Result<PathBuf, 
             }
             let mut out_file = fs::File::create(&out_path)
                 .map_err(|e| format!("Could not write extracted file: {e}"))?;
-            std::io::copy(&mut entry, &mut out_file)
+            let remaining = MAX_PLUGIN_ARCHIVE_BYTES.saturating_sub(total_bytes);
+            let copied = std::io::copy(&mut entry.by_ref().take(remaining + 1), &mut out_file)
                 .map_err(|e| format!("Extraction write failed: {e}"))?;
+            total_bytes = total_bytes.saturating_add(copied);
+            if total_bytes > MAX_PLUGIN_ARCHIVE_BYTES {
+                return Err(
+                    "Plugin archive exceeds maximum allowed uncompressed size (128 MB).".to_owned(),
+                );
+            }
         }
     }
 

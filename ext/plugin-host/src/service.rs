@@ -80,6 +80,7 @@ impl RunningService {
 pub struct Slot {
     id: String,
     state: Mutex<State>,
+    starting: Mutex<()>,
 }
 
 #[derive(Default)]
@@ -158,13 +159,33 @@ impl Slot {
         plugin_process::monitor::measure(&self.id, reuse, || {
             if !reuse {
                 drop(state);
-                let new = RunningService::spawn(&self.id, path, verify()?)?;
+                let _start_guard = self.starting.lock().unwrap_or_else(|e| e.into_inner());
                 state = self.state.lock().unwrap_or_else(|e| e.into_inner());
                 if state.stopped {
                     return Err("Plugin service stopped".into());
                 }
                 if state.service.as_ref().is_none_or(|svc| svc.path != path) {
-                    state.service = Some(new);
+                    drop(state);
+                    let new = RunningService::spawn(&self.id, path, verify()?)?;
+                    state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                    if state.stopped {
+                        drop(state);
+                        drop(new);
+                        return Err("Plugin service stopped".into());
+                    }
+                    let discarded = if state.service.as_ref().is_none_or(|svc| svc.path != path) {
+                        state.service.replace(new)
+                    } else {
+                        Some(new)
+                    };
+                    if discarded.is_some() {
+                        drop(state);
+                        drop(discarded);
+                        state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                        if state.stopped {
+                            return Err("Plugin service stopped".into());
+                        }
+                    }
                 }
             }
             let svc = state.service.as_ref().ok_or("Missing plugin service")?;
@@ -184,12 +205,17 @@ impl Slot {
                 Err(_) => Err("Plugin service disconnected".into()),
             };
             if response.is_err() {
-                // Discard the entire session. Never replay an operation on a new
-                // service with different job IDs or apply a late reply to a new call.
-                let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-                if state.service.as_ref().is_some_and(|s| s.process.pid == pid) {
-                    state.service.take();
-                }
+                // Discard the entire session outside the state lock. Never replay
+                // an operation on a new service with different job IDs.
+                let old = {
+                    let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                    if state.service.as_ref().is_some_and(|s| s.process.pid == pid) {
+                        state.service.take()
+                    } else {
+                        None
+                    }
+                };
+                drop(old);
             }
             response
         })

@@ -108,15 +108,22 @@ fn pool() -> MutexGuard<'static, Pool> {
 }
 
 impl Pool {
-    fn reap(&mut self, now: Instant) {
+    fn reap(&mut self, now: Instant) -> Vec<Slot> {
         self.failures.retain(|_, (_, until)| *until > now);
-        self.slots.retain(|_, slot| {
-            let Some(idle) = slot.idle_since else {
-                return true;
-            };
-            now.duration_since(idle) < slot.kind.ttl()
-                && slot.worker.as_mut().is_some_and(|w| w.process.running())
-        });
+        let expired: Vec<u64> = self
+            .slots
+            .iter_mut()
+            .filter_map(|(&id, slot)| {
+                let idle = slot.idle_since?;
+                let alive = now.duration_since(idle) < slot.kind.ttl()
+                    && slot.worker.as_mut().is_some_and(|w| w.process.running());
+                (!alive).then_some(id)
+            })
+            .collect();
+        expired
+            .into_iter()
+            .filter_map(|id| self.slots.remove(&id))
+            .collect()
     }
 
     fn start_reaper(&mut self) -> Result<(), String> {
@@ -128,10 +135,17 @@ impl Pool {
             .spawn(|| {
                 loop {
                     thread::sleep(Duration::from_secs(1));
-                    let mut pool = pool();
-                    pool.reap(Instant::now());
-                    if pool.slots.is_empty() && pool.failures.is_empty() {
-                        pool.reaping = false;
+                    let (dropped, done) = {
+                        let mut pool = pool();
+                        let dropped = pool.reap(Instant::now());
+                        let done = pool.slots.is_empty() && pool.failures.is_empty();
+                        if done {
+                            pool.reaping = false;
+                        }
+                        (dropped, done)
+                    };
+                    drop(dropped);
+                    if done {
                         break;
                     }
                 }
@@ -146,8 +160,12 @@ impl Pool {
         plugin: &str,
         exe: &Path,
         kind: WorkerKind,
-    ) -> Result<(u64, Option<mpsc::Sender<Request>>), String> {
-        self.reap(Instant::now());
+        reusable: bool,
+    ) -> Result<(u64, Option<mpsc::Sender<Request>>, Vec<Slot>), String> {
+        let mut dropped = self.reap(Instant::now());
+        if crate::monitor::is_disabled(plugin) {
+            return Err("Plugin is disabled".into());
+        }
         if self
             .failures
             .get(plugin)
@@ -166,11 +184,13 @@ impl Pool {
         {
             return Err(format!("Plugin {plugin} is busy"));
         }
-        if let Some((&id, slot)) = self.slots.iter_mut().find(|(_, s)| {
-            s.idle_since.is_some() && s.plugin == plugin && s.exe == exe && s.kind == kind
-        }) {
+        if reusable
+            && let Some((&id, slot)) = self.slots.iter_mut().find(|(_, s)| {
+                s.idle_since.is_some() && s.plugin == plugin && s.exe == exe && s.kind == kind
+            })
+        {
             slot.idle_since = None;
-            return Ok((id, slot.worker.as_ref().map(|w| w.pipe.clone())));
+            return Ok((id, slot.worker.as_ref().map(|w| w.pipe.clone()), dropped));
         }
         if self.slots.len() >= MAX_WORKERS {
             let oldest = self
@@ -179,7 +199,9 @@ impl Pool {
                 .filter_map(|(&id, s)| s.idle_since.map(|t| (t, id)))
                 .min()
                 .ok_or("All plugin workers are busy")?;
-            self.slots.remove(&oldest.1);
+            if let Some(evicted) = self.slots.remove(&oldest.1) {
+                dropped.push(evicted);
+            }
         }
         self.start_reaper()?;
         self.next += 1;
@@ -195,32 +217,36 @@ impl Pool {
                 uses: 0,
             },
         );
-        Ok((id, None))
+        Ok((id, None, dropped))
     }
 
-    fn finish(&mut self, id: u64, result: Response) -> Response {
+    fn finish(&mut self, id: u64, result: Response, retire: bool) -> (Response, Option<Slot>) {
         let Some(slot) = self.slots.get_mut(&id) else {
-            return Err(STOPPED.into());
+            return (Err(STOPPED.into()), None);
         };
         let now = Instant::now();
-        if result.is_err() {
-            let failure = self.failures.entry(slot.plugin.clone()).or_insert((0, now));
-            failure.0 += 1;
-            if failure.0 == 3 {
-                crate::monitor::tripped(&slot.plugin);
+        let removed = if result.is_err() {
+            let plugin = slot.plugin.clone();
+            if !crate::monitor::is_disabled(&plugin) {
+                let failure = self.failures.entry(plugin.clone()).or_insert((0, now));
+                failure.0 += 1;
+                if failure.0 == 3 {
+                    crate::monitor::tripped(&plugin);
+                }
+                failure.1 = now + COOLDOWN;
             }
-            failure.1 = now + COOLDOWN;
-            self.slots.remove(&id);
+            self.slots.remove(&id)
         } else {
             self.failures.remove(&slot.plugin);
             slot.uses += 1;
-            if slot.uses >= MAX_USES {
-                self.slots.remove(&id);
+            if retire || slot.uses >= MAX_USES {
+                self.slots.remove(&id)
             } else {
                 slot.idle_since = Some(now);
+                None
             }
-        }
-        result
+        };
+        (result, removed)
     }
 }
 
@@ -245,9 +271,39 @@ pub fn run_prepared(
     timeout: Duration,
     prepare: impl FnOnce(&Target) -> Result<(Vec<u8>, Option<Related>), String>,
 ) -> Response {
+    run_prepared_inner(plugin, exe, kind, timeout, false, prepare)
+}
+
+/// Run a framed request on a fresh worker and tear it down before returning so
+/// all duplicated file handles are closed prior to post-processing or publishing.
+pub fn run_prepared_once(
+    plugin: &str,
+    exe: &Path,
+    kind: WorkerKind,
+    timeout: Duration,
+    prepare: impl FnOnce(&Target) -> Result<(Vec<u8>, Option<Related>), String>,
+) -> Response {
+    run_prepared_inner(plugin, exe, kind, timeout, true, prepare)
+}
+
+fn run_prepared_inner(
+    plugin: &str,
+    exe: &Path,
+    kind: WorkerKind,
+    timeout: Duration,
+    retire: bool,
+    prepare: impl FnOnce(&Target) -> Result<(Vec<u8>, Option<Related>), String>,
+) -> Response {
+    if crate::monitor::is_disabled(plugin) {
+        return Err("Plugin is disabled".into());
+    }
     let _permit = Permit::acquire()?;
     let deadline = Instant::now() + timeout;
-    let (id, existing) = pool().reserve(plugin, exe, kind)?;
+    let (id, existing, dropped) = {
+        let mut p = pool();
+        p.reserve(plugin, exe, kind, !retire)?
+    };
+    drop(dropped);
     crate::monitor::measure(plugin, existing.is_some(), || {
         let result = (|| {
             let pipe = match existing {
@@ -255,7 +311,15 @@ pub fn run_prepared(
                 None => {
                     let worker = Worker::spawn(plugin, exe, kind)?;
                     let pipe = worker.pipe.clone();
-                    pool().slots.get_mut(&id).ok_or(STOPPED)?.worker = Some(worker);
+                    let mut p = pool();
+                    match p.slots.get_mut(&id) {
+                        Some(slot) => slot.worker = Some(worker),
+                        None => {
+                            drop(p);
+                            drop(worker);
+                            return Err(STOPPED.into());
+                        }
+                    }
                     pipe
                 }
             };
@@ -289,7 +353,12 @@ pub fn run_prepared(
             }
             response
         })();
-        pool().finish(id, result)
+        let (response, removed) = {
+            let mut p = pool();
+            p.finish(id, result, retire)
+        };
+        drop(removed);
+        response
     })
 }
 
@@ -303,14 +372,31 @@ pub(crate) fn paused() -> Vec<String> {
         .collect()
 }
 
+pub fn clear_failures(plugin: &str) {
+    pool().failures.remove(plugin);
+}
+
 pub fn stop(plugin: &str) {
-    let mut pool = pool();
-    pool.slots.retain(|_, s| s.plugin != plugin);
-    pool.failures.remove(plugin);
+    let removed: Vec<Slot> = {
+        let mut pool = pool();
+        let ids: Vec<u64> = pool
+            .slots
+            .iter()
+            .filter_map(|(&id, s)| (s.plugin == plugin).then_some(id))
+            .collect();
+        pool.failures.remove(plugin);
+        ids.into_iter()
+            .filter_map(|id| pool.slots.remove(&id))
+            .collect()
+    };
+    drop(removed);
 }
 
 pub fn stop_all() {
-    let mut pool = pool();
-    pool.slots.clear();
-    pool.failures.clear();
+    let removed: Vec<Slot> = {
+        let mut pool = pool();
+        pool.failures.clear();
+        pool.slots.drain().map(|(_, s)| s).collect()
+    };
+    drop(removed);
 }

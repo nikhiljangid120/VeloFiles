@@ -8,7 +8,10 @@ pub mod monitor;
 mod pool;
 mod protocol;
 #[cfg(feature = "host")]
-pub use pool::{Related, WorkerKind, run_prepared, run_reused, stop, stop_all};
+pub use pool::{
+    Related, WorkerKind, clear_failures, run_prepared, run_prepared_once, run_reused, stop,
+    stop_all,
+};
 pub use protocol::{received_file, related_file, serve};
 #[cfg(all(windows, feature = "host"))]
 mod sandbox;
@@ -16,6 +19,8 @@ mod sandbox;
 mod windows;
 #[cfg(all(windows, feature = "host"))]
 pub use sandbox::{Session, Target, run_selected};
+#[cfg(all(windows, feature = "host"))]
+pub use windows::{assign_process_to_job, create_tool_job};
 #[cfg(all(not(windows), feature = "host"))]
 mod unsupported {
     use std::{io, path::Path};

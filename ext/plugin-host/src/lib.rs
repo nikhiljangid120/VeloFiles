@@ -8,7 +8,10 @@ use std::io::{Cursor, Read, Seek};
 #[cfg(test)]
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{
+    Mutex, OnceLock,
+    atomic::{AtomicU64, Ordering},
+};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use nsh_core::prelude::*;
@@ -103,19 +106,24 @@ pub(crate) fn resolve_plugins_root() -> PathBuf {
 
 /// Validates that `id` is a safe plugin identifier (`[A-Za-z0-9][A-Za-z0-9._-]{0,79}`, no `..`).
 fn make_staging_dir(root: &Path) -> Result<PathBuf, String> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     fs::create_dir_all(root)
         .map_err(|e| format!("Could not create plugins directory “{}”: {e}", root.display()))?;
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    let staging = root.join(format!("._staging_{stamp}_{}", std::process::id()));
-    if staging.exists() {
-        let _ = fs::remove_dir_all(&staging);
+    let pid = std::process::id();
+    for _ in 0..64 {
+        let seq = NEXT.fetch_add(1, Ordering::Relaxed);
+        let staging = root.join(format!("._staging_{stamp}_{pid}_{seq}"));
+        match fs::create_dir(&staging) {
+            Ok(()) => return Ok(staging),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("Could not create staging directory: {e}")),
+        }
     }
-    fs::create_dir_all(&staging)
-        .map_err(|e| format!("Could not create staging directory: {e}"))?;
-    Ok(staging)
+    Err("Could not allocate a unique staging directory".into())
 }
 
 fn rename_dir_with_retry(src: &Path, dst: &Path) -> std::io::Result<()> {
@@ -138,9 +146,10 @@ fn commit_staged_plugin(staging_content_dir: &Path, plugins_root: &Path, approva
     let (minimal, manifest_json, identity) = validate_release(staging_content_dir)?;
     let final_dir = plugins_root.join(&minimal.id);
     // Only a verified installed release can block replacement. Legacy migrations
-    // (including same-version upgrades) still go through permission review.
+    // (including retired API 2.0 packages and same-version upgrades) still go through review.
     if let Ok((old, _)) = validate_plugin_dir(&final_dir)
         && old.id == minimal.id
+        && !extension::requires_update(&old)
         && (old.sandbox.is_some() || old.runtime == "nsh-extension")
         && PluginHost::compare_versions(old.version.clone(), minimal.version.clone()) == Some(1)
         && trust::inspect(&final_dir, &old, true).is_ok()
@@ -158,8 +167,23 @@ fn commit_staged_plugin(staging_content_dir: &Path, plugins_root: &Path, approva
     fs::write(staging_content_dir.join(trust::RECEIPT), &record.approval).map_err(|e| e.to_string())?;
     service::stop_service(&minimal.id);
     let backup_dir = plugins_root.join(format!("._backup_{}", minimal.id));
-    extension::discard_backup(plugins_root, &minimal.id)?;
-    if final_dir.exists() {
+    let had_backup = backup_dir.exists();
+    let mut replaced_scratch = None;
+    if had_backup {
+        // Keep the existing known-good backup if a previous update was never activated
+        // (e.g. consecutive updates while disabled) and discard only the unactivated copy.
+        if final_dir.exists() {
+            let scratch = tempfile::tempdir_in(plugins_root).map_err(|e| e.to_string())?;
+            let discarded = scratch.path().join("discarded");
+            rename_dir_with_retry(&final_dir, &discarded).map_err(|e| {
+                format!(
+                    "Could not replace existing plugin “{}” (is it currently running?): {e}",
+                    minimal.id
+                )
+            })?;
+            replaced_scratch = Some((scratch, discarded));
+        }
+    } else if final_dir.exists() {
         rename_dir_with_retry(&final_dir, &backup_dir).map_err(|e| {
             format!(
                 "Could not replace existing plugin “{}” (is it currently running?): {e}",
@@ -168,11 +192,14 @@ fn commit_staged_plugin(staging_content_dir: &Path, plugins_root: &Path, approva
         })?;
     }
     if let Err(e) = rename_dir_with_retry(staging_content_dir, &final_dir) {
-        if backup_dir.exists() {
+        if let Some((_scratch, discarded)) = replaced_scratch {
+            let _ = rename_dir_with_retry(&discarded, &final_dir);
+        } else if !had_backup && backup_dir.exists() {
             let _ = rename_dir_with_retry(&backup_dir, &final_dir);
         }
         return Err(format!("Could not finalize plugin installation: {e}"));
     }
+    drop(replaced_scratch);
     // Keep the previous executable until the matching UI has activated.
     if minimal.ui.is_none() && backup_dir.exists() {
         let _ = fs::remove_dir_all(&backup_dir);
@@ -295,6 +322,9 @@ fn checked_entry_in(
         return Err(format!("Plugin “{plugin_id}” is not installed."));
     }
     let (manifest, _) = validate_plugin_dir(&plugin_dir)?;
+    if extension::requires_update(&manifest) {
+        return Err("Plugin requires an update for this extension API".into());
+    }
     if manifest.id != plugin_id || manifest.entry != entry_rel {
         return Err("Plugin entry differs from its manifest".into());
     }
@@ -321,8 +351,12 @@ fn selected_action(id: &str, exe: &Path, request: &str, timeout: Duration) -> Re
     if entries.len() > 1024 { return Err("Too many selected files".into()); }
     let mut files = Vec::new();
     let mut indices = Vec::new();
+    let mut dir_indices = Vec::new();
     for (i, entry) in entries.iter().enumerate() {
-        if entry["isDir"].as_bool() == Some(true) { continue; }
+        if entry["isDir"].as_bool() == Some(true) {
+            dir_indices.push(i);
+            continue;
+        }
         let path = Path::new(entry["path"].as_str().ok_or("Missing selected path")?);
         if !path.is_absolute() || !path.is_file() { return Err("Expected a selected file".into()); }
         let file = fs::File::open(path).map_err(|e| e.to_string())?;
@@ -331,6 +365,9 @@ fn selected_action(id: &str, exe: &Path, request: &str, timeout: Duration) -> Re
         indices.push(i);
     }
     plugin_process::run_selected(id, exe, files, timeout, |handles| {
+        for i in dir_indices {
+            value["entries"][i]["path"] = serde_json::Value::Null;
+        }
         for (i, handle) in indices.into_iter().zip(handles) {
             value["entries"][i]["path"] = serde_json::Value::String(format!("handle-{handle}"));
         }
@@ -549,6 +586,7 @@ impl PluginHost {
         #[cfg(not(target_arch = "wasm32"))]
         {
             blocking(move || {
+                plugin_process::monitor::terminate(&plugin_id);
                 service::stop_service(&plugin_id);
                 extension::discard_backup(&resolve_plugins_root(), &plugin_id)?;
                 let target = resolve_plugins_root().join(&plugin_id);
@@ -612,6 +650,8 @@ impl PluginHost {
         plugin_process::monitor::set_disabled(&plugin_id, disabled);
         if disabled {
             service::stop_service(&plugin_id);
+        } else {
+            plugin_process::clear_failures(&plugin_id);
         }
     }
 
@@ -735,6 +775,27 @@ mod tests {
         assert!(validate_relative_subpath("bin/tool.exe").is_ok());
         assert!(validate_relative_subpath("../outside.js").is_err());
         assert!(validate_relative_subpath("/abs/path.js").is_err());
+        assert!(validate_relative_subpath("tool.exe:stream").is_err());
+        assert!(validate_relative_subpath("CON").is_err());
+        assert!(validate_relative_subpath("bin/NUL.txt").is_err());
+        assert!(validate_relative_subpath("COM1").is_err());
+    }
+
+    #[test]
+    fn checked_entry_rejects_retired_api_2_hybrid_sidecar() {
+        let root = make_temp_dir("retired-api");
+        let dir = root.join("official.retired-demo");
+        fs::create_dir(&dir).unwrap();
+        fs::write(
+            dir.join("plugin.json"),
+            r#"{"id":"official.retired-demo","name":"Retired","version":"2.0.0","runtime":"sidecar","entry":"worker.exe","sandbox":"metadata-v1","ui":{"runtime":"nsh-extension","entry":"ui.nshpkg","api":"2.0","build":1}}"#,
+        )
+        .unwrap();
+        fs::write(dir.join("worker.exe"), "bin").unwrap();
+        fs::write(dir.join("ui.nshpkg"), "ui").unwrap();
+        let err = checked_entry_in(&root, "official.retired-demo", "worker.exe").unwrap_err();
+        assert!(err.contains("extension API"), "{err}");
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

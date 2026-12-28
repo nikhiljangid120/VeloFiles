@@ -305,3 +305,40 @@ fn service_and_reused_worker_cannot_open_ungranted_files() {
     stop_service("test.isolated-service");
     stop_service("test.isolated-worker");
 }
+
+#[test]
+fn disabled_pooled_calls_do_not_trip_circuit_breaker() {
+    let id = "test.disabled-no-trip";
+    crate::PluginHost::set_plugin_disabled(id.into(), true);
+    for _ in 0..4 {
+        let err = invoke(id, "ping", 2000).unwrap_err();
+        assert!(err.contains("disabled"), "{err}");
+    }
+    crate::PluginHost::set_plugin_disabled(id.into(), false);
+    let reply = invoke(id, "ping", 5000).unwrap();
+    assert!(!reply.is_empty());
+    stop_service(id);
+}
+
+#[test]
+fn run_prepared_once_retires_worker_before_returning() {
+    let id = "test.oneshot-retire";
+    let reply = plugin_process::run_prepared_once(
+        id,
+        fixture(),
+        plugin_process::WorkerKind::Action,
+        Duration::from_secs(5),
+        |_| Ok((b"ping".to_vec(), None)),
+    )
+    .unwrap();
+    assert!(!reply.is_empty());
+    let snap = serde_json::to_value(plugin_process::monitor::snapshot()).unwrap();
+    let row = snap
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["id"] == id)
+        .unwrap();
+    assert_eq!(row["workers"], serde_json::json!([]));
+    stop_service(id);
+}

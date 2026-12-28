@@ -206,9 +206,10 @@ fn launch(
         let _ = tx.send(result);
     })?;
     let remaining = || deadline.saturating_duration_since(Instant::now());
-    let bytes = rx
-        .recv_timeout(remaining())
-        .map_err(|_| io::ErrorKind::TimedOut)??;
+    let bytes = rx.recv_timeout(remaining()).map_err(|err| match err {
+        mpsc::RecvTimeoutError::Timeout => io::Error::from(io::ErrorKind::TimedOut),
+        mpsc::RecvTimeoutError::Disconnected => io::Error::from(io::ErrorKind::BrokenPipe),
+    })??;
     let mut code = 0;
     match unsafe { WaitForSingleObject(process, remaining().as_millis() as u32) } {
         WAIT_OBJECT_0 => check(unsafe { GetExitCodeProcess(process, &mut code) })?,
@@ -228,6 +229,9 @@ fn spawn(
     broker: bool,
     files: &[File],
 ) -> io::Result<(Session, Vec<usize>)> {
+    if crate::monitor::is_disabled(id) {
+        return Err(io::Error::other("Plugin is disabled"));
+    }
     let stage = tempfile::Builder::new()
         .prefix("VeloFiles.Plugin.")
         .rand_bytes(16)
@@ -297,7 +301,8 @@ fn spawn(
     startup.lpAttributeList = ptr;
     // Windows rewrites the profile/temp variables for an AppContainer. Supply
     // only these system paths and never forward the host's credentials or tokens.
-    let mut environment = Vec::new();
+    // CREATE_UNICODE_ENVIRONMENT expects names sorted case-insensitively.
+    let mut env_pairs: Vec<(String, std::ffi::OsString)> = Vec::new();
     for key in [
         "APPDATA",
         "LOCALAPPDATA",
@@ -309,22 +314,23 @@ fn spawn(
         "windir",
     ] {
         if let Some(value) = std::env::var_os(key) {
-            environment.extend(
-                key.encode_utf16()
-                    .chain([61])
-                    .chain(value.encode_wide())
-                    .chain([0]),
-            );
+            env_pairs.push((key.to_owned(), value));
         }
     }
     if broker {
+        env_pairs.push((
+            "VELOFILES_BROKER".to_owned(),
+            std::ffi::OsString::from(format!("{},{}", handles[3] as usize, handles[4] as usize)),
+        ));
+    }
+    env_pairs.sort_by(|a, b| a.0.to_ascii_uppercase().cmp(&b.0.to_ascii_uppercase()));
+    let mut environment = Vec::new();
+    for (key, value) in env_pairs {
         environment.extend(
-            format!(
-                "VELOFILES_BROKER={},{}",
-                handles[3] as usize, handles[4] as usize
-            )
-            .encode_utf16()
-            .chain([0]),
+            key.encode_utf16()
+                .chain([61])
+                .chain(value.encode_wide())
+                .chain([0]),
         );
     }
     environment.push(0);
@@ -381,26 +387,39 @@ fn spawn(
         .map_err(|e| io::Error::other(format!("CreateProcessW: {e}")))?;
     }
     drop((stdin, stdout, stderr));
+    let broker_pipes = bridge.map(|(reader, writer, client_in, client_out)| {
+        drop((client_in, client_out));
+        (reader, writer)
+    });
     // SAFETY: CreateProcessW transferred two unique handles. Before job assignment
     // any failure must explicitly kill the suspended child.
     let process = unsafe { OwnedHandle::from_raw_handle(info.hProcess) };
     let thread = unsafe { OwnedHandle::from_raw_handle(info.hThread) };
     if let Err(e) = check(unsafe { AssignProcessToJobObject(job.as_raw_handle(), info.hProcess) }) {
-        unsafe { TerminateProcess(info.hProcess, 1) };
+        unsafe {
+            TerminateProcess(info.hProcess, 1);
+            WaitForSingleObject(info.hProcess, 500);
+        }
         return Err(e);
     }
-    crate::monitor::register(
+    if let Err(e) = crate::monitor::register(
         id,
         info.dwProcessId,
         crate::windows::Sampler::from_handles(&job, process.as_handle()),
-    )?;
+    ) {
+        unsafe {
+            TerminateProcess(process.as_raw_handle(), 1);
+            WaitForSingleObject(process.as_raw_handle(), 500);
+        }
+        return Err(e);
+    }
     let target = Target(Arc::new(process));
     let session = Session {
         pid: info.dwProcessId,
         target,
         stdin: Some(writer),
         stdout: Some(reader),
-        broker: bridge.map(|(reader, writer, _, _)| (reader, writer)),
+        broker: broker_pipes,
         _job: job,
         _profile: profile,
         _stage: stage,

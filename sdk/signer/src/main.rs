@@ -53,6 +53,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if !dir.join("plugin.json").is_file() || dir.join(".vf-approved").exists() {
         return Err("Expected a clean plugin staging directory".into());
     }
+    plugin_verifier::validate_staging(&dir)?;
     let signature = key.sign(&plugin_verifier::signing_payload(&dir)?);
     let envelope =
         serde_json::json!({"key":public, "signature":STANDARD.encode(signature.to_bytes())});
