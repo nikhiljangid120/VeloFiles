@@ -77,6 +77,9 @@ function persistCollections(list: SmartCollection[]) {
 
 // Resolve known folders only once the user has enabled the plugin.
 let hydration: Promise<void> | undefined;
+export function resetSmartCollectionsHydration() {
+  if (_collectionsVersion() === 0) hydration = undefined;
+}
 export function loadSmartCollections(): Promise<void> {
   return hydration ??= extension.api.storage.get(SMART_STORAGE_KEY)
     .then((raw) => {
@@ -90,7 +93,9 @@ export function loadSmartCollections(): Promise<void> {
         _collectionsVersion.update((v) => v + 1);
       });
     })
-    .catch(() => {});
+    .catch(() => {
+      if (_collectionsVersion() === 0) hydration = undefined;
+    });
 }
 
 export const smartCollections = () => _collections();

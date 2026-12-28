@@ -15,39 +15,29 @@ const _gitMaxConcurrency = signal(2);
 
 export function restorePreferences() {
   const saved = extension.api.settings.read();
-  if (typeof saved.gitStatusEnabled === "boolean") {
-    _gitStatusEnabled.set(saved.gitStatusEnabled);
-  }
-  if (typeof saved.gitLiveWatchEnabled === "boolean") {
-    _gitLiveWatchEnabled.set(saved.gitLiveWatchEnabled);
-  }
-  if (typeof saved.gitExecutablePath === "string") {
-    _gitExecutablePath.set(saved.gitExecutablePath.trim());
-  }
-  if (typeof saved.gitShowCleanBadge === "boolean") {
-    _gitShowCleanBadge.set(saved.gitShowCleanBadge);
-  }
-  if (typeof saved.gitShowIgnoredBadge === "boolean") {
-    _gitShowIgnoredBadge.set(saved.gitShowIgnoredBadge);
-  }
-  if (typeof saved.gitShowStatusBarBranch === "boolean") {
-    _gitShowStatusBarBranch.set(saved.gitShowStatusBarBranch);
-  }
-  if (typeof saved.gitScanChildRepos === "boolean") {
-    _gitScanChildRepos.set(saved.gitScanChildRepos);
-  }
-  if (typeof saved.gitLocalDrivesOnly === "boolean") {
-    _gitLocalDrivesOnly.set(saved.gitLocalDrivesOnly);
-  }
-  if (typeof saved.gitTimeoutSecs === "number" && Number.isFinite(saved.gitTimeoutSecs)) {
-    _gitTimeoutSecs.set(Math.max(1, Math.min(60, Math.round(saved.gitTimeoutSecs))));
-  }
-  if (typeof saved.gitMaxChildRepos === "number" && Number.isFinite(saved.gitMaxChildRepos)) {
-    _gitMaxChildRepos.set(Math.max(8, Math.min(256, Math.round(saved.gitMaxChildRepos))));
-  }
-  if (typeof saved.gitMaxConcurrency === "number" && Number.isFinite(saved.gitMaxConcurrency)) {
-    _gitMaxConcurrency.set(Math.max(1, Math.min(4, Math.round(saved.gitMaxConcurrency))));
-  }
+  _gitStatusEnabled.set(typeof saved.gitStatusEnabled === "boolean" ? saved.gitStatusEnabled : true);
+  _gitLiveWatchEnabled.set(typeof saved.gitLiveWatchEnabled === "boolean" ? saved.gitLiveWatchEnabled : true);
+  _gitExecutablePath.set(typeof saved.gitExecutablePath === "string" ? saved.gitExecutablePath.trim() : "");
+  _gitShowCleanBadge.set(typeof saved.gitShowCleanBadge === "boolean" ? saved.gitShowCleanBadge : true);
+  _gitShowIgnoredBadge.set(typeof saved.gitShowIgnoredBadge === "boolean" ? saved.gitShowIgnoredBadge : false);
+  _gitShowStatusBarBranch.set(typeof saved.gitShowStatusBarBranch === "boolean" ? saved.gitShowStatusBarBranch : true);
+  _gitScanChildRepos.set(typeof saved.gitScanChildRepos === "boolean" ? saved.gitScanChildRepos : true);
+  _gitLocalDrivesOnly.set(typeof saved.gitLocalDrivesOnly === "boolean" ? saved.gitLocalDrivesOnly : true);
+  _gitTimeoutSecs.set(
+    typeof saved.gitTimeoutSecs === "number" && Number.isFinite(saved.gitTimeoutSecs)
+      ? Math.max(1, Math.min(60, Math.round(saved.gitTimeoutSecs)))
+      : 5,
+  );
+  _gitMaxChildRepos.set(
+    typeof saved.gitMaxChildRepos === "number" && Number.isFinite(saved.gitMaxChildRepos)
+      ? Math.max(8, Math.min(256, Math.round(saved.gitMaxChildRepos)))
+      : 64,
+  );
+  _gitMaxConcurrency.set(
+    typeof saved.gitMaxConcurrency === "number" && Number.isFinite(saved.gitMaxConcurrency)
+      ? Math.max(1, Math.min(4, Math.round(saved.gitMaxConcurrency)))
+      : 2,
+  );
 }
 
 export const gitStatusEnabled = () => _gitStatusEnabled();

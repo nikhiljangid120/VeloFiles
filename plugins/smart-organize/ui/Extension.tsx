@@ -2,6 +2,7 @@ import { extension } from "./plugin";
 import { tidyEnabled } from "./provider";
 import {
   loadTidyRules,
+  resetTidyRulesHydration,
   closeTidyRuleDialog,
   closeTidyDryRunDialog,
   closeSmartRulesTransferDialog,
@@ -43,9 +44,10 @@ export default extension.activate((plugin) => {
     available: tidyEnabled,
     start: loadTidyRules,
     stop() {
+      resetTidyRulesHydration();
       stopTidyAutoWatch();
       closeTidyRuleDialog();
-      closeTidyDryRunDialog();
+      closeTidyDryRunDialog(true);
       closeSmartRulesTransferDialog();
       cancelDeleteTidyRule();
     },

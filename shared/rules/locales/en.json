@@ -110,5 +110,11 @@
   "smartCollections.errors.notFound": "Smart collection no longer exists.",
   "smartCollections.errors.unavailable": "The Smart Collections plugin is unavailable.",
   "smartCollections.errors.timeout": "Scan timed out. Try fewer folders or a smaller depth.",
-  "sidebar.smartCollections": "Smart Collections"
+  "sidebar.smartCollections": "Smart Collections",
+  "tags.red": "Red",
+  "tags.orange": "Orange",
+  "tags.yellow": "Yellow",
+  "tags.green": "Green",
+  "tags.blue": "Blue",
+  "tags.purple": "Purple"
 }

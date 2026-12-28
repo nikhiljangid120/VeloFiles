@@ -138,7 +138,7 @@ export async function rescanWallpaperFolder(force = false): Promise<number> {
     });
     return 0;
   }
-  if (!force && dir === _lastScannedFolder && _folderImages().length > 0) {
+  if (!force && dir === _lastScannedFolder) {
     return _folderImages().length;
   }
   const seq = ++_folderScanSeq;
@@ -146,6 +146,9 @@ export async function rescanWallpaperFolder(force = false): Promise<number> {
   const found = await scanWallpaperFolder(dir);
   if (seq !== _folderScanSeq || wallpaperFolderPath() !== dir) {
     return _folderImages().length;
+  }
+  if (found.length === 0 && _folderImages().length === 0 && _folderActivePath() === "") {
+    return 0;
   }
   const current = _folderActivePath();
   const nextActive = found.includes(current) ? current : pickRandomFrom(found);
@@ -290,7 +293,7 @@ export function cleanupAmbientWallpaperTimers() {
 }
 
 // Keep folder image list & auto-rotation timer strictly synced with plugin lifecycle.
-export function syncWallpaper() {
+export function syncWallpaper(background = false) {
   const active = wallpaperPluginActive();
   const mode = wallpaperSourceMode();
   const dir = wallpaperFolderPath();
@@ -312,10 +315,10 @@ export function syncWallpaper() {
     return;
   }
 
-  if (dir !== _lastScannedFolder || _folderImages().length === 0) {
+  if (dir !== _lastScannedFolder) {
     void rescanWallpaperFolder(false);
   }
-  if (auto && _folderImages().length > 1) {
+  if (!background && auto && _folderImages().length > 1) {
     _rotationTimer = setInterval(() => {
       if (wallpaperPluginActive() && wallpaperSourceMode() === "folder") {
         nextRandomWallpaperImage();

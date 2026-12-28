@@ -110,5 +110,11 @@
   "smartCollections.errors.notFound": "该智能合集已不存在。",
   "smartCollections.errors.unavailable": "智能合集插件未启用。",
   "smartCollections.errors.timeout": "扫描超时，请缩小扫描范围后重试。",
-  "sidebar.smartCollections": "智能合集"
+  "sidebar.smartCollections": "智能合集",
+  "tags.red": "红色",
+  "tags.orange": "橙色",
+  "tags.yellow": "黄色",
+  "tags.green": "绿色",
+  "tags.blue": "蓝色",
+  "tags.purple": "紫色"
 }

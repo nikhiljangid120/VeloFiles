@@ -36,7 +36,7 @@ export default extension.activate((plugin) => {
     focus: bumpGitRefreshSeq,
     beforeDelete: unwatchGitPaths,
     invalidate: (path) => invalidateGitStatusForDir(path, { listingWillReload: true }),
-    cancelJobs: cleanupGitStatusJobs,
+    cancelJobs() { stopGitWatchers(); cleanupGitStatusJobs(); },
     observeDirectory(path, entries, channel) {
       gitShowIgnoredBadge();
       gitScanChildRepos();

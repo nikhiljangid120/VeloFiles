@@ -461,6 +461,9 @@ function persistTidyRules(list: TidyRule[]) {
 }
 
 let hydration: Promise<void> | undefined;
+export function resetTidyRulesHydration() {
+  if (_tidyRulesVersion() === 0) hydration = undefined;
+}
 export function loadTidyRules(): Promise<void> {
   return hydration ??= Promise.all([loadAudit(), extension.api.storage.get(TIDY_STORAGE_KEY)])
     .then(async ([, raw]) => {
@@ -487,7 +490,9 @@ export function loadTidyRules(): Promise<void> {
         _tidyRulesVersion.update((v) => v + 1);
       });
     })
-    .catch(() => {});
+    .catch(() => {
+      if (_tidyRulesVersion() === 0) hydration = undefined;
+    });
 }
 
 export const tidyRules = () => _tidyRules();
@@ -1016,8 +1021,8 @@ export function createTidyDryRunSelection() {
   ));
 }
 
-export function closeTidyDryRunDialog() {
-  if (_dryRunDialog()?.executing) return;
+export function closeTidyDryRunDialog(force = false) {
+  if (!force && _dryRunDialog()?.executing) return;
   _dryRunDialog.set(null);
 }
 
@@ -1307,7 +1312,11 @@ export async function executeTidyPlan(
     release();
     operation.finish(errors.length > 0 ? "failed" : "completed");
     // The undo list excludes recycled files and extracted directories.
-    extension.api.fs.invalidateSizes([...affectedPaths]);
+    try {
+      extension.api.fs.invalidateSizes([...affectedPaths]);
+    } catch {
+      // Extension may have been disabled while organizing was in flight.
+    }
   }
 
   const appliedCount = movedCount + renamedCount + taggedCount + extractedCount + trashedCount;
@@ -1333,57 +1342,61 @@ export async function executeTidyPlan(
     _auditLog.set(nextLog);
     persistAuditLog(nextLog);
   }
-  if (appliedCount && !undoable) extension.api.history.push(null);
-  if (undoable && auditLogId) {
-    const record = _auditLog().find((entry) => entry.id === auditLogId)!;
-    const folderLabel = folderTitleFromPath(plan.folderPath);
-    const undoCount = movedPairs.length + tagOps.length;
-    extension.api.history.push({
-      pairs: movedPairs,
-      historyId: auditLogId,
-      replay: (undo) => replayTidy(record, undo),
-      label: t("tidyRules.histBatch", { count: undoCount, folder: folderLabel }),
-    });
-  }
-  if (trashedCount > 0) {
-    extension.api.workspace.refreshTrash();
-    extension.api.workspace.refreshDrives();
-  }
-  if (appliedCount > 0) {
-    extension.api.workspace.refreshAll();
-  }
+  try {
+    if (appliedCount && !undoable) extension.api.history.push(null);
+    if (undoable && auditLogId) {
+      const record = _auditLog().find((entry) => entry.id === auditLogId)!;
+      const folderLabel = folderTitleFromPath(plan.folderPath);
+      const undoCount = movedPairs.length + tagOps.length;
+      extension.api.history.push({
+        pairs: movedPairs,
+        historyId: auditLogId,
+        replay: (undo) => replayTidy(record, undo),
+        label: t("tidyRules.histBatch", { count: undoCount, folder: folderLabel }),
+      });
+    }
+    if (trashedCount > 0) {
+      extension.api.workspace.refreshTrash();
+      extension.api.workspace.refreshDrives();
+    }
+    if (appliedCount > 0) {
+      extension.api.workspace.refreshAll();
+    }
 
-  const undoAction =
-    undoable && auditLogId
-      ? {
-          label: t("common.undo"),
-          onPress: () => {
-            void rollbackTidyAuditEntry(auditLogId!);
-          },
-        }
-      : undefined;
+    const undoAction =
+      undoable && auditLogId
+        ? {
+            label: t("common.undo"),
+            onPress: () => {
+              void rollbackTidyAuditEntry(auditLogId!);
+            },
+          }
+        : undefined;
 
-  if (errors.length > 0 && appliedCount === 0) {
-    extension.api.window.notify(t("tidyRules.execFailed", { error: errors[0] }), true);
-  } else if (errors.length > 0) {
-    extension.api.window.notify(
-      t("tidyRules.execPartial", { count: appliedCount, failed: errors.length }),
-      false,
-      { tone: "warning", action: undoAction, durationMs: 6500 },
-    );
-  } else if (appliedCount > 0 && (trigger !== "auto" || tidyAutoWatchNotify())) {
-    const folderLabel = folderTitleFromPath(plan.folderPath);
-    const msg =
-      trigger === "auto"
-        ? t("tidyRules.autoExecSuccess", { count: appliedCount, folder: folderLabel })
-        : undoable
-          ? t("tidyRules.execSuccessUndoable", { count: appliedCount })
-          : t("tidyRules.execSuccess", { count: appliedCount });
-    extension.api.window.notify(msg, false, {
-      tone: "success",
-      action: undoAction,
-      durationMs: trigger === "auto" ? 7000 : 5000,
-    });
+    if (errors.length > 0 && appliedCount === 0) {
+      extension.api.window.notify(t("tidyRules.execFailed", { error: errors[0] }), true);
+    } else if (errors.length > 0) {
+      extension.api.window.notify(
+        t("tidyRules.execPartial", { count: appliedCount, failed: errors.length }),
+        false,
+        { tone: "warning", action: undoAction, durationMs: 6500 },
+      );
+    } else if (appliedCount > 0 && (trigger !== "auto" || tidyAutoWatchNotify())) {
+      const folderLabel = folderTitleFromPath(plan.folderPath);
+      const msg =
+        trigger === "auto"
+          ? t("tidyRules.autoExecSuccess", { count: appliedCount, folder: folderLabel })
+          : undoable
+            ? t("tidyRules.execSuccessUndoable", { count: appliedCount })
+            : t("tidyRules.execSuccess", { count: appliedCount });
+      extension.api.window.notify(msg, false, {
+        tone: "success",
+        action: undoAction,
+        durationMs: trigger === "auto" ? 7000 : 5000,
+      });
+    }
+  } catch {
+    // Ignore post-completion host notifications if the extension was disabled mid-run.
   }
 
   return {
@@ -1469,10 +1482,14 @@ async function replayTidy(record: TidyRunLogEntry, undo: boolean): Promise<boole
     extension.api.window.notify(t("tidyRules.rollbackPartial", { error: String(e) }), true);
     return false;
   } finally {
-    extension.api.fs.invalidateSizes(paths);
-    extension.api.workspace.refreshAll();
     release();
     operation.finish(failed ? "failed" : "completed");
+    try {
+      extension.api.fs.invalidateSizes(paths);
+      extension.api.workspace.refreshAll();
+    } catch {
+      // Extension may have been disabled while replay was in flight.
+    }
   }
 }
 

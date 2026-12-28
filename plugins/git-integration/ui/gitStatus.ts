@@ -238,6 +238,8 @@ export function ensureGitEnvironmentProbed(): GitEnvironment {
 
 export function startGit() {
   if (!isGitPluginActive()) return;
+  jobs?.stopAll();
+  jobs = undefined;
   const saved = gitExecutablePath();
   if (saved) {
     envInitialized = true;
@@ -334,7 +336,7 @@ export function handleWatchedReposDirty(repoRoots: string[]) {
 
 /** Cancels any active Git status scan running on `channel`. */
 export function cancelGitStatusChannel(channel: string) {
-  channels().stop(channel);
+  jobs?.stop(channel);
 }
 
 /** A refreshed file list triggers its own Git scan. Avoid broadcasting a second scan to other panes. */
@@ -386,7 +388,9 @@ export function cleanupGitStatusJobs() {
   envProbeGen++;
   jobs?.stopAll();
   jobs = undefined;
+  const hadCache = entryStatusCache.size > 0 || dirSummaryCache.size > 0 || dirChildReposCache.size > 0;
   clearLocalStatus();
+  if (hadCache) _gitStatusVersion.update((n) => n + 1);
   envInitialized = false;
   envProbed = false;
   try {
@@ -404,7 +408,7 @@ export function requestGitStatusForDir(
   options: { channel: string; force?: boolean },
 ) {
   const { channel, force = false } = options;
-  channels().stop(channel);
+  jobs?.stop(channel);
 
   if (!isGitStatusActive()) return;
   const env = ensureGitEnvironmentProbed();

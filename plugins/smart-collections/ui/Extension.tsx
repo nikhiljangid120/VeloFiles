@@ -6,6 +6,7 @@ import {
   pendingDeleteSmartCollection,
   cancelDeleteSmartCollection,
   loadSmartCollections,
+  resetSmartCollectionsHydration,
   SMART_VIEW_PREFIX,
   smartCollectionForPath,
   smartCollectionsVersion,
@@ -36,7 +37,11 @@ export default extension.activate((plugin) => {
   plugin.contribute({
     available: smartCollectionsEnabled,
     start: loadSmartCollections,
-    stop() { closeSmartCollectionDialog(); cancelDeleteSmartCollection(); },
+    stop() {
+      resetSmartCollectionsHydration();
+      closeSmartCollectionDialog();
+      cancelDeleteSmartCollection();
+    },
     modals: [[pendingDeleteSmartCollection, cancelDeleteSmartCollection], [smartCollectionDialog, closeSmartCollectionDialog]],
     folder: {
       prefix: SMART_VIEW_PREFIX,
