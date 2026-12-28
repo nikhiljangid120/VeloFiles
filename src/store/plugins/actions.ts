@@ -82,6 +82,7 @@ export async function invokePluginAction(
   try {
     const request = { action, entries, currentDir, settings };
     if (await handler?.onAction?.(request)) return;
+    if (!isPluginActive(plugin.id) || handler !== featureFor(plugin.id)) return;
     let clipboardText = "";
     if (plugin.manifest.permissions?.includes("clipboard:read") && action.readClipboard === true) {
       try {

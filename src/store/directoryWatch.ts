@@ -1,3 +1,4 @@
+import { logWarn } from "../logger";
 import { emit } from "./plugins/extensions/registry";
 import { features, folderInfo, isProviderPath } from "./plugins/extensions/kernel";
 import { batch } from "nsh";
@@ -100,7 +101,14 @@ export function stopDirWatchers() {
  * virtual folder roots and opt-in extension watches.
  */
 export function syncDirWatchers(paused = false) {
-  const targets = features().flatMap((f) => f.watches?.() ?? []);
+  const targets = features().flatMap((f) => {
+    try {
+      return f.watches?.() ?? [];
+    } catch (err) {
+      logWarn("extensions", "Extension watches hook failed", err);
+      return [];
+    }
+  });
 
   if (paused && targets.length === 0) {
     if (lastWatchedKeySignature !== "" || dirWatchTimer !== null) {
@@ -190,7 +198,10 @@ export function syncDirWatchers(paused = false) {
         // Explicit deletion releases handles synchronously. Re-register any
         // missing subscriptions even if the list of desired paths is unchanged.
         FileSystem.setWatchedDirsEx(registered.immediate, registered.recursive);
-        for (const f of features()) f.rebound?.(rebound);
+        for (const f of features()) {
+          try { f.rebound?.(rebound); }
+          catch (err) { logWarn("extensions", "Extension rebound hook failed", err); }
+        }
       }
       if (!changed.length && !rebound.length && !pendingRefreshes.size) return;
       const dirty = new Set([...changed, ...rebound]);
@@ -198,7 +209,10 @@ export function syncDirWatchers(paused = false) {
       refreshWatchedPanes(dirty);
       if (!dirty.size) return;
       for (const key of rebound) dirty.delete(key);
-      for (const f of features()) f.changed?.(dirty);
+      for (const f of features()) {
+        try { f.changed?.(dirty); }
+        catch (err) { logWarn("extensions", "Extension changed hook failed", err); }
+      }
     }, 250);
   }
 }

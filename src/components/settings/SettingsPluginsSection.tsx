@@ -1319,7 +1319,9 @@ export function SettingsPluginsSection(props: {
                         {t("settings.plugins.detailRuntime")}
                       </Text>
                       <Text variant="setting" class="text-foreground">
-                        {t("settings.plugins.runtimeSidecar")}
+                        {item().runtime === "nsh-extension"
+                          ? t("settings.plugins.uiOnly")
+                          : t("settings.plugins.runtimeSidecar")}
                       </Text>
                     </View>
                     <If when={pkgSize()}>

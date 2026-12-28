@@ -16,6 +16,7 @@ import type { PluginActionContext } from "../types";
 
 export type Slot = "toolbar" | "sidebar" | "command" | "context";
 interface Contributions extends Resources {
+  disposed?: boolean;
   features: Features;
   commands: (Command & { slot: Slot; contexts?: PluginActionContext[] })[];
   previews: { extensions: string[]; render: (file: FileEntry) => JSX.Element }[];
@@ -92,18 +93,27 @@ export function restoreRegistration(id: string, previous?: Contributions) {
   registered.update((items) => [...items.filter((item) => item.id !== id), ...(previous ? [previous] : [])]);
 }
 
+export function drainCleanup(owner: Contributions) {
+  if (extensionDialog()?.owner === owner) closeExtensionDialog();
+  for (const cancel of owner.cleanup) {
+    try { cancel(); } catch (err) { logWarn(owner.id, "Task cleanup failed", err); }
+  }
+  owner.cleanup.clear();
+}
+
+export function disposeRegistration(owner: Contributions) {
+  dispose(owner);
+}
+
 export function unregister(id: string) {
   const owner = registration(id);
   if (owner) dispose(owner);
 }
 
 function dispose(owner: Contributions) {
+  owner.disposed = true;
   if (registration(owner.id) === owner) restoreRegistration(owner.id);
-  if (extensionDialog()?.owner === owner) closeExtensionDialog();
-  for (const cancel of owner.cleanup) {
-    try { cancel(); } catch (err) { logWarn(owner.id, "Task cleanup failed", err); }
-  }
-  owner.cleanup.clear();
+  drainCleanup(owner);
   owner.listeners.clear();
   owner.provides.length = 0;
 }

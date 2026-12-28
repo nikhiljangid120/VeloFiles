@@ -1,5 +1,6 @@
 import { batch, computed, signal } from "nsh";
 import { FileSystem, type PathSegment } from "explorer-fs";
+import { logWarn } from "../../logger";
 import { invalidateFolderSizesForDir } from "../folderSizes";
 import { features } from "../plugins/extensions/kernel";
 import { quickSearchEnabled } from "../prefs";
@@ -141,7 +142,10 @@ export function createTabState(options: CreateTabsStoreOptions) {
       const path = tab[side].path;
       if (!isNonDirectoryPath(path)) {
         if (options?.invalidateFolderSizes) invalidateFolderSizesForDir(path);
-    for (const f of features()) f.invalidate?.(path);
+        for (const f of features()) {
+          try { f.invalidate?.(path); }
+          catch (err) { logWarn("extensions", "Extension invalidate hook failed", err); }
+        }
       }
       const tick = side === "left" ? _leftRefreshTick : _rightRefreshTick;
       tick.update((n) => n + 1);

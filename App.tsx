@@ -510,7 +510,10 @@ function ExplorerWindow(props: { spec: ExplorerWindowSpec; onQuitRequested: () =
           setFocusedWindowId(spec.id);
           OsShell.enableInactiveDragThrough?.();
           refreshKnownFolderShortcuts();
-        for (const f of features()) f.focus?.();
+          for (const f of features()) {
+            try { f.focus?.(); }
+            catch (err) { logWarn("extensions", "Extension focus hook failed", err); }
+          }
         } else {
           dismissOpenContextMenus();
           handleFileDragWindowBlur(spec.id);

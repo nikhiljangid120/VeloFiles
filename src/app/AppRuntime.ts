@@ -168,7 +168,10 @@ export function setupAppRuntime(options: {
   effect(() => { void reconcileFeatures(closeProviderTabs); });
   effect(() => {
     const paused = lifecycle() === "background";
-    for (const f of features()) f.sync?.(paused);
+    for (const f of features()) {
+      try { f.sync?.(paused); }
+      catch (err) { logWarn("extensions", "Extension sync hook failed", err); }
+    }
   });
   // Watch open pane folder(s) across all windows via ReadDirectoryChangesW for live auto-refresh.
   effect(() => {

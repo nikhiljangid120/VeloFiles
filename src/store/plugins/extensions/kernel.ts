@@ -5,13 +5,19 @@ import type { FileEntry } from "explorer-fs";
 import { logWarn } from "../../../logger";
 import { surfaceBackdropTranslucent } from "../../prefs";
 import { discardPluginHistory } from "../../actionsHistory";
-import { activeExtensions } from "./registry";
+import { activeExtensions, closeExtensionDialog, drainCleanup, extensionDialog } from "./registry";
 
 export const features = () => activeExtensions().map((owner) => owner.features);
 export const featureFor = (id: string) => activeExtensions().find((owner) => owner.id === id)?.features;
 export const chromeTranslucent = () => surfaceBackdropTranslucent() || features().some((f) => f.translucent?.());
 export const extensionTint = () => features().find((f) => f.tint)?.tint?.();
-export const activeModal = () => features().flatMap((f) => f.modals ?? []).find(([open]) => open());
+export const activeModal = (): [() => unknown, () => void] | undefined => {
+  const dialog = extensionDialog();
+  if (dialog && activeExtensions().includes(dialog.owner)) {
+    return [() => !!extensionDialog(), closeExtensionDialog];
+  }
+  return features().flatMap((f) => f.modals ?? []).find(([open]) => open());
+};
 export const folderProviders = () => features().flatMap((f) => f.folder ? [f.folder] : []);
 export const folderFor = (path: string) => folderProviders().find((f) => path.startsWith(f.prefix));
 export const folderInfo = (path: string) => folderFor(path)?.describe(path);
@@ -29,7 +35,13 @@ export function rendererFor(entry?: FileEntry | null) {
   return preview?.matches(entry) ? preview : undefined;
 }
 export const beforeDelete = async (paths: string[]) => {
-  for (const f of features()) await f.beforeDelete?.(paths);
+  for (const f of features()) {
+    try {
+      await f.beforeDelete?.(paths);
+    } catch (err) {
+      logWarn("extensions", "Extension beforeDelete hook failed", err);
+    }
+  }
 };
 
 type Owner = ReturnType<typeof activeExtensions>[number];
@@ -39,6 +51,7 @@ function stop(owner: Owner) {
   discardPluginHistory(owner.id);
   try { owner.features.stop?.(); }
   catch (err) { logWarn(owner.id, "Extension cleanup failed", err); }
+  drainCleanup(owner);
 }
 export function stopFeatures() {
   for (const owner of running.keys()) stop(owner);
@@ -70,8 +83,18 @@ export function observeDirectory(channel: () => string, path: () => string, entr
     for (const f of features()) {
       if (!f.observeDirectory) continue;
       const dir = path();
-      if (dir && !dir.includes("://")) dispose.push(f.observeDirectory(dir, entries(), channel()));
+      if (dir && !dir.includes("://")) {
+        try {
+          dispose.push(f.observeDirectory(dir, entries(), channel()));
+        } catch (err) {
+          logWarn("extensions", "Extension observeDirectory hook failed", err);
+        }
+      }
     }
-    return () => { for (const fn of dispose) fn(); };
+    return () => {
+      for (const fn of dispose) {
+        try { fn(); } catch (err) { logWarn("extensions", "Extension directory cleanup failed", err); }
+      }
+    };
   });
 }

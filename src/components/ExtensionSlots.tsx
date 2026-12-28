@@ -1,5 +1,5 @@
 import type { ViewContext, ViewSlot } from "../../sdk/platform";
-import { effect } from "nsh";
+import { cleanup, effect } from "nsh";
 import { t } from "../i18n";
 import { showNotice } from "../store/actionsCore";
 import type { PluginActionContext } from "../store/plugins/types";
@@ -51,6 +51,9 @@ export function ExtensionDialog(props: { windowId: string }) {
   };
   effect(() => {
     if (extensionDialog()?.window === props.windowId && !current()) closeExtensionDialog();
+  });
+  cleanup(() => {
+    if (extensionDialog()?.window === props.windowId) closeExtensionDialog();
   });
   return (
     <If when={current()}>

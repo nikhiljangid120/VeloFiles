@@ -12,6 +12,7 @@ import {
 import { OsShell } from "os-shell";
 import { fileUrlsToPaths, folderTitleFromPath } from "../format";
 import { localizeNativeError, t } from "../i18n";
+import { logWarn } from "../logger";
 import { newFileTitle, suggestedFileName, type NewFileType } from "../newItems";
 import { logError } from "../logger";
 import { is3mfPath, isArchiveView, isBrowsableArchivePath } from "../archivePath";
@@ -464,7 +465,10 @@ export function cleanupActionResources() {
   FileSystem.cancelAllDeleteJobs();
   OsShell.cancelAllTrashJobs();
   cleanupFolderSizeJobs();
-  for (const f of features()) f.cancelJobs?.();
+  for (const f of features()) {
+    try { f.cancelJobs?.(); }
+    catch (err) { logWarn("extensions", "Extension cancelJobs hook failed", err); }
+  }
   _activeTransfers.set([]);
   if (progressErrorTimer) {
     clearTimeout(progressErrorTimer);
