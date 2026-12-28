@@ -649,20 +649,20 @@ impl PluginHost {
     pub fn set_plugin_disabled(plugin_id: String, disabled: bool) {
         plugin_process::monitor::set_disabled(&plugin_id, disabled);
         if disabled {
-            service::stop_service(&plugin_id);
+            service::stop_service_async(&plugin_id);
         } else {
             plugin_process::clear_failures(&plugin_id);
         }
     }
 
-    /// Stops all workers and the persistent service for this plugin.
+    /// Stops all workers and the persistent service for this plugin without blocking the UI thread.
     pub fn stop_service(plugin_id: String) {
-        service::stop_service(&plugin_id);
+        service::stop_service_async(&plugin_id);
     }
 
-    /// Stops all reusable plugin workers and services.
+    /// Stops all reusable plugin workers and services without blocking the UI thread.
     pub fn stop_all_services() {
-        service::stop_all_services();
+        service::stop_all_services_async();
     }
 
     /// Invokes a declared JSON method on a verified compute-only worker.

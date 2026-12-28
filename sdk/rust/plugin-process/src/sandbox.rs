@@ -11,7 +11,10 @@ use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Security::{Authorization::*, Isolation::*, *};
 use windows_sys::Win32::Storage::FileSystem::{FILE_GENERIC_EXECUTE, FILE_GENERIC_READ};
-use windows_sys::Win32::System::{JobObjects::AssignProcessToJobObject, Threading::*};
+use windows_sys::Win32::System::{
+    JobObjects::{AssignProcessToJobObject, TerminateJobObject},
+    Threading::*,
+};
 
 struct Profile(Vec<u16>, PSID);
 impl Drop for Profile {
@@ -89,6 +92,18 @@ impl Drop for Session {
 impl Session {
     pub fn running(&self) -> bool {
         self.target.running()
+    }
+    /// Immediately stops the worker job, closes host pipes and detaches monitoring
+    /// without blocking on process exit wait or profile cleanup.
+    pub fn begin_terminate(&mut self) {
+        crate::monitor::detach(self.pid);
+        self.stdin.take();
+        self.stdout.take();
+        self.broker.take();
+        // SAFETY: `_job` owns a valid Windows Job Object handle until `Session` drops.
+        unsafe {
+            TerminateJobObject(self._job.as_raw_handle(), 1);
+        }
     }
     pub fn start(id: &str, exe: &Path, framed: bool) -> Result<Self, String> {
         let mode = if framed { crate::protocol::FLAG } else { "" };

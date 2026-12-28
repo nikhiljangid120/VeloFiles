@@ -28,7 +28,9 @@
   "entry": "velofiles-smart-organize.exe",
   "permissions": [
     "fs:read",
-    "fs:write"
+    "fs:write",
+    "clipboard:read",
+    "clipboard:write"
   ],
   "migration": {
     "storage": [

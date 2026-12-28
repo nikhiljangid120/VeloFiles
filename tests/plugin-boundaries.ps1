@@ -22,6 +22,9 @@ function Assert-Imports([IO.FileInfo]$File, [string[]]$Roots) {
 function Assert-SdkImports([IO.FileInfo]$File) {
   $code = Get-Content -LiteralPath $File.FullName -Raw
   if ($code -match '\bdeclare\s+module\b') { throw "Module augmentation in $File" }
+  if ($code -match '(?m)\bimport\b[^;\n]*\bClipboard\b[^;\n]*\bfrom\s*["'']nsh["'']') {
+    throw "Direct Clipboard import bypasses manifest permissions in $File"
+  }
   $pattern = '(?m)(?<!["''])(?:\bfrom\s*|\bimport\s*(?:\(\s*)?)["''](?<path>[@a-zA-Z0-9_.:/~-]+)["'']'
   foreach ($match in [regex]::Matches($code, $pattern)) {
     $path = $match.Groups['path'].Value

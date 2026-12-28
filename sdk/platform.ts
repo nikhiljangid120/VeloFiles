@@ -82,6 +82,10 @@ export interface Platform {
     searchScope(): "folder" | "global";
   };
   readonly fs: FileOperations & { readDirectory(path: string, includeHidden?: boolean): Promise<DirListing> };
+  readonly clipboard: {
+    readText(): Promise<string>;
+    writeText(text: string): Promise<void>;
+  };
   readonly history: {
     canUndo(): boolean;
     canRedo(): boolean;

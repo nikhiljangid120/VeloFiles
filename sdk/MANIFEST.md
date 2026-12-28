@@ -10,7 +10,7 @@ Generated from manifest.schema.json. Optional fields end in ?.
 | transform-v1 | fs:read, fs:write |  |
 | preview-v1 | fs:read |  |
 | directory-query-v1 | fs:read |  |
-| directory-plan-v1 | fs:read, fs:write |  |
+| directory-plan-v1 | fs:read, fs:write | clipboard:read, clipboard:write |
 | workspace-tool-v1 | fs:read, tool:query |  |
 
 ## Types

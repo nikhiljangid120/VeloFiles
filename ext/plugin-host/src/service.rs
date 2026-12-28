@@ -117,6 +117,21 @@ impl Slot {
         drop(old);
     }
 
+    fn stop_detached(&self) {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.stopped = true;
+        let mut old = state.service.take();
+        drop(state);
+        if let Some(svc) = old.as_mut() {
+            svc.process.begin_terminate();
+        }
+        if let Some(svc) = old {
+            let _ = std::thread::Builder::new()
+                .name("plugin-service-cleanup".into())
+                .spawn(move || drop(svc));
+        }
+    }
+
     /// A persistent service has already loaded its image. Verify the package
     /// before each spawn, never on every 45 ms status poll of the same session.
     pub fn call_installed(&self, entry: &str, request: String) -> Response {
@@ -233,11 +248,30 @@ pub fn stop_service(id: &str) {
     }
 }
 
+pub fn stop_service_async(id: &str) {
+    plugin_process::stop_detached(id);
+    let old = registry()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(id);
+    if let Some(slot) = old {
+        slot.stop_detached();
+    }
+}
+
 pub fn stop_all_services() {
     plugin_process::stop_all();
     let slots = std::mem::take(&mut *registry().lock().unwrap_or_else(|e| e.into_inner()));
     for slot in slots.into_values() {
         slot.stop();
+    }
+}
+
+pub fn stop_all_services_async() {
+    plugin_process::stop_all_detached();
+    let slots = std::mem::take(&mut *registry().lock().unwrap_or_else(|e| e.into_inner()));
+    for slot in slots.into_values() {
+        slot.stop_detached();
     }
 }
 

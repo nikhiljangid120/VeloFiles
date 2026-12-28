@@ -634,7 +634,10 @@
         "fs:read",
         "fs:write"
       ],
-      "optional": []
+      "optional": [
+        "clipboard:read",
+        "clipboard:write"
+      ]
     },
     "workspace-tool-v1": {
       "required": [

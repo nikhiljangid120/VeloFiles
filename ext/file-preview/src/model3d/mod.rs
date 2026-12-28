@@ -67,6 +67,13 @@ pub fn get_cached_mesh(id: u64) -> Option<Arc<CachedMesh3d>> {
     guard.iter().rev().find(|m| m.id == id).cloned()
 }
 
+/// Drops all cached in-process 3D mesh buffers (e.g. when preview plugins are disabled).
+pub fn clear_cached_meshes() {
+    if let Ok(mut guard) = mesh_cache().lock() {
+        guard.clear();
+    }
+}
+
 /// Metadata + in-process mesh handle returned to the native `nsh-gpu` 3D previewer.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct Model3dPreview {

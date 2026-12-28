@@ -10,7 +10,7 @@ mod protocol;
 #[cfg(feature = "host")]
 pub use pool::{
     Related, WorkerKind, clear_failures, run_prepared, run_prepared_once, run_reused, stop,
-    stop_all,
+    stop_all, stop_all_detached, stop_detached,
 };
 pub use protocol::{received_file, related_file, serve};
 #[cfg(all(windows, feature = "host"))]
@@ -45,6 +45,7 @@ mod unsupported {
         pub fn running(&self) -> bool {
             false
         }
+        pub fn begin_terminate(&mut self) {}
         pub fn start(_: &str, _: &Path, _: bool) -> Result<Self, String> {
             Err("AppContainer requires Windows".into())
         }

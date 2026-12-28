@@ -376,6 +376,24 @@ pub fn clear_failures(plugin: &str) {
     pool().failures.remove(plugin);
 }
 
+fn drop_slots_detached(mut slots: Vec<Slot>) {
+    if slots.is_empty() {
+        return;
+    }
+    for slot in &mut slots {
+        if let Some(worker) = slot.worker.as_mut() {
+            worker.process.begin_terminate();
+        }
+    }
+    if thread::Builder::new()
+        .name("plugin-stop-cleanup".into())
+        .spawn(move || drop(slots))
+        .is_err()
+    {
+        // Fallback: drop inline only if the OS refused thread creation.
+    }
+}
+
 pub fn stop(plugin: &str) {
     let removed: Vec<Slot> = {
         let mut pool = pool();
@@ -392,6 +410,24 @@ pub fn stop(plugin: &str) {
     drop(removed);
 }
 
+/// Immediately terminates and detaches matching workers, deferring blocking
+/// exit waits and AppContainer profile removal off the caller thread.
+pub fn stop_detached(plugin: &str) {
+    let removed: Vec<Slot> = {
+        let mut pool = pool();
+        let ids: Vec<u64> = pool
+            .slots
+            .iter()
+            .filter_map(|(&id, s)| (s.plugin == plugin).then_some(id))
+            .collect();
+        pool.failures.remove(plugin);
+        ids.into_iter()
+            .filter_map(|id| pool.slots.remove(&id))
+            .collect()
+    };
+    drop_slots_detached(removed);
+}
+
 pub fn stop_all() {
     let removed: Vec<Slot> = {
         let mut pool = pool();
@@ -399,4 +435,14 @@ pub fn stop_all() {
         pool.slots.drain().map(|(_, s)| s).collect()
     };
     drop(removed);
+}
+
+/// Immediately terminates and detaches all pooled workers off the caller thread.
+pub fn stop_all_detached() {
+    let removed: Vec<Slot> = {
+        let mut pool = pool();
+        pool.failures.clear();
+        pool.slots.drain().map(|(_, s)| s).collect()
+    };
+    drop_slots_detached(removed);
 }

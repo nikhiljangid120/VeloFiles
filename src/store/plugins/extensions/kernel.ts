@@ -1,3 +1,4 @@
+import { FilePreview } from "file-preview";
 import { installedPlugins } from "../registry";
 import { selectPreviewer } from "../selectPreviewer";
 import { effect, untracked } from "nsh";
@@ -49,6 +50,10 @@ const running = new Map<Owner, Promise<void>>();
 function stop(owner: Owner) {
   running.delete(owner);
   discardPluginHistory(owner.id);
+  if (owner.features.preview) {
+    try { FilePreview.clearMeshCache(); }
+    catch (err) { logWarn(owner.id, "Mesh cache cleanup failed", err); }
+  }
   try { owner.features.stop?.(); }
   catch (err) { logWarn(owner.id, "Extension cleanup failed", err); }
   drainCleanup(owner);

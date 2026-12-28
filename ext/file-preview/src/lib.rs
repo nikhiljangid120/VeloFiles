@@ -219,6 +219,11 @@ impl FilePreview {
         }
     }
 
+    /// Clears cached in-process 3D mesh buffers to reclaim memory when preview plugins are disabled.
+    pub fn clear_mesh_cache() {
+        model3d::clear_cached_meshes();
+    }
+
     /// Executes an installed preview sidecar executable off the
     /// UI thread and returns its unified [`FilePreviewResult`] (including zero-copy GPU `mesh3d`).
     pub async fn run_preview_sidecar(

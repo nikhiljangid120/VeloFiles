@@ -15,7 +15,7 @@ import { formatSmartCollectionSummary, smartCollectionDisplayName } from "../../
 import { smartCollections } from "./collectionTransfer";
 import { tidyRuleDisplayName } from "./tidyTemplates";
 // Modal dialog for exporting (single / selected / all) and importing Smart Collections & Auto-Tidy Rules.
-import { cleanup, Clipboard, linkedSignal, resource, Scroll, View } from "nsh";
+import { cleanup, linkedSignal, resource, Scroll, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 
 interface ExportSelectableItem {
@@ -136,7 +136,7 @@ export function SmartRulesTransferDialog() {
 
   const handleCopy = () => {
     if (selectedExportCount() === 0) return;
-    void Clipboard.writeText(buildSelectedExportText());
+    void extension.api.clipboard.writeText(buildSelectedExportText());
     copied.set(true);
     if (copiedTimer !== undefined) clearTimeout(copiedTimer);
     copiedTimer = setTimeout(() => {
@@ -163,7 +163,7 @@ export function SmartRulesTransferDialog() {
 
   const handlePasteClipboard = async () => {
     try {
-      const clip = await Clipboard.readText();
+      const clip = await extension.api.clipboard.readText();
       if (clip) {
         importText.set(clip);
         importError.set(null);

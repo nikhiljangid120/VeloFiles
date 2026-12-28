@@ -78,6 +78,7 @@ function persistCollections(list: SmartCollection[]) {
 // Resolve known folders only once the user has enabled the plugin.
 let hydration: Promise<void> | undefined;
 export function resetSmartCollectionsHydration() {
+  _queryMetaMap.set({});
   if (_collectionsVersion() === 0) hydration = undefined;
 }
 export function loadSmartCollections(): Promise<void> {

@@ -1,4 +1,5 @@
 import type { Platform, PluginPermission, PluginAPI } from "../../../../sdk";
+import { Clipboard } from "nsh";
 import { FileSystem } from "explorer-fs";
 import { OsShell } from "os-shell";
 import { PluginHost } from "plugin-host";
@@ -85,6 +86,10 @@ export function capabilities(id: string, requireActive: () => InstalledPlugin, c
       renameBatch: write(batchRenameEntries), conflict: write(pathConflict),
       reserve: write(reservePaths), invalidateSizes: write(invalidateFolderSizesForPaths),
     },
+    clipboard: {
+      readText: permitted("clipboard:read", async () => (await Clipboard.readText()) ?? ""),
+      writeText: permitted("clipboard:write", async (text: string) => { await Clipboard.writeText(text); }),
+    },
     history: {
       canUndo: live(canUndo), canRedo: live(canRedo),
       push(step) {
@@ -136,7 +141,7 @@ export function capabilities(id: string, requireActive: () => InstalledPlugin, c
       stop() { if (current()) PluginHost.stopService(id); },
     },
   } satisfies Pick<PluginAPI, "enabled" | "hasPermission" | "supportsFolder" | "theme" | "format"
-    | "tags" | "fs" | "history" | "window"> & {
+    | "tags" | "fs" | "clipboard" | "history" | "window"> & {
     workspace: Omit<Platform["workspace"], "getSelection" | "currentDirectory" | "openTab">;
     tasks: Omit<Platform["tasks"], "run">;
     native: Pick<Platform["native"], "request" | "stop">;

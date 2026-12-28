@@ -132,6 +132,12 @@ fn authenticate(dir: &Path, id: &str, keys: &[String]) -> Result<Identity, Strin
     })
 }
 
+fn requires_receipt(manifest: &MinimalManifest) -> bool {
+    manifest.ui.is_some()
+        || manifest.runtime == "nsh-extension"
+        || manifest.extension_api.is_some()
+}
+
 pub fn inspect(
     dir: &Path,
     manifest: &MinimalManifest,
@@ -147,6 +153,8 @@ pub fn inspect(
         {
             return Err("Plugin contents changed since approval. Reinstall the plugin.".into());
         }
+    } else if installed && requires_receipt(manifest) {
+        return Err("Plugin approval receipt is missing. Reinstall the plugin.".into());
     }
     Ok(identity)
 }
@@ -162,6 +170,25 @@ mod tests {
         for id in ["team.counter", "official.", "official.a.b", "official.-a", "official.a--b"] {
             assert!(!official_id(id));
         }
+    }
+
+    #[test]
+    fn requires_receipt_for_modern_api_and_ui_packages() {
+        let modern: MinimalManifest = serde_json::from_str(
+            r#"{"id":"official.demo","name":"Demo","version":"1.0.0","extensionApi":"1.0","runtime":"sidecar","entry":"worker.exe","sandbox":"metadata-v1"}"#,
+        )
+        .unwrap();
+        let ui_only: MinimalManifest = serde_json::from_str(
+            r#"{"id":"official.demo","name":"Demo","version":"1.0.0","runtime":"nsh-extension","entry":"ui.nshpkg","ui":{"runtime":"nsh-extension","entry":"ui.nshpkg","api":"1.0","build":1}}"#,
+        )
+        .unwrap();
+        let legacy: MinimalManifest = serde_json::from_str(
+            r#"{"id":"official.demo","name":"Demo","version":"1.0.0","runtime":"sidecar","entry":"worker.exe","sandbox":"metadata-v1"}"#,
+        )
+        .unwrap();
+        assert!(requires_receipt(&modern));
+        assert!(requires_receipt(&ui_only));
+        assert!(!requires_receipt(&legacy));
     }
 
     #[test]
