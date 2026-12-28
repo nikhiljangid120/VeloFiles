@@ -10,13 +10,15 @@ def snapshot(source, offline):
     if source:
         return json.loads(source.read_text(encoding="utf-8-sig"))
     if not offline:
-        config = json.loads((Path(__file__).resolve().parents[1] / "plugin-registry.json").read_text())
+        config = json.loads(
+            (Path(__file__).resolve().parents[1] / "plugin-registry.json").read_text(encoding="utf-8")
+        )
         repo = config["repository"]
         url = f"https://raw.githubusercontent.com/{repo}/{config['branch']}/plugins-registry.json"
         try:
             with urlopen(url, timeout=15) as response:
                 return json.loads(response.read())
-        except (URLError, TimeoutError) as error:
+        except (URLError, TimeoutError, json.JSONDecodeError, OSError) as error:
             print(f"::warning::No registry from {repo}: {error}")
     print("Building the explorer with an empty plugin catalog")
     return {"schemaVersion": 1, "plugins": []}

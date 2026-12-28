@@ -96,7 +96,7 @@ $pluginDirs = Get-ChildItem -LiteralPath $pluginsRoot -Directory |
   Where-Object { !$Plugin -or $_.Name -ceq $Plugin } | Sort-Object Name
 
 # Source manifests supply the metadata and independent release URLs.
-$repository = (Get-Content "$repoRoot/plugin-registry.json" -Raw | ConvertFrom-Json).repository
+$repository = (Get-Content -LiteralPath "$repoRoot/plugin-registry.json" -Raw | ConvertFrom-Json).repository
 $selection = @()
 if ($Plugin) { $selection += $Plugin }
 $catalog = @(& $signer --catalog $pluginsRoot $repository @selection | ConvertFrom-Json -AsHashtable)
@@ -143,19 +143,25 @@ foreach ($dir in $pluginDirs) {
     $stageDir = Join-Path $resolvedOutDir "_stage_$($dir.Name)_$shortArch"
     if (Test-Path -LiteralPath $stageDir) { throw "Staging path already exists: $stageDir" }
     New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
-    Copy-Item -LiteralPath $pluginManifestPath -Destination (Join-Path $stageDir "plugin.json") -Force
-    if ($runtime -ceq "sidecar") {
-      Copy-Item -LiteralPath $exePath -Destination (Join-Path $stageDir $entryFile) -Force
-    }
-    if ($manifest.ui) {
-      New-PluginUiPackage -Directory $dir.FullName -Destination (Join-Path $stageDir 'ui.nshpkg') -Key $UiKey -Certificate $UiCert
-    }
+    try {
+      Copy-Item -LiteralPath $pluginManifestPath -Destination (Join-Path $stageDir "plugin.json") -Force
+      if ($runtime -ceq "sidecar") {
+        Copy-Item -LiteralPath $exePath -Destination (Join-Path $stageDir $entryFile) -Force
+      }
+      if ($manifest.ui) {
+        New-PluginUiPackage -Directory $dir.FullName -Destination (Join-Path $stageDir 'ui.nshpkg') -Key $UiKey -Certificate $UiCert
+      }
 
-    $assetName = "$pluginId-windows-$shortArch.vfplugin"
-    New-VfPluginZip $stageDir (Join-Path $resolvedOutDir $assetName)
-    $resolvedStage = (Resolve-Path -LiteralPath $stageDir).Path
-    if ((Split-Path $resolvedStage -Parent) -ne (Resolve-Path -LiteralPath $resolvedOutDir).Path) { throw "Unexpected staging path" }
-    Remove-Item -LiteralPath $resolvedStage -Recurse -Force
+      $assetName = "$pluginId-windows-$shortArch.vfplugin"
+      New-VfPluginZip $stageDir (Join-Path $resolvedOutDir $assetName)
+    } finally {
+      if (Test-Path -LiteralPath $stageDir) {
+        $resolvedStage = (Resolve-Path -LiteralPath $stageDir).Path
+        if ((Split-Path $resolvedStage -Parent) -eq (Resolve-Path -LiteralPath $resolvedOutDir).Path) {
+          Remove-Item -LiteralPath $resolvedStage -Recurse -Force
+        }
+      }
+    }
   }
 
   $item = $catalog | Where-Object { $_.id -ceq $pluginId }

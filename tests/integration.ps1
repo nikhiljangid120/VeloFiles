@@ -15,16 +15,17 @@ $testApp = Get-Content "$signed/nsh.json" -Raw | ConvertFrom-Json
 if ($app.id -cne $testApp.id -or $app.extensions.api -cne $testApp.extensions.api) { throw 'Host/API mismatch' }
 $stage = "$repo/.nsh/integration"
 $null = New-Item -ItemType Directory -Force "$stage/tests/fixtures"
-function Copy-Tree($From,$To) {
-  robocopy $From $To /E /XD target .nsh .git dist /XF *.secret *.dpapi /NFL /NDL /NJH /NJS /NP
+function Copy-Tree($From,$To,[switch]$Purge) {
+  $mode = if ($Purge) { '/MIR' } else { '/E' }
+  robocopy $From $To $mode /XD target .nsh .git dist /XF *.secret *.dpapi /NFL /NDL /NJH /NJS /NP
   if ($LASTEXITCODE -ge 8) { throw "Copy failed: $From" }
 }
-foreach ($folder in 'src','ext','sdk','assets','locales','plugins','shared') { Copy-Tree "$repo/$folder" "$stage/$folder" }
+foreach ($folder in 'src','ext','sdk','assets','locales','plugins','shared') { Copy-Tree "$repo/$folder" "$stage/$folder" -Purge }
 foreach ($file in 'App.tsx','README.md','tsconfig.json','nsh.lock','plugin-registry.json','tests/testHelpers.ts') {
   Copy-Item -LiteralPath "$repo/$file" -Destination "$stage/$file" -Force
 }
 Copy-Tree "$repo/integration/overlay" $stage
-Copy-Tree "$signed/.nsh/plugins" "$stage/.nsh/plugins"
+Copy-Tree "$signed/.nsh/plugins" "$stage/.nsh/plugins" -Purge
 # A new disposable signing identity must invalidate previously cached native bindings.
 if (!(Test-Path "$stage/official-keys.json") -or
     (Get-FileHash "$signed/official-keys.json").Hash -ne (Get-FileHash "$stage/official-keys.json").Hash) {

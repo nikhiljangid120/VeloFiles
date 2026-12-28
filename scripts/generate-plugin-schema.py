@@ -16,9 +16,10 @@ def ts(spec, depth=0):
     if kind == "object":
         if "properties" not in spec:
             return "Record<string, " + ts(spec["additionalProperties"]) + ">"
+        required = spec.get("required", [])
         fields = []
         for name, child in spec["properties"].items():
-            key = name if name in spec["required"] else name + "?"
+            key = name if name in required else name + "?"
             fields.append("  " * (depth + 1) + key + ": " + ts(child, depth + 1) + ";")
         return "{\n" + "\n".join(fields) + "\n" + "  " * depth + "}"
     if kind == "array":

@@ -47,4 +47,7 @@ try {
       if ($LASTEXITCODE) { throw "Rust test failed for $path" }
     }
   }
-} finally { Pop-Location }
+} finally {
+  Pop-Location
+  Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+}

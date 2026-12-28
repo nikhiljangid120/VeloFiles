@@ -68,8 +68,7 @@ $common = @{}
 foreach ($match in [regex]::Matches((Get-Content "$repo/sdk/messages.ts" -Raw), '(?m)^\s*"([^"]+)":')) {
   $common[$match.Groups[1].Value] = $true
 }
-$dirs = @(Get-ChildItem "$plugins/*/ui" -Directory) + @(Get-ChildItem $shared -Directory |
-  Where-Object { Test-Path "$($_.FullName)/locales" })
+$dirs = @(Get-ChildItem "$plugins/*/ui" -Directory) + @(Get-ChildItem $shared -Directory)
 foreach ($dir in $dirs) {
   $catalog = @{}
   if (Test-Path "$dir/locales") { $catalog = Read-Catalog $dir.FullName }

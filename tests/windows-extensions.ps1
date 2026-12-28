@@ -42,9 +42,11 @@ try {
   $exe = Get-ChildItem .nsh/out -Recurse -File -Filter ExtensionProbe.exe | Select-Object -First 1
   if (!$exe) { throw 'Missing test host.' }
   foreach ($expected in 'SEEDED','PASS') {
+    Remove-Item -LiteralPath "$token-result.log" -Force -ErrorAction SilentlyContinue
     $process = Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -WindowStyle Hidden -PassThru
     if (!$process.WaitForExit(45000)) { $process.Kill(); throw "Loader timed out in $stage" }
-    $result = Get-Content "$token-result.log" -Raw
+    if ($process.ExitCode -ne 0) { throw "Loader exited with code $($process.ExitCode) during $expected" }
+    $result = Get-Content -LiteralPath "$token-result.log" -Raw
     if ($result -ne $expected) { throw $result }
   }
   Write-Host 'Windows extension installation, update, rollback, cleanup and cold re-enable passed.'
