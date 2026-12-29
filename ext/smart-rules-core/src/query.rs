@@ -742,7 +742,7 @@ mod tests {
         assert_eq!(result.entries[1].matched_rules, [1]);
         req.snapshot = true;
         assert_eq!(query_smart_collection(&req).unwrap().entries.len(), 3);
-        assert!(query_with_cancel(None,&req, &std::sync::atomic::AtomicBool::new(true)).is_err());
+        assert!(query_with_cancel(None, &req, &std::sync::atomic::AtomicBool::new(true)).is_err());
         fs::remove_dir_all(root).unwrap();
     }
 

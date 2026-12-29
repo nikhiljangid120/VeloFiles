@@ -118,9 +118,9 @@ impl Md5Hasher {
 
     fn compress(&mut self, block: &[u8; 64]) {
         const S: [u32; 64] = [
-            7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14,
-            20, 5, 9, 14, 20, 5, 9, 14, 20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11,
-            16, 23, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
+            7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20,
+            5, 9, 14, 20, 5, 9, 14, 20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
+            6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
         ];
         const K: [u32; 64] = [
             0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613,
@@ -156,10 +156,7 @@ impl Md5Hasher {
             let temp = d;
             d = c;
             c = b;
-            let sum = a
-                .wrapping_add(f)
-                .wrapping_add(K[i])
-                .wrapping_add(m[g]);
+            let sum = a.wrapping_add(f).wrapping_add(K[i]).wrapping_add(m[g]);
             b = b.wrapping_add(sum.rotate_left(S[i]));
             a = temp;
         }
@@ -194,8 +191,11 @@ fn open_selected(path: &Path) -> std::io::Result<File> {
     #[cfg(windows)]
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--selected-files-v1")) {
         use std::os::windows::io::FromRawHandle;
-        let handle = path.to_str().and_then(|s| s.strip_prefix("handle-"))
-            .and_then(|s| s.parse::<usize>().ok()).filter(|n| *n > 0 && *n < usize::MAX)
+        let handle = path
+            .to_str()
+            .and_then(|s| s.strip_prefix("handle-"))
+            .and_then(|s| s.parse::<usize>().ok())
+            .filter(|n| *n > 0 && *n < usize::MAX)
             .ok_or(std::io::ErrorKind::InvalidInput)?;
         // The broker duplicates one unique read-only handle per file into this
         // process. Each action consumes each entry at most once.
@@ -471,7 +471,9 @@ mod tests {
             "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
         );
         assert_eq!(
-            extract_candidate_hash("sha256: BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD  abc.txt"),
+            extract_candidate_hash(
+                "sha256: BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD  abc.txt"
+            ),
             Some(("SHA-256", all.sha256.clone()))
         );
         let _ = std::fs::remove_dir_all(&dir);

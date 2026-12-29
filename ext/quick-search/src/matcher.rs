@@ -290,10 +290,7 @@ fn match_acronym_or_subseq(name: &str, tok: &str) -> Option<i32> {
             continue;
         }
         let is_boundary = ni == 0
-            || matches!(
-                orig_bytes[ni - 1],
-                b' ' | b'_' | b'-' | b'.' | b'(' | b'['
-            )
+            || matches!(orig_bytes[ni - 1], b' ' | b'_' | b'-' | b'.' | b'(' | b'[')
             || (ob.is_ascii_uppercase() && !orig_bytes[ni - 1].is_ascii_uppercase());
 
         let is_adjacent = prev_match.is_some_and(|p| ni == p + 1);

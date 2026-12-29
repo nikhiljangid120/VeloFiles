@@ -61,13 +61,14 @@ fn rewrite_md_images(input: &str, base_dir: &Path) -> String {
                     if let Some(close_paren) = input[after_bracket + 1..].find(')') {
                         let inner = &input[after_bracket + 1..after_bracket + 1 + close_paren];
                         // Split optional title: `path "title"`
-                        let (url_part, rest_part) = match inner.trim_start().find(char::is_whitespace) {
-                            Some(ws) => {
-                                let trimmed = inner.trim_start();
-                                (&trimmed[..ws], &trimmed[ws..])
-                            }
-                            None => (inner.trim(), ""),
-                        };
+                        let (url_part, rest_part) =
+                            match inner.trim_start().find(char::is_whitespace) {
+                                Some(ws) => {
+                                    let trimmed = inner.trim_start();
+                                    (&trimmed[..ws], &trimmed[ws..])
+                                }
+                                None => (inner.trim(), ""),
+                            };
                         if let Some(resolved) = resolve_url(url_part, base_dir) {
                             out.push_str(&input[i..after_bracket + 1]);
                             out.push_str(&resolved);

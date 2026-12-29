@@ -5,8 +5,7 @@ pub fn list_system_fonts() -> Vec<String> {
     use std::collections::BTreeMap;
     use windows::Win32::Foundation::LPARAM;
     use windows::Win32::Graphics::Gdi::{
-        DEFAULT_CHARSET, EnumFontFamiliesExW, FONT_CHARSET, GetDC, LOGFONTW, ReleaseDC,
-        TEXTMETRICW,
+        DEFAULT_CHARSET, EnumFontFamiliesExW, FONT_CHARSET, GetDC, LOGFONTW, ReleaseDC, TEXTMETRICW,
     };
 
     unsafe extern "system" fn enum_callback(
@@ -70,9 +69,7 @@ pub fn list_system_fonts() -> Vec<String> {
                 if !name.is_empty() && !name.starts_with('@') {
                     let lower = name.to_lowercase();
                     if !lower.ends_with(" italic") && !lower.ends_with(" oblique") {
-                        families
-                            .entry(lower)
-                            .or_insert_with(|| name.to_owned());
+                        families.entry(lower).or_insert_with(|| name.to_owned());
                     }
                 }
             }
@@ -99,11 +96,8 @@ mod tests {
                     && !name.to_lowercase().ends_with(" oblique"))
         );
         #[cfg(windows)]
-        assert!(
-            fonts
-                .iter()
-                .any(|name| name.eq_ignore_ascii_case("Segoe UI")
-                    || name.eq_ignore_ascii_case("Arial"))
-        );
+        assert!(fonts.iter().any(
+            |name| name.eq_ignore_ascii_case("Segoe UI") || name.eq_ignore_ascii_case("Arial")
+        ));
     }
 }

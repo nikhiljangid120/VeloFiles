@@ -194,9 +194,7 @@ pub fn get_or_scan_repo(
             if state.error_cooldowns.len() >= MAX_REPO_CACHE * 2 {
                 state.error_cooldowns.retain(|_, until| *until > now);
             }
-            state
-                .error_cooldowns
-                .insert(key, now + ERROR_COOLDOWN);
+            state.error_cooldowns.insert(key, now + ERROR_COOLDOWN);
             Err(err)
         }
     };
@@ -266,11 +264,8 @@ pub fn invalidate_path(path: &str) {
     };
     let target_prefix = with_sep(&target);
 
-    let overlaps = |k: &str| {
-        k == target
-            || k.starts_with(&target_prefix)
-            || target.starts_with(&with_sep(k))
-    };
+    let overlaps =
+        |k: &str| k == target || k.starts_with(&target_prefix) || target.starts_with(&with_sep(k));
 
     state.repos.retain(|k, _| !overlaps(k));
     state.roots.retain(|k, _| !overlaps(k));

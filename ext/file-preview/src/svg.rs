@@ -176,10 +176,8 @@ fn render_svg_bytes_inner(
 
     let mut pixmap = resvg::tiny_skia::Pixmap::new(target_w, target_h)
         .ok_or_else(|| "Failed to allocate SVG render buffer.".to_owned())?;
-    let transform = resvg::tiny_skia::Transform::from_scale(
-        target_w as f32 / raw_w,
-        target_h as f32 / raw_h,
-    );
+    let transform =
+        resvg::tiny_skia::Transform::from_scale(target_w as f32 / raw_w, target_h as f32 / raw_h);
     resvg::render(&tree, transform, &mut pixmap.as_mut());
 
     let _ = fs::create_dir_all(&cache_dir);
@@ -237,7 +235,10 @@ pub fn render_svg_file(path: &Path, max_edge_px: u32) -> Result<SvgRenderResult,
     let len_bytes = file_len.to_le_bytes();
     let mtime_bytes = mtime_nanos.to_le_bytes();
     let clamped_edge = max_edge_px.clamp(64, 2048);
-    let cache_hash = hash_cache_key(&[path_str.as_bytes(), &len_bytes, &mtime_bytes], clamped_edge);
+    let cache_hash = hash_cache_key(
+        &[path_str.as_bytes(), &len_bytes, &mtime_bytes],
+        clamped_edge,
+    );
 
     let cache_dir = svg_cache_dir();
     let out_png = cache_dir.join(format!("{cache_hash:016x}_{clamped_edge}.png"));
@@ -312,7 +313,9 @@ mod tests {
     #[test]
     fn detects_text_elements_case_insensitively() {
         assert!(!svg_contains_text(b"<svg><path d=\"M0 0h10\"/></svg>"));
-        assert!(svg_contains_text(b"<svg><text x=\"0\" y=\"10\">Hi</text></svg>"));
+        assert!(svg_contains_text(
+            b"<svg><text x=\"0\" y=\"10\">Hi</text></svg>"
+        ));
         assert!(svg_contains_text(b"<svg><TEXT>Hi</TEXT></svg>"));
         assert!(svg_contains_text(b"<svg><tspan>Hi</tspan></svg>"));
     }

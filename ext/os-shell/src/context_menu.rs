@@ -158,8 +158,8 @@ mod win {
 
     use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
     use windows::Win32::Graphics::Gdi::{
-        BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, GetDC, GetDIBits,
-        GetObjectW, HBITMAP, HGDIOBJ, ReleaseDC,
+        BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, GetDC, GetDIBits, GetObjectW,
+        HBITMAP, HGDIOBJ, ReleaseDC,
     };
     use windows::Win32::System::Com::CoTaskMemFree;
     use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
@@ -167,9 +167,9 @@ mod win {
     use windows::Win32::UI::Shell::{
         CMF_CANRENAME, CMF_EXPLORE, CMF_EXTENDEDVERBS, CMF_NORMAL, CMIC_MASK_PTINVOKE,
         CMINVOKECOMMANDINFO, CMINVOKECOMMANDINFOEX, DEFCONTEXTMENU, GCS_VERBW, IContextMenu,
-        IContextMenu2, IContextMenu3, ILFindLastID, IQueryAssociations,
-        IShellFolder, SHBindToObject, SHBindToParent, SHCreateDefaultContextMenu,
-        SHGetDesktopFolder, SHParseDisplayName,
+        IContextMenu2, IContextMenu3, ILFindLastID, IQueryAssociations, IShellFolder,
+        SHBindToObject, SHBindToParent, SHCreateDefaultContextMenu, SHGetDesktopFolder,
+        SHParseDisplayName,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CreatePopupMenu, DestroyMenu, GetCursorPos, GetMenuItemCount, GetMenuItemInfoW, HMENU,
@@ -448,9 +448,7 @@ mod win {
         }
 
         Some(crate::icons::encode_rgba_to_png_data_uri(
-            w as u32,
-            h as u32,
-            &buf,
+            w as u32, h as u32, &buf,
         ))
     }
 
@@ -591,9 +589,11 @@ mod win {
         if background {
             paths.first().cloned()
         } else {
-            paths
-                .first()
-                .and_then(|p| p.parent().map(Path::to_path_buf).or_else(|| Some(p.clone())))
+            paths.first().and_then(|p| {
+                p.parent()
+                    .map(Path::to_path_buf)
+                    .or_else(|| Some(p.clone()))
+            })
         }
     }
 
@@ -775,8 +775,7 @@ mod win {
                     if extended {
                         flags |= CMF_EXTENDEDVERBS;
                     }
-                    let qok =
-                        unsafe { cm.QueryContextMenu(hmenu, 0, 1, 0x7FFF, flags) }.is_ok();
+                    let qok = unsafe { cm.QueryContextMenu(hmenu, 0, 1, 0x7FFF, flags) }.is_ok();
                     if qok {
                         let cm3: Option<IContextMenu3> = cm.cast().ok();
                         let cm2: Option<IContextMenu2> = cm.cast().ok();
@@ -876,17 +875,14 @@ mod win {
                     if extended {
                         flags |= CMF_EXTENDEDVERBS;
                     }
-                    let qok =
-                        unsafe { cm.QueryContextMenu(hmenu, 0, 1, 0x7FFF, flags) }.is_ok();
+                    let qok = unsafe { cm.QueryContextMenu(hmenu, 0, 1, 0x7FFF, flags) }.is_ok();
                     if qok {
                         let cm3: Option<IContextMenu3> = cm.cast().ok();
                         let cm2: Option<IContextMenu2> = cm.cast().ok();
                         let classic_items =
                             unsafe { read_hmenu(&cm, cm3.as_ref(), cm2.as_ref(), hmenu, 0) };
                         for item in classic_items {
-                            if !item.separator
-                                && !seen_labels.insert(item.label.to_lowercase())
-                            {
+                            if !item.separator && !seen_labels.insert(item.label.to_lowercase()) {
                                 continue;
                             }
                             merged.push(item);
@@ -913,8 +909,7 @@ mod win {
                 pkg_items: path_bufs,
             });
 
-            let items_json =
-                serde_json::to_string(&merged).unwrap_or_else(|_| "[]".to_owned());
+            let items_json = serde_json::to_string(&merged).unwrap_or_else(|_| "[]".to_owned());
             Ok(ShellMenuResult {
                 session_id: session_id as f64,
                 items_json,

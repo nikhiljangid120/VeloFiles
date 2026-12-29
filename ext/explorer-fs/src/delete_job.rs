@@ -136,7 +136,12 @@ fn maybe_update_current_name(job: &DeleteJob, path: &Path) {
     }
     if job
         .last_name_update_ms
-        .compare_exchange(prev, elapsed_ms.max(1), Ordering::Relaxed, Ordering::Relaxed)
+        .compare_exchange(
+            prev,
+            elapsed_ms.max(1),
+            Ordering::Relaxed,
+            Ordering::Relaxed,
+        )
         .is_ok()
         && let Ok(mut snap) = job.snapshot.try_lock()
     {
@@ -259,7 +264,11 @@ fn scan_top_level_plan(raw_path: String, job: &DeleteJob) -> Result<TopLevelPlan
     Ok(plan)
 }
 
-fn remove_leaf(leaf: &LeafEntry, job: &DeleteJob, abort: Option<&AtomicBool>) -> Result<(), DeleteStop> {
+fn remove_leaf(
+    leaf: &LeafEntry,
+    job: &DeleteJob,
+    abort: Option<&AtomicBool>,
+) -> Result<(), DeleteStop> {
     if job.cancel.load(Ordering::Relaxed) || abort.is_some_and(|a| a.load(Ordering::Relaxed)) {
         return Err(DeleteStop::Cancelled);
     }

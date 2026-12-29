@@ -122,9 +122,7 @@ pub fn parse_sidecar_stdout(raw: &[u8], total_bytes: f64) -> Result<FilePreviewR
         Some(pos) => &raw[..pos],
         None => raw,
     };
-    let trimmed_first = first_line
-        .strip_suffix(b"\r")
-        .unwrap_or(first_line);
+    let trimmed_first = first_line.strip_suffix(b"\r").unwrap_or(first_line);
 
     let header: SidecarHeader = match serde_json::from_slice(trimmed_first) {
         Ok(h) => h,
@@ -218,13 +216,12 @@ pub fn parse_sidecar_stdout(raw: &[u8], total_bytes: f64) -> Result<FilePreviewR
         }
         "image" => {
             let mut res = base_result(PreviewMode::Image, total_bytes);
-            res.file_url = if header.file_url.starts_with("file://")
-                || header.file_url.starts_with("data:")
-            {
-                header.file_url
-            } else {
-                crate::inspect::path_to_file_url(&header.file_url)
-            };
+            res.file_url =
+                if header.file_url.starts_with("file://") || header.file_url.starts_with("data:") {
+                    header.file_url
+                } else {
+                    crate::inspect::path_to_file_url(&header.file_url)
+                };
             Ok(res)
         }
         "table" => {
@@ -275,7 +272,11 @@ pub fn run_preview_sidecar(
         .unwrap_or(0.0);
 
     let raw_out = plugin_host::run_preview_sidecar(
-        plugin_id, entry_rel, target_file_path, request_json.as_bytes().to_vec(), timeout_ms,
+        plugin_id,
+        entry_rel,
+        target_file_path,
+        request_json.as_bytes().to_vec(),
+        timeout_ms,
     )?;
     parse_sidecar_stdout(&raw_out, total_bytes)
 }

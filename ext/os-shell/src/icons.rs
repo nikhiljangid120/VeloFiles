@@ -1,7 +1,7 @@
+use nsh_core::prelude::JsObject;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
-use nsh_core::prelude::JsObject;
 
 #[derive(Debug, Clone, JsObject)]
 pub struct SystemIconRequest {
@@ -156,13 +156,29 @@ pub fn base64_encode(input: &[u8]) -> String {
     let mut i = 0;
     while i < input.len() {
         let b0 = input[i] as u32;
-        let b1 = if i + 1 < input.len() { input[i + 1] as u32 } else { 0 };
-        let b2 = if i + 2 < input.len() { input[i + 2] as u32 } else { 0 };
+        let b1 = if i + 1 < input.len() {
+            input[i + 1] as u32
+        } else {
+            0
+        };
+        let b2 = if i + 2 < input.len() {
+            input[i + 2] as u32
+        } else {
+            0
+        };
         let triple = (b0 << 16) | (b1 << 8) | b2;
         out.push(TABLE[((triple >> 18) & 0x3F) as usize] as char);
         out.push(TABLE[((triple >> 12) & 0x3F) as usize] as char);
-        out.push(if i + 1 < input.len() { TABLE[((triple >> 6) & 0x3F) as usize] as char } else { '=' });
-        out.push(if i + 2 < input.len() { TABLE[(triple & 0x3F) as usize] as char } else { '=' });
+        out.push(if i + 1 < input.len() {
+            TABLE[((triple >> 6) & 0x3F) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if i + 2 < input.len() {
+            TABLE[(triple & 0x3F) as usize] as char
+        } else {
+            '='
+        });
         i += 3;
     }
     out
@@ -233,9 +249,9 @@ pub fn extract_system_icons_batch(requests: Vec<SystemIconRequest>) -> Vec<Syste
             continue;
         }
         let (tier, base) = parse_tier_and_base(&req.key);
-        let custom_dir =
-            req.is_dir && (base.starts_with("dir:") || base.starts_with("dir-sm:"));
-        let uri = extract_system_icon_inner(&req.path, req.is_dir, &req.extension, custom_dir, tier);
+        let custom_dir = req.is_dir && (base.starts_with("dir:") || base.starts_with("dir-sm:"));
+        let uri =
+            extract_system_icon_inner(&req.path, req.is_dir, &req.extension, custom_dir, tier);
         seen.insert(req.key.clone(), uri.clone());
         results.push(SystemIconResult { key: req.key, uri });
     }
@@ -398,7 +414,10 @@ fn query_win32_icon(
         )
     };
 
-    let wide: Vec<u16> = query_path.encode_utf16().chain(std::iter::once(0)).collect();
+    let wide: Vec<u16> = query_path
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
     let mut sfi: ShFileInfoW = unsafe { std::mem::zeroed() };
     let ok = unsafe {
         SHGetFileInfoW(

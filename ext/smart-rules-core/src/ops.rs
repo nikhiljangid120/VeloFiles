@@ -1,6 +1,5 @@
 use crate::types::FileKind;
 
-
 pub(crate) fn classify_kind(is_dir: bool, ext: &str) -> FileKind {
     if is_dir {
         return FileKind::Folder;

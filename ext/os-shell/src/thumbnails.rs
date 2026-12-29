@@ -176,67 +176,71 @@ impl DedicatedShellPool {
         for idx in 0..worker_count {
             let shared = Arc::clone(&pool);
             let thread_name = format!("{name_prefix}-{idx}");
-            let _ = std::thread::Builder::new().name(thread_name).spawn(move || {
-                #[cfg(windows)]
-                let _com_thread_guard = {
-                    struct ThreadComGuard(bool);
-                    impl Drop for ThreadComGuard {
-                        fn drop(&mut self) {
-                            if self.0 {
-                                unsafe { windows::Win32::System::Com::CoUninitialize() };
+            let _ = std::thread::Builder::new()
+                .name(thread_name)
+                .spawn(move || {
+                    #[cfg(windows)]
+                    let _com_thread_guard = {
+                        struct ThreadComGuard(bool);
+                        impl Drop for ThreadComGuard {
+                            fn drop(&mut self) {
+                                if self.0 {
+                                    unsafe { windows::Win32::System::Com::CoUninitialize() };
+                                }
+                            }
+                        }
+                        let hr = unsafe {
+                            windows::Win32::System::Com::CoInitializeEx(
+                                None,
+                                windows::Win32::System::Com::COINIT_APARTMENTTHREADED
+                                    | windows::Win32::System::Com::COINIT_DISABLE_OLE1DDE,
+                            )
+                        };
+                        ThreadComGuard(hr.is_ok())
+                    };
+
+                    loop {
+                        let job = {
+                            let Ok(mut q) = shared.queue.lock() else {
+                                return;
+                            };
+                            while q.is_empty() {
+                                let Ok(next_q) = shared.cv.wait(q) else {
+                                    return;
+                                };
+                                q = next_q;
+                            }
+                            q.pop_front()
+                        };
+                        let Some(job) = job else {
+                            continue;
+                        };
+                        match job {
+                            ThumbJob::Thumbnail {
+                                path,
+                                max_edge,
+                                reply,
+                            } => {
+                                let res =
+                                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                        thumbnail_info(&path, max_edge)
+                                    }))
+                                    .ok()
+                                    .flatten();
+                                reply.complete(res);
+                            }
+                            ThumbJob::InfoTip { path, reply } => {
+                                let res =
+                                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                        file_info_tip(&path)
+                                    }))
+                                    .ok()
+                                    .flatten();
+                                reply.complete(res);
                             }
                         }
                     }
-                    let hr = unsafe {
-                        windows::Win32::System::Com::CoInitializeEx(
-                            None,
-                            windows::Win32::System::Com::COINIT_APARTMENTTHREADED
-                                | windows::Win32::System::Com::COINIT_DISABLE_OLE1DDE,
-                        )
-                    };
-                    ThreadComGuard(hr.is_ok())
-                };
-
-                loop {
-                    let job = {
-                        let Ok(mut q) = shared.queue.lock() else {
-                            return;
-                        };
-                        while q.is_empty() {
-                            let Ok(next_q) = shared.cv.wait(q) else {
-                                return;
-                            };
-                            q = next_q;
-                        }
-                        q.pop_front()
-                    };
-                    let Some(job) = job else {
-                        continue;
-                    };
-                    match job {
-                        ThumbJob::Thumbnail {
-                            path,
-                            max_edge,
-                            reply,
-                        } => {
-                            let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(
-                                || thumbnail_info(&path, max_edge),
-                            ))
-                            .ok()
-                            .flatten();
-                            reply.complete(res);
-                        }
-                        ThumbJob::InfoTip { path, reply } => {
-                            let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(
-                                || file_info_tip(&path),
-                            ))
-                            .ok()
-                            .flatten();
-                            reply.complete(res);
-                        }
-                    }
-                }
-            });
+                });
         }
         pool
     }
@@ -255,7 +259,9 @@ impl DedicatedShellPool {
 
 fn thumbnail_worker_pool() -> &'static Arc<DedicatedShellPool> {
     static POOL: OnceLock<Arc<DedicatedShellPool>> = OnceLock::new();
-    POOL.get_or_init(|| DedicatedShellPool::spawn("velofiles-shell-thumb", THUMBNAIL_WORKER_THREADS))
+    POOL.get_or_init(|| {
+        DedicatedShellPool::spawn("velofiles-shell-thumb", THUMBNAIL_WORKER_THREADS)
+    })
 }
 
 fn infotip_worker_pool() -> &'static Arc<DedicatedShellPool> {

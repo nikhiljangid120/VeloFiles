@@ -296,10 +296,7 @@ impl VolumeIndex {
     /// Finalizes the sorted FRN table after initial bulk scan and releases all excess capacity.
     pub fn finalize_scan(&mut self) {
         if self.frn_sorted.len() > 1 {
-            let already_sorted = self
-                .frn_sorted
-                .windows(2)
-                .all(|w| w[0].frn() <= w[1].frn());
+            let already_sorted = self.frn_sorted.windows(2).all(|w| w[0].frn() <= w[1].frn());
             if !already_sorted {
                 self.frn_sorted.sort_unstable_by_key(|e| e.frn());
             }

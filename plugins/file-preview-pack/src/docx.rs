@@ -181,8 +181,7 @@ fn parse_table_to_markdown(tbl_xml: &str) -> String {
 pub fn parse_docx_file(path: &Path) -> Result<MarkdownPreviewResponse, String> {
     let file =
         crate::open_input(path).map_err(|e| format!("Failed to open “{}”: {e}", path.display()))?;
-    let mut archive =
-        ZipArchive::new(file).map_err(|e| format!("Invalid DOCX archive: {e}"))?;
+    let mut archive = ZipArchive::new(file).map_err(|e| format!("Invalid DOCX archive: {e}"))?;
     let entry = archive
         .by_name("word/document.xml")
         .map_err(|_| "DOCX archive is missing word/document.xml.".to_owned())?;

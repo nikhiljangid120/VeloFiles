@@ -164,7 +164,10 @@ mod gpu_tests {
         let p = perspective_rh_zo(42.0_f32.to_radians(), 1.0, 0.1, 100.0);
         let mvp = mul_mat4(p, v);
         let ndc_z = mvp[14] / mvp[15];
-        assert!(ndc_z > 0.0 && ndc_z < 1.0, "expected 0 < ndc_z < 1, got {ndc_z}");
+        assert!(
+            ndc_z > 0.0 && ndc_z < 1.0,
+            "expected 0 < ndc_z < 1, got {ndc_z}"
+        );
     }
 
     #[test]

@@ -97,12 +97,7 @@ pub fn parse_gltf(path: &Path) -> Result<ParsedModel, String> {
         }
     }
 
-    let generator = doc
-        .as_json()
-        .asset
-        .generator
-        .clone()
-        .unwrap_or_default();
+    let generator = doc.as_json().asset.generator.clone().unwrap_or_default();
 
     Ok(ParsedModel {
         format: if is_glb { "GLB" } else { "glTF" },

@@ -10,15 +10,12 @@ pub fn parse_obj(path: &Path) -> Result<ParsedModel, String> {
         ..Default::default()
     };
     let input = crate::open_input(path).map_err(|e| e.to_string())?;
-    let (models, materials_res) = tobj::load_obj_buf(
-        &mut std::io::BufReader::new(input),
-        &load_opts,
-        |name| {
+    let (models, materials_res) =
+        tobj::load_obj_buf(&mut std::io::BufReader::new(input), &load_opts, |name| {
             let file = crate::related(path, name).map_err(|_| tobj::LoadError::OpenFileFailed)?;
             tobj::load_mtl_buf(&mut std::io::BufReader::new(file))
-        },
-    )
-    .map_err(|e| format!("Cannot parse OBJ file: {e}"))?;
+        })
+        .map_err(|e| format!("Cannot parse OBJ file: {e}"))?;
     let materials = materials_res.unwrap_or_default();
 
     let mut triangles = Vec::new();
