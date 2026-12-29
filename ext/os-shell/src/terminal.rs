@@ -432,20 +432,19 @@ fn extract_msix_terminal_icon(preset_id: &str) -> Option<String> {
     for root in find_msix_package_roots(prefixes) {
         for rel_png in png_candidates {
             let p = root.join(rel_png);
-            if p.is_file() {
-                if let Some(uri) = read_png_data_uri(&p) {
-                    return Some(uri);
-                }
+            if p.is_file()
+                && let Some(uri) = read_png_data_uri(&p)
+            {
+                return Some(uri);
             }
         }
         for rel_exe in exe_candidates {
             let p = root.join(rel_exe);
-            if p.is_file() {
-                if let Some(uri) =
+            if p.is_file()
+                && let Some(uri) =
                     crate::icons::extract_system_icon(&p.to_string_lossy(), false, "exe")
-                {
-                    return Some(uri);
-                }
+            {
+                return Some(uri);
             }
         }
     }
@@ -456,10 +455,10 @@ fn extract_msix_terminal_icon(preset_id: &str) -> Option<String> {
 fn extract_windows_terminal_icon(preset_id: &str, exe: &Path) -> Option<String> {
     let exe_str = exe.to_string_lossy();
     let lower = exe_str.to_ascii_lowercase();
-    if lower.contains(r"\windowsapps\") {
-        if let Some(uri) = extract_msix_terminal_icon(preset_id) {
-            return Some(uri);
-        }
+    if lower.contains(r"\windowsapps\")
+        && let Some(uri) = extract_msix_terminal_icon(preset_id)
+    {
+        return Some(uri);
     }
     crate::icons::extract_system_icon(&exe_str, false, "exe")
 }

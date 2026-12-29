@@ -145,7 +145,7 @@ pub fn parse_sidecar_stdout(raw: &[u8], total_bytes: f64) -> Result<FilePreviewR
                 .ok_or_else(|| "mesh3d response is missing binary vertex stream.".to_owned())?;
             let bin_start = nl_pos + 1;
             let remaining = raw.len().saturating_sub(bin_start);
-            if header.vertex_byte_len == 0 || header.vertex_byte_len % 36 != 0 {
+            if header.vertex_byte_len == 0 || !header.vertex_byte_len.is_multiple_of(36) {
                 return Err(format!(
                     "Invalid mesh3d vertex buffer length ({} bytes).",
                     header.vertex_byte_len

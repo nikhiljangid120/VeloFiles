@@ -236,23 +236,23 @@ pub fn inspect(
     }
 
     // 1.5. SVG vector images (rasterize via resvg while keeping XML source for toggle/fallback)
-    if ext == "svg" {
-        if let Ok(rendered) = svg::render_svg_file(target, 1600) {
-            let text = read_text(path, max_bytes).ok();
-            let mut res = empty_result(PreviewMode::Svg, total_bytes);
-            res.file_url = rendered.image_url;
-            res.svg_width = rendered.width;
-            res.svg_height = rendered.height;
-            res.language = "xml".to_owned();
-            if let Some(t) = text {
-                if !t.is_binary {
-                    res.content = t.content;
-                    res.truncated = t.truncated;
-                    res.line_count = t.line_count;
-                }
-            }
-            return Ok(res);
+    if ext == "svg"
+        && let Ok(rendered) = svg::render_svg_file(target, 1600)
+    {
+        let text = read_text(path, max_bytes).ok();
+        let mut res = empty_result(PreviewMode::Svg, total_bytes);
+        res.file_url = rendered.image_url;
+        res.svg_width = rendered.width;
+        res.svg_height = rendered.height;
+        res.language = "xml".to_owned();
+        if let Some(t) = text
+            && !t.is_binary
+        {
+            res.content = t.content;
+            res.truncated = t.truncated;
+            res.line_count = t.line_count;
         }
+        return Ok(res);
     }
 
     // 1a. Native video & audio media

@@ -225,11 +225,11 @@ pub fn extract_3mf_thumbnail(path: &Path) -> Option<String> {
     let mut found_entry: Option<String> = None;
     for wanted in candidates {
         for i in 0..archive.len() {
-            if let Ok(entry) = archive.by_index(i) {
-                if normalize_zip_path(entry.name()).to_ascii_lowercase() == wanted {
-                    found_entry = Some(entry.name().to_owned());
-                    break;
-                }
+            if let Ok(entry) = archive.by_index(i)
+                && normalize_zip_path(entry.name()).to_ascii_lowercase() == wanted
+            {
+                found_entry = Some(entry.name().to_owned());
+                break;
             }
         }
         if found_entry.is_some() {
@@ -300,10 +300,11 @@ pub fn inspect_archive_entry(
         .unwrap_or_default();
 
     // Smart streaming structural summary for large `.model` XML files inside `.3mf` / `.zip`
-    if ext == "model" && (lower.ends_with(".3mf") || lower.ends_with(".zip")) {
-        if let Ok(Some(summary)) = try_summarize_zip_model(archive_path, entry_name, limit) {
-            return Ok(summary);
-        }
+    if ext == "model"
+        && (lower.ends_with(".3mf") || lower.ends_with(".zip"))
+        && let Ok(Some(summary)) = try_summarize_zip_model(archive_path, entry_name, limit)
+    {
+        return Ok(summary);
     }
 
     let (raw_bytes, total_bytes, is_dir) =

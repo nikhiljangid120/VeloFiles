@@ -113,10 +113,10 @@ pub(crate) fn parse_notify_filenames(buf: &[u8], transferred: usize) -> Vec<Stri
                 let p = name_start + i * 2;
                 wide.push(u16::from_le_bytes([buf[p], buf[p + 1]]));
             }
-            if let Ok(name) = String::from_utf16(&wide) {
-                if !name.is_empty() {
-                    out.push(name);
-                }
+            if let Ok(name) = String::from_utf16(&wide)
+                && !name.is_empty()
+            {
+                out.push(name);
             }
         }
 
@@ -424,12 +424,10 @@ mod win {
                 if !git_dir_key.is_empty()
                     && git_dir_key != repo_key
                     && !git_dir_key.starts_with(&inside_prefix)
-                {
-                    if let Some(meta_watcher) =
+                    && let Some(meta_watcher) =
                         SubtreeWatcher::spawn(&git_dir, repo_key, repo_root, true)
-                    {
-                        watchers.push(meta_watcher);
-                    }
+                {
+                    watchers.push(meta_watcher);
                 }
             }
 

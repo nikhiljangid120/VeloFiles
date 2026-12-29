@@ -132,12 +132,11 @@ pub fn inspect(
         serde_json::from_str(include_str!("../official-keys.json")).map_err(|e| e.to_string())?;
     let identity = authenticate(dir, &manifest.id, &keys)?;
     let receipt = dir.join(RECEIPT);
-    if receipt.try_exists().map_err(|e| e.to_string())? {
-        if !installed
-            || fs::read_to_string(receipt).map_err(|e| e.to_string())? != identity.approval
-        {
-            return Err("Plugin contents changed since approval. Reinstall the plugin.".into());
-        }
+    if receipt.try_exists().map_err(|e| e.to_string())?
+        && (!installed
+            || fs::read_to_string(receipt).map_err(|e| e.to_string())? != identity.approval)
+    {
+        return Err("Plugin contents changed since approval. Reinstall the plugin.".into());
     }
     Ok(identity)
 }

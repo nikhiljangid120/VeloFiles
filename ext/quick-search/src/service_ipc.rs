@@ -413,10 +413,10 @@ fn service_asset(app_dir: &std::path::Path) -> std::path::PathBuf {
 pub fn locate_bundled_service_binary() -> Option<std::path::PathBuf> {
     let mut candidates = Vec::new();
 
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            candidates.push(service_asset(dir));
-        }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        candidates.push(service_asset(dir));
     }
 
     // Packaged releases must never elevate a binary found via the working directory.
@@ -579,16 +579,11 @@ pub fn is_service_update_available(service_connected: bool, running_version: Opt
         };
 
         let cache = SERVICE_DIFF_CACHE.get_or_init(|| std::sync::Mutex::new(None));
-        if let Ok(guard) = cache.lock() {
-            if let Some((cached_key, cached_val)) = guard.as_ref() {
-                if *cached_key == key {
-                    return is_bundled_service_newer(
-                        BUNDLED_SERVICE_VERSION,
-                        running_version,
-                        *cached_val,
-                    );
-                }
-            }
+        if let Ok(guard) = cache.lock()
+            && let Some((cached_key, cached_val)) = guard.as_ref()
+            && *cached_key == key
+        {
+            return is_bundled_service_newer(BUNDLED_SERVICE_VERSION, running_version, *cached_val);
         }
 
         let differs = files_differ(&bundled, &installed);

@@ -30,30 +30,30 @@ pub fn unescape_xml(raw: &str) -> String {
     let bytes = raw.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'&' {
-            if let Some(semi) = raw[i..].find(';') {
-                let entity = &raw[i + 1..i + semi];
-                let decoded = match entity {
-                    "amp" => Some('&'),
-                    "lt" => Some('<'),
-                    "gt" => Some('>'),
-                    "quot" => Some('"'),
-                    "apos" => Some('\''),
-                    _ if entity.starts_with("#x") || entity.starts_with("#X") => {
-                        u32::from_str_radix(&entity[2..], 16)
-                            .ok()
-                            .and_then(char::from_u32)
-                    }
-                    _ if entity.starts_with('#') => {
-                        entity[1..].parse::<u32>().ok().and_then(char::from_u32)
-                    }
-                    _ => None,
-                };
-                if let Some(ch) = decoded {
-                    out.push(ch);
-                    i += semi + 1;
-                    continue;
+        if bytes[i] == b'&'
+            && let Some(semi) = raw[i..].find(';')
+        {
+            let entity = &raw[i + 1..i + semi];
+            let decoded = match entity {
+                "amp" => Some('&'),
+                "lt" => Some('<'),
+                "gt" => Some('>'),
+                "quot" => Some('"'),
+                "apos" => Some('\''),
+                _ if entity.starts_with("#x") || entity.starts_with("#X") => {
+                    u32::from_str_radix(&entity[2..], 16)
+                        .ok()
+                        .and_then(char::from_u32)
                 }
+                _ if entity.starts_with('#') => {
+                    entity[1..].parse::<u32>().ok().and_then(char::from_u32)
+                }
+                _ => None,
+            };
+            if let Some(ch) = decoded {
+                out.push(ch);
+                i += semi + 1;
+                continue;
             }
         }
         let ch = raw[i..].chars().next().unwrap();

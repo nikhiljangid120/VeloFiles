@@ -105,10 +105,10 @@ fn default_plugins_root() -> PathBuf {
 }
 
 pub(crate) fn resolve_plugins_root() -> PathBuf {
-    if let Ok(guard) = dir_override().lock() {
-        if let Some(custom) = guard.as_ref() {
-            return custom.clone();
-        }
+    if let Ok(guard) = dir_override().lock()
+        && let Some(custom) = guard.as_ref()
+    {
+        return custom.clone();
     }
     default_plugins_root()
 }
@@ -317,23 +317,17 @@ fn make_staging_dir(root: &Path) -> Result<PathBuf, String> {
 
 fn rename_dir_with_retry(src: &Path, dst: &Path) -> std::io::Result<()> {
     const DELAYS_MS: &[u64] = &[15, 35, 75, 150, 250];
-    let mut last_err = None;
-    for attempt in 0..=DELAYS_MS.len() {
+    for &delay in DELAYS_MS {
         match fs::rename(src, dst) {
             Ok(()) => return Ok(()),
-            Err(e)
-                if e.kind() == std::io::ErrorKind::PermissionDenied
-                    && attempt < DELAYS_MS.len() =>
-            {
-                last_err = Some(e);
-                std::thread::sleep(std::time::Duration::from_millis(DELAYS_MS[attempt]));
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                std::thread::sleep(std::time::Duration::from_millis(delay));
             }
             Err(e) => return Err(e),
         }
     }
-    Err(last_err.unwrap_or_else(|| {
-        std::io::Error::new(std::io::ErrorKind::PermissionDenied, "rename failed")
-    }))
+    // Final attempt after the last back-off reports its own result.
+    fs::rename(src, dst)
 }
 
 fn commit_staged_plugin(
@@ -551,29 +545,29 @@ fn scan_inventory(root: &Path) -> PluginInventory {
         if !item.file_type().is_ok_and(|kind| kind.is_dir()) {
             continue;
         }
-        if let Ok((minimal, manifest_json)) = validate_plugin_dir(&path) {
-            if minimal.id == name_str.as_ref() {
-                if trust::is_unsigned_official(&path, &minimal.id) {
-                    inventory.legacy_official_ids.push(minimal.id);
-                    continue;
-                }
-                let Ok(identity) = trust::inspect(&path, &minimal, true) else {
-                    continue;
-                };
-                // Scripts and unsandboxed packages are migration hints only. Never expose their entry or contributions.
-                if minimal.runtime == "script" || minimal.sandbox.is_none() {
-                    inventory.legacy_official_ids.push(minimal.id);
-                    continue;
-                }
-                inventory.installed.push(InstalledPluginRecord {
-                    id: minimal.id,
-                    publisher: identity.publisher,
-                    verified_official: identity.official,
-                    approval: identity.approval,
-                    install_dir: path.to_string_lossy().into_owned(),
-                    manifest_json,
-                });
+        if let Ok((minimal, manifest_json)) = validate_plugin_dir(&path)
+            && minimal.id == name_str.as_ref()
+        {
+            if trust::is_unsigned_official(&path, &minimal.id) {
+                inventory.legacy_official_ids.push(minimal.id);
+                continue;
             }
+            let Ok(identity) = trust::inspect(&path, &minimal, true) else {
+                continue;
+            };
+            // Scripts and unsandboxed packages are migration hints only. Never expose their entry or contributions.
+            if minimal.runtime == "script" || minimal.sandbox.is_none() {
+                inventory.legacy_official_ids.push(minimal.id);
+                continue;
+            }
+            inventory.installed.push(InstalledPluginRecord {
+                id: minimal.id,
+                publisher: identity.publisher,
+                verified_official: identity.official,
+                approval: identity.approval,
+                install_dir: path.to_string_lossy().into_owned(),
+                manifest_json,
+            });
         }
     }
     inventory.installed.sort_by(|a, b| a.id.cmp(&b.id));
@@ -738,12 +732,7 @@ impl PluginHost {
 
     /// Returns the normalized platform-architecture key (e.g. `"windows-x64"`, `"windows-arm64"`).
     pub fn platform_arch_key() -> String {
-        let os = match std::env::consts::OS {
-            "windows" => "windows",
-            "macos" => "macos",
-            "linux" => "linux",
-            other => other,
-        };
+        let os = std::env::consts::OS;
         let arch = match std::env::consts::ARCH {
             "x86_64" => "x64",
             "aarch64" => "arm64",

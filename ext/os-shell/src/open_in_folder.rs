@@ -785,7 +785,7 @@ mod imp {
             // and translates child PIDLs from both SelectItem and SelectAndPositionItems.
             let state = Arc::new(CaptureState::default());
             let proxy: IWebBrowserApp = ShellSelectionProxy {
-                hwnd: HWND(1 as *mut c_void),
+                hwnd: HWND(std::ptr::dangling_mut::<c_void>()),
                 folder_pidl: pidls[0].clone_pidl(),
                 state: Arc::clone(&state),
             }

@@ -251,10 +251,11 @@ fn find_root_model_key_from_rels(rels_xml: &str) -> Option<String> {
                 target = Some(v);
             }
         });
-        if local_name(tag).eq_ignore_ascii_case("relationship") && is_3dmodel {
-            if let Some(t) = target {
-                return Some(normalize_zip_key(t));
-            }
+        if local_name(tag).eq_ignore_ascii_case("relationship")
+            && is_3dmodel
+            && let Some(t) = target
+        {
+            return Some(normalize_zip_key(t));
         }
     }
     None
@@ -330,12 +331,13 @@ fn parse_model_xml(xml: &str) -> ParsedModelFile {
                     in_build = false;
                 }
                 "metadata" => {
-                    if let Some(text_start) = capture_generator_start.take() {
-                        if text_start <= tag_lt && model.generator.is_empty() {
-                            let val = xml[text_start..tag_lt].trim();
-                            if !val.is_empty() {
-                                model.generator = val.to_owned();
-                            }
+                    if let Some(text_start) = capture_generator_start.take()
+                        && text_start <= tag_lt
+                        && model.generator.is_empty()
+                    {
+                        let val = xml[text_start..tag_lt].trim();
+                        if !val.is_empty() {
+                            model.generator = val.to_owned();
                         }
                     }
                 }

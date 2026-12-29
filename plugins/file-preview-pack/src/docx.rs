@@ -98,10 +98,10 @@ fn detect_heading_level(p_xml: &str) -> Option<usize> {
         return Some(2);
     }
     let lower = val.to_ascii_lowercase();
-    if let Some(num) = lower.strip_prefix("heading") {
-        if let Ok(lvl) = num.trim().parse::<usize>() {
-            return Some(lvl.clamp(1, 6));
-        }
+    if let Some(num) = lower.strip_prefix("heading")
+        && let Ok(lvl) = num.trim().parse::<usize>()
+    {
+        return Some(lvl.clamp(1, 6));
     }
     None
 }

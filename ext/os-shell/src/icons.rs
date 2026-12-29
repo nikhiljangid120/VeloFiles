@@ -217,10 +217,10 @@ fn extract_system_icon_inner(
     };
     let cache_key = format!("{}:{base_key}", tier.prefix());
 
-    if let Ok(cache) = icon_cache().lock() {
-        if let Some(hit) = cache.get(&cache_key) {
-            return hit.clone();
-        }
+    if let Ok(cache) = icon_cache().lock()
+        && let Some(hit) = cache.get(&cache_key)
+    {
+        return hit.clone();
     }
 
     let result = query_win32_icon(path, is_dir, &ext, per_file || per_dir, tier);
@@ -602,7 +602,7 @@ fn extract_hicon_rgba(h_icon: *mut std::ffi::c_void) -> Option<(u32, u32, Vec<u8
         )
     };
 
-    let has_alpha = bgra.chunks_exact(4).any(|px| px[3] != 0);
+    let has_alpha = bgra.as_chunks::<4>().0.iter().any(|px| px[3] != 0);
     if lines > 0 && !has_alpha && !info.hbm_mask.is_null() {
         let mut mask = vec![0u8; pixel_bytes];
         let mut mask_hdr = BitmapInfoHeader {
@@ -630,7 +630,12 @@ fn extract_hicon_rgba(h_icon: *mut std::ffi::c_void) -> Option<(u32, u32, Vec<u8
             )
         };
         if mask_lines > 0 {
-            for (px, m) in bgra.chunks_exact_mut(4).zip(mask.chunks_exact(4)) {
+            for (px, m) in bgra
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .zip(mask.as_chunks::<4>().0)
+            {
                 px[3] = if m[0] == 0 { 255 } else { 0 };
             }
         }
@@ -648,7 +653,7 @@ fn extract_hicon_rgba(h_icon: *mut std::ffi::c_void) -> Option<(u32, u32, Vec<u8
         return None;
     }
 
-    for px in bgra.chunks_exact_mut(4) {
+    for px in bgra.as_chunks_mut::<4>().0 {
         px.swap(0, 2);
     }
 

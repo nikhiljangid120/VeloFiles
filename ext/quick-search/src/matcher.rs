@@ -113,10 +113,8 @@ pub fn find_ci(haystack: &str, tok: &str) -> Option<usize> {
         let mut i = 0;
         while i <= limit {
             let b = h[i];
-            if b == first_lo || b == first_hi {
-                if h[i..i + t.len()].eq_ignore_ascii_case(t) {
-                    return Some(i);
-                }
+            if (b == first_lo || b == first_hi) && h[i..i + t.len()].eq_ignore_ascii_case(t) {
+                return Some(i);
             }
             i += 1;
         }
@@ -197,10 +195,11 @@ fn score_single_token(
     if eq_ci(name, tok) {
         return Some(1000);
     }
-    if let Some(dot) = name.rfind('.') {
-        if dot > 0 && eq_ci(&name[..dot], tok) {
-            return Some(960);
-        }
+    if let Some(dot) = name.rfind('.')
+        && dot > 0
+        && eq_ci(&name[..dot], tok)
+    {
+        return Some(960);
     }
 
     // 2. Prefix match on filename
@@ -246,10 +245,13 @@ fn score_single_token(
     // 7. Acronym / CamelCase / word-initial match (e.g. "qlm" -> "QuickLookModal.tsx").
     // Skip scattered subsequence when the user typed an explicit filename with extension (contains `.`)
     // so queries like "Plater.cpp" do not match unrelated names like "StripDuplicateBenchmark.cpp".
-    if tok.is_ascii() && !tok.contains('.') && tok.len() >= 2 && tok.len() <= 16 {
-        if let Some(score) = match_acronym_or_subseq(name, tok) {
-            return Some(score);
-        }
+    if tok.is_ascii()
+        && !tok.contains('.')
+        && tok.len() >= 2
+        && tok.len() <= 16
+        && let Some(score) = match_acronym_or_subseq(name, tok)
+    {
+        return Some(score);
     }
 
     None

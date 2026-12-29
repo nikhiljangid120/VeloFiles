@@ -281,10 +281,10 @@ fn max_table_rows_from_settings(settings: &HashMap<String, serde_json::Value>) -
         if let Some(n) = v.as_u64() {
             return (n as usize).clamp(20, 2000);
         }
-        if let Some(s) = v.as_str() {
-            if let Ok(n) = s.trim().parse::<usize>() {
-                return n.clamp(20, 2000);
-            }
+        if let Some(s) = v.as_str()
+            && let Ok(n) = s.trim().parse::<usize>()
+        {
+            return n.clamp(20, 2000);
         }
     }
     250

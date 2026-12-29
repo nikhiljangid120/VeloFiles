@@ -317,19 +317,18 @@ mod win {
         }
         if let Some(parent) = items[0].parent()
             && items.iter().all(|p| p.parent() == Some(parent))
+            && let Ok(sf) = bind_folder(parent)
         {
-            if let Ok(sf) = bind_folder(parent) {
-                let abs: Result<Vec<Pidl>, String> = items.iter().map(|p| parse_pidl(p)).collect();
-                if let Ok(abs) = abs {
-                    let children: Vec<*const ITEMIDLIST> = abs
-                        .iter()
-                        .map(|p| unsafe { ILFindLastID(p.0) as *const _ })
-                        .collect();
-                    if let Ok(cm) =
-                        unsafe { sf.GetUIObjectOf::<_, IContextMenu>(owner, &children, None) }
-                    {
-                        return Ok(cm);
-                    }
+            let abs: Result<Vec<Pidl>, String> = items.iter().map(|p| parse_pidl(p)).collect();
+            if let Ok(abs) = abs {
+                let children: Vec<*const ITEMIDLIST> = abs
+                    .iter()
+                    .map(|p| unsafe { ILFindLastID(p.0) as *const _ })
+                    .collect();
+                if let Ok(cm) =
+                    unsafe { sf.GetUIObjectOf::<_, IContextMenu>(owner, &children, None) }
+                {
+                    return Ok(cm);
                 }
             }
         }
@@ -430,7 +429,7 @@ mod win {
 
         if bm.bmBitsPixel == 1 {
             // 1-bit monochrome bitmap (e.g. 7-Zip MenuLogo.bmp): white -> transparent, black -> dark slate
-            for px in buf.chunks_exact_mut(4) {
+            for px in buf.as_chunks_mut::<4>().0 {
                 if px[0] > 127 {
                     px.copy_from_slice(&[0, 0, 0, 0]);
                 } else {
@@ -438,8 +437,9 @@ mod win {
                 }
             }
         } else {
-            let opaque_fix = bm.bmBitsPixel < 32 || buf.chunks_exact(4).all(|px| px[3] == 0);
-            for px in buf.chunks_exact_mut(4) {
+            let opaque_fix =
+                bm.bmBitsPixel < 32 || buf.as_chunks::<4>().0.iter().all(|px| px[3] == 0);
+            for px in buf.as_chunks_mut::<4>().0 {
                 px.swap(0, 2); // BGRA -> RGBA
                 if opaque_fix {
                     px[3] = 255;
@@ -1024,10 +1024,10 @@ mod win {
                                 if c3.HandleMenuMsg2(msg, wp, lp, Some(&mut res)).is_ok() {
                                     return Some(res);
                                 }
-                            } else if let Some(c2) = &cm2 {
-                                if c2.HandleMenuMsg(msg, wp, lp).is_ok() {
-                                    return Some(LRESULT(0));
-                                }
+                            } else if let Some(c2) = &cm2
+                                && c2.HandleMenuMsg(msg, wp, lp).is_ok()
+                            {
+                                return Some(LRESULT(0));
                             }
                             None
                         }

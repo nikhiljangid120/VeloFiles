@@ -149,7 +149,7 @@ fn visit_node(
 
             if let Some(indices_reader) = reader.read_indices() {
                 let indices: Vec<u32> = indices_reader.into_u32().collect();
-                for tri in indices.chunks_exact(3) {
+                for tri in indices.as_chunks::<3>().0 {
                     let (Some(&a), Some(&b), Some(&c)) = (
                         positions.get(tri[0] as usize),
                         positions.get(tri[1] as usize),
@@ -166,7 +166,7 @@ fn visit_node(
                     });
                 }
             } else {
-                for tri in positions.chunks_exact(3) {
+                for tri in positions.as_chunks::<3>().0 {
                     out_tris.push(RawTriangle {
                         a: transform_point(&world, tri[0]),
                         b: transform_point(&world, tri[1]),

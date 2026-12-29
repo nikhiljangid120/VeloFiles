@@ -743,7 +743,7 @@ fn extract_zip(
         return Ok(());
     }
 
-    tasks.sort_unstable_by(|a, b| b.uncompressed_size.cmp(&a.uncompressed_size));
+    tasks.sort_unstable_by_key(|t| std::cmp::Reverse(t.uncompressed_size));
 
     let next_idx = AtomicUsize::new(0);
     let abort = AtomicBool::new(false);

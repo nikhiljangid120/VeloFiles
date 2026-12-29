@@ -116,6 +116,8 @@ fn clear_readonly_if_needed(fs_path: &Path) {
     if let Ok(meta) = fs::symlink_metadata(fs_path) {
         let mut perms = meta.permissions();
         if perms.readonly() {
+            // Windows only clears FILE_ATTRIBUTE_READONLY here; the Unix world-writable concern does not apply.
+            #[allow(clippy::permissions_set_readonly_false)]
             perms.set_readonly(false);
             let _ = fs::set_permissions(fs_path, perms);
         }

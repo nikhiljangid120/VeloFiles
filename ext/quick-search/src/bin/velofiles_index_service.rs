@@ -793,14 +793,14 @@ fn main() {
     #[cfg(windows)]
     {
         let args: Vec<String> = std::env::args().skip(1).collect();
-        if let [arg] = args.as_slice() {
-            if matches!(arg.as_str(), "--install" | "--uninstall") {
-                if let Err(reason) = setup::run(arg == "--install") {
-                    eprintln!("Index service setup failed: {reason:?}");
-                    std::process::exit(reason as i32);
-                }
-                return;
+        if let [arg] = args.as_slice()
+            && matches!(arg.as_str(), "--install" | "--uninstall")
+        {
+            if let Err(reason) = setup::run(arg == "--install") {
+                eprintln!("Index service setup failed: {reason:?}");
+                std::process::exit(reason as i32);
             }
+            return;
         }
         if args.iter().any(|a| a == "--console") {
             eprintln!("Running VeloFiles Index Service in console mode…");

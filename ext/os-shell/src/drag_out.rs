@@ -896,7 +896,9 @@ mod win {
                                         synthetic_release |=
                                             !escape_down && observed_release.get().is_none();
                                         wake_ole_drag_thread(sta_tid, escape_down);
-                                    } else if released_ticks >= 8 && released_ticks % 4 == 0 {
+                                    } else if released_ticks >= 8
+                                        && released_ticks.is_multiple_of(4)
+                                    {
                                         wake_ole_drag_thread(sta_tid, true);
                                     }
                                 } else {
@@ -1261,7 +1263,9 @@ mod tests {
         assert_eq!(u32::from_le_bytes(bytes[0..4].try_into().unwrap()), 20);
         assert_eq!(i32::from_le_bytes(bytes[16..20].try_into().unwrap()), 1);
         let payload_u16: Vec<u16> = bytes[20..]
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|c| u16::from_le_bytes([c[0], c[1]]))
             .collect();
         let expected: Vec<u16> = r"C:\a.txt".encode_utf16().chain([0, 0]).collect();

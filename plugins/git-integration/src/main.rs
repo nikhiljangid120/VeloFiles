@@ -190,13 +190,12 @@ fn main() {
                 json!({ "ok": false, "error": format!("Invalid Git service request: {err}") }),
             ),
         };
-        if let Ok(encoded) = serde_json::to_string(&resp) {
-            if out.write_all(encoded.as_bytes()).is_err()
+        if let Ok(encoded) = serde_json::to_string(&resp)
+            && (out.write_all(encoded.as_bytes()).is_err()
                 || out.write_all(b"\n").is_err()
-                || out.flush().is_err()
-            {
-                break;
-            }
+                || out.flush().is_err())
+        {
+            break;
         }
         if should_exit {
             break;

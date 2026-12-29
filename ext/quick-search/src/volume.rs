@@ -248,15 +248,15 @@ impl VolumeIndex {
     #[inline]
     fn lookup_frn(&self, frn: u64) -> Option<u32> {
         let masked = frn & FRN_MASK;
-        if !self.frn_delta.is_empty() {
-            if let Some(&idx) = self.frn_delta.get(&masked) {
-                return Some(idx);
-            }
+        if !self.frn_delta.is_empty()
+            && let Some(&idx) = self.frn_delta.get(&masked)
+        {
+            return Some(idx);
         }
-        if !self.frn_sorted.is_empty() {
-            if let Ok(pos) = self.frn_sorted.binary_search_by_key(&masked, |e| e.frn()) {
-                return Some(self.frn_sorted[pos].idx());
-            }
+        if !self.frn_sorted.is_empty()
+            && let Ok(pos) = self.frn_sorted.binary_search_by_key(&masked, |e| e.frn())
+        {
+            return Some(self.frn_sorted[pos].idx());
         }
         None
     }

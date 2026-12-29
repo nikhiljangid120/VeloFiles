@@ -28,10 +28,10 @@ fn resolve_known_folder(folder_id: &windows::core::GUID) -> Option<PathBuf> {
 pub fn resolve_home_dir() -> PathBuf {
     #[cfg(windows)]
     {
-        if let Some(profile) = resolve_known_folder(&windows::Win32::UI::Shell::FOLDERID_Profile) {
-            if profile.is_dir() {
-                return profile;
-            }
+        if let Some(profile) = resolve_known_folder(&windows::Win32::UI::Shell::FOLDERID_Profile)
+            && profile.is_dir()
+        {
+            return profile;
         }
         if let Ok(profile) = std::env::var("USERPROFILE") {
             return PathBuf::from(profile);
@@ -66,12 +66,11 @@ pub fn quick_access() -> Vec<QuickAccessItem> {
             "videos" => Some(&FOLDERID_Videos),
             _ => None,
         };
-        if let Some(guid) = folder_id {
-            if let Some(known) = resolve_known_folder(guid) {
-                if known.is_dir() {
-                    return Some(known);
-                }
-            }
+        if let Some(guid) = folder_id
+            && let Some(known) = resolve_known_folder(guid)
+            && known.is_dir()
+        {
+            return Some(known);
         }
         let fallback = home.join(fallback_sub);
         if fallback.is_dir() {
@@ -1230,10 +1229,10 @@ fn has_custom_folder_icon(is_dir: bool, meta: Option<&fs::Metadata>) -> Option<b
         use std::os::windows::fs::MetadataExt;
         const FILE_ATTRIBUTE_READONLY: u32 = 0x1;
         const FILE_ATTRIBUTE_SYSTEM: u32 = 0x4;
-        if let Some(m) = meta {
-            if (m.file_attributes() & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_SYSTEM)) != 0 {
-                return Some(true);
-            }
+        if let Some(m) = meta
+            && (m.file_attributes() & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_SYSTEM)) != 0
+        {
+            return Some(true);
         }
     }
     let _ = meta;

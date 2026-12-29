@@ -412,7 +412,7 @@ mod imp {
             let name = String::from_utf16_lossy(&name_buf[..name_len as usize]);
             let u16_count = (data_len as usize) / 2;
             let mut wide_val = Vec::with_capacity(u16_count);
-            for chunk in data_buf[..u16_count * 2].chunks_exact(2) {
+            for chunk in data_buf[..u16_count * 2].as_chunks::<2>().0 {
                 wide_val.push(u16::from_le_bytes([chunk[0], chunk[1]]));
             }
             while wide_val.last() == Some(&0) {

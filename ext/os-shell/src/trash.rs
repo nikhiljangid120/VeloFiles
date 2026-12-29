@@ -110,7 +110,7 @@ pub(crate) fn parse_windows_recycle_i_file(bytes: &[u8]) -> Option<(String, u64,
     };
 
     let mut units = Vec::with_capacity(utf16_slice.len() / 2);
-    for chunk in utf16_slice.chunks_exact(2) {
+    for chunk in utf16_slice.as_chunks::<2>().0 {
         let code = u16::from_le_bytes([chunk[0], chunk[1]]);
         if code == 0 {
             break;
@@ -607,11 +607,11 @@ pub(crate) fn exceeds_size_limit(paths: &[PathBuf], limit_bytes: u64) -> bool {
             if acc > limit_bytes {
                 return true;
             }
-        } else if meta.is_dir() {
-            if let Ok(entries) = fs::read_dir(&cur) {
-                for entry in entries.flatten() {
-                    stack.push(entry.path());
-                }
+        } else if meta.is_dir()
+            && let Ok(entries) = fs::read_dir(&cur)
+        {
+            for entry in entries.flatten() {
+                stack.push(entry.path());
             }
         }
     }

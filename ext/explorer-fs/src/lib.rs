@@ -1980,7 +1980,7 @@ mod tests {
     fn make_pseudo_random_bytes(len: usize, seed: u32) -> Vec<u8> {
         let mut out = vec![0u8; len];
         let mut state = seed;
-        for chunk in out.chunks_exact_mut(4) {
+        for chunk in out.as_chunks_mut::<4>().0 {
             state = state.wrapping_mul(1664525).wrapping_add(1013904223);
             chunk.copy_from_slice(&state.to_le_bytes());
         }

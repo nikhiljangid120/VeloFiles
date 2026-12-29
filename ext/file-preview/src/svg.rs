@@ -85,25 +85,23 @@ fn parse_meta_dims(raw: &str) -> Option<(u32, u32)> {
 }
 
 fn lookup_cached(key: u64, out_png: &Path, out_meta: &Path) -> Option<SvgRenderResult> {
-    if let Ok(guard) = mem_cache().lock() {
-        if let Some(hit) = guard.get(&key) {
-            if out_png.is_file() {
-                return Some(hit.clone());
-            }
-        }
+    if let Ok(guard) = mem_cache().lock()
+        && let Some(hit) = guard.get(&key)
+        && out_png.is_file()
+    {
+        return Some(hit.clone());
     }
-    if out_png.is_file() {
-        if let Ok(meta_text) = fs::read_to_string(out_meta) {
-            if let Some((width, height)) = parse_meta_dims(&meta_text) {
-                let res = SvgRenderResult {
-                    image_url: path_to_file_url(&out_png.to_string_lossy()),
-                    width,
-                    height,
-                };
-                store_mem_cache(key, res.clone());
-                return Some(res);
-            }
-        }
+    if out_png.is_file()
+        && let Ok(meta_text) = fs::read_to_string(out_meta)
+        && let Some((width, height)) = parse_meta_dims(&meta_text)
+    {
+        let res = SvgRenderResult {
+            image_url: path_to_file_url(&out_png.to_string_lossy()),
+            width,
+            height,
+        };
+        store_mem_cache(key, res.clone());
+        return Some(res);
     }
     None
 }

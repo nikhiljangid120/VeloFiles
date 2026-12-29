@@ -209,10 +209,10 @@ pub fn start_index(include_drives: Vec<String>) -> IndexStatus {
 fn start_generation(eng: &'static SearchEngine, include_drives: Vec<String>, retry: Option<u64>) {
     let (epoch, was_service) = {
         let mut guard = eng.inner.write().unwrap_or_else(|e| e.into_inner());
-        if let Some(expected) = retry {
-            if eng.generation.load(Ordering::Acquire) != expected || !guard.reconnecting {
-                return;
-            }
+        if let Some(expected) = retry
+            && (eng.generation.load(Ordering::Acquire) != expected || !guard.reconnecting)
+        {
+            return;
         }
         let epoch = eng.generation.fetch_add(1, Ordering::AcqRel) + 1;
         let prev = guard.mode == "service";
@@ -796,12 +796,11 @@ pub fn search_volumes_raw(
 
     let mut tasks: Vec<(&VolumeIndex, usize, usize)> = Vec::new();
     for vol in volumes {
-        if let Some(dir_pref) = dir_filter_lower {
-            if !dir_pref.starts_with(&vol.root_lower_prefix)
-                && !vol.root_lower_prefix.starts_with(dir_pref)
-            {
-                continue;
-            }
+        if let Some(dir_pref) = dir_filter_lower
+            && !dir_pref.starts_with(&vol.root_lower_prefix)
+            && !vol.root_lower_prefix.starts_with(dir_pref)
+        {
+            continue;
         }
         let len = vol.entries.len();
         if len == 0 {
@@ -970,10 +969,10 @@ fn scan_volume_slice(
         let key = (score, Reverse(name.len()), Reverse(idx));
         if heap.len() < candidate_cap {
             heap.push(Reverse(key));
-        } else if let Some(mut worst) = heap.peek_mut() {
-            if key > worst.0 {
-                *worst = Reverse(key);
-            }
+        } else if let Some(mut worst) = heap.peek_mut()
+            && key > worst.0
+        {
+            *worst = Reverse(key);
         }
     }
 

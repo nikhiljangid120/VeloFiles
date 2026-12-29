@@ -66,7 +66,7 @@ pub fn os_version_label() -> Option<String> {
                 Some(&mut bytes),
             )
         };
-        if rc != ERROR_SUCCESS || kind != REG_SZ || bytes < 2 || bytes > 4096 {
+        if rc != ERROR_SUCCESS || kind != REG_SZ || !(2..=4096).contains(&bytes) {
             return None;
         }
         let mut buf = vec![0u16; (bytes as usize).div_ceil(2)];

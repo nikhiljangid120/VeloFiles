@@ -32,7 +32,7 @@ pub fn parse_obj(path: &Path) -> Result<ParsedModel, String> {
         let has_explicit_color = explicit_color.is_some();
         let color = explicit_color.unwrap_or_else(|| palette_color(obj_idx));
 
-        for tri in mesh.indices.chunks_exact(3) {
+        for tri in mesh.indices.as_chunks::<3>().0 {
             let i0 = tri[0] as usize * 3;
             let i1 = tri[1] as usize * 3;
             let i2 = tri[2] as usize * 3;
