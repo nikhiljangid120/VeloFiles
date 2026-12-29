@@ -709,7 +709,7 @@ pub(crate) fn move_exact_detailed(from: &str, to: &str) -> Result<Option<Transfe
 
 /// Move a single regular file. Do not let a late destination collision turn
 /// into an overwrite between preview, checking the path and issuing the rename.
-pub(crate) fn move_tidy_file(
+pub(crate) fn move_verified_file(
     from: &str,
     to: &str,
     expected: &str,

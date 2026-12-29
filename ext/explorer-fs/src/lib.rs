@@ -93,7 +93,7 @@ impl FileSystem {
 
     /// Capture the identity immediately after creation. A directory without an
     /// identity can still receive files but is never removed automatically.
-    pub async fn create_tidy_dir(path: String) -> Result<Option<String>, String> {
+    pub async fn create_tracked_dir(path: String) -> Result<Option<String>, String> {
         let create = move || {
             let target = std::path::Path::new(&path);
             let parent = target
@@ -140,12 +140,12 @@ impl FileSystem {
 
     /// Move a previewed regular file without replacing a late arrival. Return
     /// the destination stamp for undo, or None if the source is stale.
-    pub async fn move_tidy_file(
+    pub async fn move_verified_file(
         from: String,
         to: String,
         expected: String,
     ) -> Result<Option<String>, String> {
-        let run = move || ops::move_tidy_file(&from, &to, &expected);
+        let run = move || ops::move_verified_file(&from, &to, &expected);
         #[cfg(not(target_arch = "wasm32"))]
         {
             blocking(run).await.map_err(|e| e.to_string())?
@@ -876,8 +876,9 @@ mod tests {
             .set_modified(time)
             .unwrap();
         assert_eq!(fs::metadata(&src).unwrap().modified().unwrap(), time);
-        let run =
-            |stamp: &str| ops::move_tidy_file(src.to_str().unwrap(), dst.to_str().unwrap(), stamp);
+        let run = |stamp: &str| {
+            ops::move_verified_file(src.to_str().unwrap(), dst.to_str().unwrap(), stamp)
+        };
         assert_eq!(run(&stamp).unwrap(), None);
         assert!(!dst.exists());
         let replacement = copy_snapshot::file_stamp(&src).unwrap();
@@ -903,9 +904,10 @@ mod tests {
         fs::write(&src, "content").unwrap();
         let mut stamp = copy_snapshot::file_stamp(&src).unwrap();
         for (from, to) in [(&src, &dst), (&dst, &src), (&src, &dst)] {
-            let actual = ops::move_tidy_file(from.to_str().unwrap(), to.to_str().unwrap(), &stamp)
-                .unwrap()
-                .unwrap();
+            let actual =
+                ops::move_verified_file(from.to_str().unwrap(), to.to_str().unwrap(), &stamp)
+                    .unwrap()
+                    .unwrap();
             assert_eq!(actual, copy_snapshot::file_stamp(to).unwrap());
             assert_eq!(stamp != actual, other.is_some());
             assert!(!from.exists());

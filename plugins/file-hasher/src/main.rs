@@ -3,41 +3,16 @@
 //! Streaming multi-algorithm file hasher (MD5, SHA-1, SHA-256, SHA-512) and
 //! clipboard checksum verifier.
 
-use std::collections::HashMap;
+use plugin_action::{Entry as ActionEntry, Request as ActionRequest};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::Path;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use sha1::Sha1;
 use sha2::{Digest, Sha256, Sha512};
 
 const CHUNK_SIZE: usize = 256 * 1024;
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ActionEntry {
-    path: String,
-    #[serde(default)]
-    name: String,
-    #[serde(default)]
-    is_dir: bool,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ActionRequest {
-    #[serde(default)]
-    action_id: String,
-    #[serde(default)]
-    entries: Vec<ActionEntry>,
-    #[serde(default)]
-    settings: HashMap<String, serde_json::Value>,
-    #[serde(default)]
-    locale: String,
-    #[serde(default)]
-    clipboard_text: String,
-}
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -274,7 +249,7 @@ fn run() -> Result<ActionResponse, String> {
         .map_err(|e| format!("Failed to read stdin: {e}"))?;
     let req: ActionRequest =
         serde_json::from_str(&input).map_err(|e| format!("Invalid action request: {e}"))?;
-    let is_zh = req.locale.to_ascii_lowercase().starts_with("zh");
+    let is_zh = req.zh();
     let uppercase = req
         .settings
         .get("uppercase")

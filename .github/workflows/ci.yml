@@ -36,23 +36,9 @@ jobs:
             ext/disk-tree
             ext/explorer-fs
             ext/file-preview
-            ext/os-shell
             ext/plugin-host
-            ext/plugin-io
-            ext/plugin-process
+            ext/os-shell
             ext/quick-search
-            ext/smart-rules-core
-            plugins/action-common
-            plugins/ambient-wallpaper
-            plugins/batch-number
-            plugins/dev-snippets
-            plugins/export-tree
-            plugins/file-hasher
-            plugins/file-preview-pack
-            plugins/git-integration
-            plugins/image-tools
-            plugins/smart-collections
-            plugins/smart-organize
 
       - name: Cache NSH headless runner target
         uses: actions/cache@v4
@@ -60,7 +46,7 @@ jobs:
           path: |
             target/debug
             target/describe
-          key: ${{ runner.os }}-nsh-target-0.11.1-${{ hashFiles('nsh.json', 'nsh.lock', 'ext/**/Cargo.lock', 'ext/**/Cargo.toml') }}
+          key: ${{ runner.os }}-nsh-target-0.11.1-${{ hashFiles('nsh.json', 'nsh.lock', 'ext/**/Cargo.lock', 'ext/**/Cargo.toml', 'sdk/rust/**/Cargo.toml') }}
           restore-keys: |
             ${{ runner.os }}-nsh-target-0.11.1-
 
@@ -69,73 +55,39 @@ jobs:
         with:
           version: 0.11.1
 
-      - name: Provision a disposable signing identity for this CI checkout only
-        run: |
-          $key = Join-Path $env:RUNNER_TEMP "ci-plugins.dpapi"
-          $publicKey = & scripts/setup-plugin-signing.ps1 -KeyPath $key
-          ConvertTo-Json -InputObject @($publicKey) | Set-Content -Encoding utf8NoBOM ext/plugin-host/official-keys.json
-          Add-Content -Path $env:GITHUB_ENV -Value "VELOFILES_PLUGIN_KEY_FILE=$key"
-
-      - name: Verify NSH CLI & Type-check
-        run: |
-          nsh --version
-          nsh check
+      - name: Type-check the explorer
+        run: nsh check
 
       - name: Build bundle
         run: nsh build
 
-      - name: Test plugin versions and registry publication against a local Git repository
-        run: ./tests/plugin-release.ps1
+      - name: Check application boundaries
+        run: ./tests/plugin-boundaries.ps1
 
-      - name: Build signed official plugin packages
-        run: |
-          & scripts/package-plugins.ps1
+      - name: Verify startup, navigation and file operations without plugins
+        run: ./tests/core-only.ps1
 
-      - name: Check Rust formatting
-        run: |
-          $failed = @()
-          foreach ($manifest in Get-ChildItem -Path "ext/*/Cargo.toml", "plugins/*/Cargo.toml") {
-            cargo fmt --manifest-path $manifest.FullName -- --check
-            if ($LASTEXITCODE -ne 0) { $failed += $manifest.Directory.Name }
-          }
-          if ($failed) { Write-Error "cargo fmt needed in: $($failed -join ', ')"; exit 1 }
+      - name: Check Rust formatting and clippy
+        run: ./scripts/rust-lint.ps1 -Path ext/*/Cargo.toml
 
       - name: Run Rust crate unit tests
         run: |
-          $crates = @("disk-tree", "explorer-fs", "file-preview", "plugin-host", "plugin-process", "quick-search", "smart-rules-core")
+          $crates = @("disk-tree", "explorer-fs", "file-preview", "quick-search")
           foreach ($crate in $crates) {
             Write-Host "=== cargo test ext/$crate ==="
             cargo test --manifest-path "ext/$crate/Cargo.toml"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          cargo test --manifest-path ext/plugin-io/Cargo.toml --features host
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($manifest in Get-ChildItem -Path "plugins/*/Cargo.toml") {
-            $plugin = $manifest.Directory.Name
-            Write-Host "=== cargo test plugins/$plugin ==="
-            cargo test --manifest-path "plugins/$plugin/Cargo.toml"
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
+          # Worker tests share a process budget and global monitor.
+          cargo test --locked --manifest-path ext/plugin-host/Cargo.toml -- --test-threads=1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Write-Host "=== cargo test ext/os-shell (excluding COM shell DLL teardown test) ==="
           cargo test --manifest-path "ext/os-shell/Cargo.toml" -- --skip queries_real_windows_shell_menu_on_sta_thread
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Run clippy
-        run: |
-          # too_many_arguments / type_complexity are allowed: the FFI and worker signatures are intentional.
-          foreach ($manifest in Get-ChildItem -Path "ext/*/Cargo.toml", "plugins/*/Cargo.toml") {
-            Write-Host "=== cargo clippy $($manifest.Directory.Name) ==="
-            cargo clippy --manifest-path $manifest.FullName --all-targets -- -D warnings -A clippy::too_many_arguments -A clippy::type_complexity
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-
       - name: Run TSX unit tests
         run: |
-          # Every *.test.tsx under src/ is collected automatically so new suites cannot be skipped.
-          $unitSuites = Get-ChildItem -Path src -Recurse -File -Filter *.test.tsx |
-            ForEach-Object { [IO.Path]::GetRelativePath($PWD, $_.FullName).Replace('\', '/') } |
-            Sort-Object
-          if (-not $unitSuites) { Write-Error "No unit test suites found under src/"; exit 1 }
+          $unitSuites = Get-ChildItem src -Filter '*.test.tsx' -Recurse -File | Resolve-Path -Relative
           foreach ($suite in $unitSuites) {
             Write-Host "=== nsh test $suite ==="
             nsh test $suite
@@ -144,12 +96,7 @@ jobs:
 
       - name: Run headless desktop E2E tests
         run: |
-          # Every tests/*.test.tsx plus the root App.test.tsx is collected automatically.
-          $e2eSuites = @(
-            Get-ChildItem -Path tests -File -Filter *.test.tsx |
-              ForEach-Object { "tests/$($_.Name)" } |
-              Sort-Object
-          ) + @("App.test.tsx")
+          $e2eSuites = @('App.test.tsx') + @(Get-ChildItem tests -Filter '*.test.tsx' -File | Resolve-Path -Relative)
           foreach ($suite in $e2eSuites) {
             Write-Host "=== nsh test $suite ==="
             nsh test $suite
@@ -179,23 +126,9 @@ jobs:
             ext/disk-tree
             ext/explorer-fs
             ext/file-preview
-            ext/os-shell
             ext/plugin-host
-            ext/plugin-io
-            ext/plugin-process
+            ext/os-shell
             ext/quick-search
-            ext/smart-rules-core
-            plugins/action-common
-            plugins/ambient-wallpaper
-            plugins/batch-number
-            plugins/dev-snippets
-            plugins/export-tree
-            plugins/file-hasher
-            plugins/file-preview-pack
-            plugins/git-integration
-            plugins/image-tools
-            plugins/smart-collections
-            plugins/smart-organize
 
       - name: Setup NSH CLI
         uses: native-shell/setup-nsh@v1

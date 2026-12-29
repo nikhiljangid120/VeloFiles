@@ -1,3 +1,5 @@
+import { rendererFor } from "../store/plugins/extensions/kernel";
+import { previewFor } from "../store/plugins/extensions/registry";
 import { activeTheme, colors } from "shadcn-nsh/theme";
 import { modalCorners, panelStyle, previewStyle } from "../ui/chrome";
 import { cleanup, colorScheme, computed, effect, Image, linkedSignal, reduceMotion, Scroll, signal, View } from "nsh";
@@ -35,7 +37,6 @@ import {
   parseArchiveViewPath,
   previewCodeWrap,
   previewMarkdownMode,
-  previewModel3dDetail,
   previewTextMaxKb,
   quickLookEntry,
   setPluginEnabled,
@@ -50,7 +51,6 @@ import {
 } from "../store";
 import { Badge, Button, Icon, IconButton, Text } from "../ui";
 import { FileEntryIcon, prewarmSystemIconPaths } from "./FileEntryIcon";
-import { Model3dViewer } from "./Model3dViewer";
 import { CodePreviewBody } from "./preview/CodePreview";
 import { TablePreviewBody } from "./preview/TablePreview";
 import { PdfPreviewBody } from "./preview/PdfPreview";
@@ -89,9 +89,9 @@ export function QuickLookModal() {
   const previewRes = computed(async (): Promise<QuickLookSnapshot | null> => {
     const target = liveTarget();
     if (!target) return null;
-    // Re-evaluate automatically when plugins are installed/toggled or 3D detail changes.
+    // Re-evaluate when a provider or its decoding preferences change.
     void installedPlugins();
-    void previewModel3dDetail();
+    rendererFor(target)?.revision();
     const inner = parseArchiveViewPath(target.path);
     const limitBytes = previewTextMaxKb() * 1024;
     if (inner && inner.innerPath) {
@@ -522,6 +522,7 @@ export function QuickLookModal() {
 
             {/* Preview Body */}
             <View style={modalCorners("bottom")} class="flex-1 min-h-0 bg-background">
+              <If when={previewFor(entry().extension ?? "")} else={
               <If
                 when={isPasswordBlocked()}
                 else={
@@ -544,7 +545,7 @@ export function QuickLookModal() {
                                     when={activeData()?.mode === "pdf"}
                                     else={
                                       <If
-                                        when={activeData()?.mode === "model3d" && activeData()?.model3d !== null}
+                                        when={rendererFor(entry())?.supports(activeData())}
                                         else={
                                           <If
                                             when={
@@ -768,7 +769,9 @@ export function QuickLookModal() {
                                           </If>
                                         }
                                       >
-                                        <Model3dViewer model={activeData()!.model3d!} />
+                                        <If when={rendererFor(entry())}>
+                                          {(provider) => provider().render({ get data() { return activeData()!; } })}
+                                        </If>
                                       </If>
                                     }
                                   >
@@ -914,6 +917,13 @@ export function QuickLookModal() {
                     }}
                   />
                 </View>
+              </If>
+              }>
+                {(preview) => (
+                  <Each of={[preview()]} key={(p) => p.generation + ":" + entry().path}>
+                    {(p) => p().render(entry())}
+                  </Each>
+                )}
               </If>
             </View>
           </View>
