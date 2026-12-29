@@ -85,7 +85,9 @@ fn official_id(id: &str) -> bool {
     id.strip_prefix("official.").is_some_and(|slug| {
         slug.split('-').all(|word| {
             !word.is_empty()
-                && word.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+                && word
+                    .bytes()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
         })
     })
 }
@@ -133,9 +135,7 @@ fn authenticate(dir: &Path, id: &str, keys: &[String]) -> Result<Identity, Strin
 }
 
 fn requires_receipt(manifest: &MinimalManifest) -> bool {
-    manifest.ui.is_some()
-        || manifest.runtime == "nsh-extension"
-        || manifest.extension_api.is_some()
+    manifest.ui.is_some() || manifest.runtime == "nsh-extension" || manifest.extension_api.is_some()
 }
 
 pub fn inspect(
@@ -167,7 +167,13 @@ mod tests {
     #[test]
     fn accepts_only_official_plugin_ids() {
         assert!(official_id("official.file-preview-pack"));
-        for id in ["team.counter", "official.", "official.a.b", "official.-a", "official.a--b"] {
+        for id in [
+            "team.counter",
+            "official.",
+            "official.a.b",
+            "official.-a",
+            "official.a--b",
+        ] {
             assert!(!official_id(id));
         }
     }

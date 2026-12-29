@@ -253,7 +253,9 @@ pub(super) fn transform(
             Ok(file) => exclusive.push(file),
             Err(err) => {
                 plugin_process::stop(&manifest.id);
-                return Err(format!("Plugin worker retained an output file handle: {err}"));
+                return Err(format!(
+                    "Plugin worker retained an output file handle: {err}"
+                ));
             }
         }
     }

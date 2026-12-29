@@ -245,7 +245,7 @@ fn unpack_archive(archive: impl Read + Seek, staging: &Path) -> Result<PathBuf, 
     let content_root = if staging.join("plugin.json").is_file() {
         staging.to_path_buf()
     } else {
-        let subdirs: Vec<PathBuf> = fs::read_dir(&staging)
+        let subdirs: Vec<PathBuf> = fs::read_dir(staging)
             .ok()
             .into_iter()
             .flatten()

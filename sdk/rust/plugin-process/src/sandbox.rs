@@ -338,7 +338,7 @@ fn spawn(
             std::ffi::OsString::from(format!("{},{}", handles[3] as usize, handles[4] as usize)),
         ));
     }
-    env_pairs.sort_by(|a, b| a.0.to_ascii_uppercase().cmp(&b.0.to_ascii_uppercase()));
+    env_pairs.sort_by_key(|a| a.0.to_ascii_uppercase());
     let mut environment = Vec::new();
     for (key, value) in env_pairs {
         environment.extend(

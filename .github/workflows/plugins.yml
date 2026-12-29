@@ -17,9 +17,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
       - uses: native-shell/setup-nsh@v1
         with:
           version: 0.11.1
+      - name: Check Rust formatting and clippy
+        run: ./scripts/rust-lint.ps1 -Path plugins/*/Cargo.toml, sdk/rust/*/Cargo.toml, sdk/signer/Cargo.toml, shared/rules/native/Cargo.toml
       - name: Check SDK, contracts, translations and native workers
         run: ./tests/check.ps1
       - name: Sign all packages using a disposable identity

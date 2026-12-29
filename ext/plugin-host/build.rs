@@ -54,13 +54,12 @@ fn main() {
     let dev = root.join(".nsh/plugins/catalog.dev.json");
     if env::var("PROFILE").as_deref() == Ok("debug") {
         println!("cargo:rerun-if-changed={}", dev.display());
-        if dev.is_file() {
-            if let Ok(bytes) = fs::read(&dev)
-                && serde_json::from_slice::<Vec<Value>>(&bytes).is_ok()
-            {
-                fs::write(&out, bytes).unwrap();
-                return;
-            }
+        if dev.is_file()
+            && let Ok(bytes) = fs::read(&dev)
+            && serde_json::from_slice::<Vec<Value>>(&bytes).is_ok()
+        {
+            fs::write(&out, bytes).unwrap();
+            return;
         }
     }
     fs::write(out, "[]").unwrap();

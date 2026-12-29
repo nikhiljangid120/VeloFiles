@@ -25,6 +25,8 @@ jobs:
 
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
 
       - name: Cache Rust builds
         uses: Swatinem/rust-cache@v2
@@ -64,6 +66,9 @@ jobs:
 
       - name: Verify startup, navigation and file operations without plugins
         run: ./tests/core-only.ps1
+
+      - name: Check Rust formatting and clippy
+        run: ./scripts/rust-lint.ps1 -Path ext/*/Cargo.toml
 
       - name: Run Rust crate unit tests
         run: |

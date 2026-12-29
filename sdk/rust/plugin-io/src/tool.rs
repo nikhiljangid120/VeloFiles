@@ -380,11 +380,11 @@ fn hash_file_meta(path: &Path, hasher: &mut DefaultHasher) {
     if let Ok(meta) = fs::metadata(path) {
         1u8.hash(hasher);
         meta.len().hash(hasher);
-        if let Ok(mtime) = meta.modified() {
-            if let Ok(dur) = mtime.duration_since(UNIX_EPOCH) {
-                dur.as_secs().hash(hasher);
-                dur.subsec_nanos().hash(hasher);
-            }
+        if let Ok(mtime) = meta.modified()
+            && let Ok(dur) = mtime.duration_since(UNIX_EPOCH)
+        {
+            dur.as_secs().hash(hasher);
+            dur.subsec_nanos().hash(hasher);
         }
     } else {
         0u8.hash(hasher);

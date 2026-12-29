@@ -244,14 +244,14 @@ impl Broker {
         let Ok(response) = serde_json::from_str::<Value>(reply) else {
             return;
         };
-        if response.get("error").is_some() || (v["op"] == "poll" && response["pending"] != true) {
-            if let Some(id) = v["id"].as_u64() {
-                self.grants
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .queries
-                    .remove(&id);
-            }
+        if (response.get("error").is_some() || (v["op"] == "poll" && response["pending"] != true))
+            && let Some(id) = v["id"].as_u64()
+        {
+            self.grants
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .queries
+                .remove(&id);
         }
     }
 

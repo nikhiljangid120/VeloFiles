@@ -64,7 +64,10 @@ fn main() {
     let mut workers = std::env::args_os().skip(1).map(std::path::PathBuf::from);
     let preview = workers.next().expect("pass a JSONL preview worker path");
     let image = workers.next().expect("pass a WebP conversion worker path");
-    assert!(preview.is_file() && image.is_file(), "missing worker binary");
+    assert!(
+        preview.is_file() && image.is_file(),
+        "missing worker binary"
+    );
     let dir = host.join(format!("target/bench-{}", std::process::id()));
     std::fs::create_dir(&dir).unwrap();
     let sample = dir.join("tiny.jsonl");

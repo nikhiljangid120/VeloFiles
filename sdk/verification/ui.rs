@@ -22,30 +22,28 @@ pub(super) fn validate(m: &MinimalManifest) -> Result<(), String> {
     if declared.is_some_and(|api| api != API) {
         return Err(format!("Unsupported plugin extension API (expected {API})"));
     }
-    if m.runtime == "nsh-extension" {
-        if m.ui.is_none()
+    if m.runtime == "nsh-extension"
+        && (m.ui.is_none()
             || m.entry != "ui.nshpkg"
             || m.sandbox.is_some()
             || !m.permissions.is_empty()
             || m.worker_protocol.is_some()
             || ["actions", "previewers", "virtualFolders"]
                 .iter()
-                .any(|k| m.contributes.get(k).is_some())
+                .any(|k| m.contributes.get(k).is_some()))
         {
             return Err("A UI-only plugin cannot declare native contributions".into());
         }
-    }
-    if let Some(ui) = &m.ui {
-        if !matches!(m.runtime.as_str(), "nsh-extension" | "sidecar")
+    if let Some(ui) = &m.ui
+        && (!matches!(m.runtime.as_str(), "nsh-extension" | "sidecar")
             || ui.runtime != "nsh-extension"
             || ui.entry != "ui.nshpkg"
             || (ui.api != API && ui.api != "2.0")
             || ui.build == 0
-            || (m.runtime == "sidecar" && m.entry.eq_ignore_ascii_case(&ui.entry))
+            || (m.runtime == "sidecar" && m.entry.eq_ignore_ascii_case(&ui.entry)))
         {
             return Err("Invalid NSH extension descriptor".into());
         }
-    }
     Ok(())
 }
 

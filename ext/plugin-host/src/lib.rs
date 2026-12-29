@@ -4,9 +4,9 @@
 //! uninstall, and external sidecar execution.
 
 use std::fs;
-use std::io::{Cursor, Read, Seek};
 #[cfg(test)]
 use std::io::Write;
+use std::io::{Cursor, Read, Seek};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{
     Mutex, OnceLock,
@@ -20,13 +20,13 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 const OFFICIAL_KEYS: &str = include_str!("../../../official-keys.json");
+mod extension;
+mod files;
 #[path = "../../../sdk/verification/policy.rs"]
 mod policy;
+mod rpc;
 #[path = "../../../sdk/verification/trust.rs"]
 mod trust;
-mod extension;
-mod rpc;
-mod files;
 pub use trust::payload as signing_payload;
 #[cfg(any(windows, test))]
 mod metadata;
@@ -96,10 +96,10 @@ fn default_plugins_root() -> PathBuf {
 }
 
 pub(crate) fn resolve_plugins_root() -> PathBuf {
-    if let Ok(guard) = dir_override().lock() {
-        if let Some(custom) = guard.as_ref() {
-            return custom.clone();
-        }
+    if let Ok(guard) = dir_override().lock()
+        && let Some(custom) = guard.as_ref()
+    {
+        return custom.clone();
     }
     default_plugins_root()
 }
@@ -107,8 +107,12 @@ pub(crate) fn resolve_plugins_root() -> PathBuf {
 /// Validates that `id` is a safe plugin identifier (`[A-Za-z0-9][A-Za-z0-9._-]{0,79}`, no `..`).
 fn make_staging_dir(root: &Path) -> Result<PathBuf, String> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
-    fs::create_dir_all(root)
-        .map_err(|e| format!("Could not create plugins directory “{}”: {e}", root.display()))?;
+    fs::create_dir_all(root).map_err(|e| {
+        format!(
+            "Could not create plugins directory “{}”: {e}",
+            root.display()
+        )
+    })?;
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
@@ -128,21 +132,24 @@ fn make_staging_dir(root: &Path) -> Result<PathBuf, String> {
 
 fn rename_dir_with_retry(src: &Path, dst: &Path) -> std::io::Result<()> {
     const DELAYS_MS: &[u64] = &[15, 35, 75, 150, 250];
-    let mut last_err = None;
-    for attempt in 0..=DELAYS_MS.len() {
+    for &delay in DELAYS_MS {
         match fs::rename(src, dst) {
             Ok(()) => return Ok(()),
-            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied && attempt < DELAYS_MS.len() => {
-                last_err = Some(e);
-                std::thread::sleep(std::time::Duration::from_millis(DELAYS_MS[attempt]));
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                std::thread::sleep(std::time::Duration::from_millis(delay));
             }
             Err(e) => return Err(e),
         }
     }
-    Err(last_err.unwrap_or_else(|| std::io::Error::new(std::io::ErrorKind::PermissionDenied, "rename failed")))
+    // Final attempt after the last back-off reports its own result.
+    fs::rename(src, dst)
 }
 
-fn commit_staged_plugin(staging_content_dir: &Path, plugins_root: &Path, approval: Option<&str>) -> Result<InstalledPluginRecord, String> {
+fn commit_staged_plugin(
+    staging_content_dir: &Path,
+    plugins_root: &Path,
+    approval: Option<&str>,
+) -> Result<InstalledPluginRecord, String> {
     let (minimal, manifest_json, identity) = validate_release(staging_content_dir)?;
     let final_dir = plugins_root.join(&minimal.id);
     // Only a verified installed release can block replacement. Legacy migrations
@@ -154,17 +161,27 @@ fn commit_staged_plugin(staging_content_dir: &Path, plugins_root: &Path, approva
         && PluginHost::compare_versions(old.version.clone(), minimal.version.clone()) == Some(1)
         && trust::inspect(&final_dir, &old, true).is_ok()
     {
-        return Err(format!("A newer version of {} is already installed.", minimal.id));
+        return Err(format!(
+            "A newer version of {} is already installed.",
+            minimal.id
+        ));
     }
     let record = InstalledPluginRecord {
-        id: minimal.id.clone(), install_dir: final_dir.to_string_lossy().into_owned(), manifest_json,
-        publisher: identity.publisher, verified_official: identity.official, approval: identity.approval,
+        id: minimal.id.clone(),
+        install_dir: final_dir.to_string_lossy().into_owned(),
+        manifest_json,
+        publisher: identity.publisher,
+        verified_official: identity.official,
+        approval: identity.approval,
     };
-    let Some(approved) = approval else { return Ok(record); };
+    let Some(approved) = approval else {
+        return Ok(record);
+    };
     if approved != record.approval {
         return Err("Plugin changed after permission review".into());
     }
-    fs::write(staging_content_dir.join(trust::RECEIPT), &record.approval).map_err(|e| e.to_string())?;
+    fs::write(staging_content_dir.join(trust::RECEIPT), &record.approval)
+        .map_err(|e| e.to_string())?;
     service::stop_service(&minimal.id);
     let backup_dir = plugins_root.join(format!("._backup_{}", minimal.id));
     let had_backup = backup_dir.exists();
@@ -212,7 +229,12 @@ fn install_archive_impl(
     expected_sha256: Option<&str>,
     approval: Option<&str>,
 ) -> Result<InstalledPluginRecord, String> {
-    install_archive_in(&resolve_plugins_root(), archive_path, expected_sha256, approval)
+    install_archive_in(
+        &resolve_plugins_root(),
+        archive_path,
+        expected_sha256,
+        approval,
+    )
 }
 
 fn install_archive_in(
@@ -227,8 +249,8 @@ fn install_archive_in(
             archive_path.display()
         ));
     }
-    let file = fs::File::open(archive_path)
-        .map_err(|e| format!("Could not open plugin archive: {e}"))?;
+    let file =
+        fs::File::open(archive_path).map_err(|e| format!("Could not open plugin archive: {e}"))?;
     install_archive_reader(plugins_root, file, expected_sha256, approval)
 }
 
@@ -246,7 +268,9 @@ fn install_archive_reader(
                 "Plugin package SHA-256 mismatch (expected {expected}, got {actual})."
             ));
         }
-        archive.rewind().map_err(|e| format!("Could not rewind plugin archive: {e}"))?;
+        archive
+            .rewind()
+            .map_err(|e| format!("Could not rewind plugin archive: {e}"))?;
     }
 
     let staging = make_staging_dir(plugins_root)?;
@@ -280,25 +304,32 @@ fn scan_inventory(root: &Path) -> PluginInventory {
         if !item.file_type().is_ok_and(|kind| kind.is_dir()) {
             continue;
         }
-        if let Ok((minimal, manifest_json)) = validate_plugin_dir(&path) {
-            if minimal.id == name_str.as_ref() {
-                if trust::is_unsigned_official(&path, &minimal.id) {
-                    inventory.legacy_official_ids.push(minimal.id);
-                    continue;
-                }
-                let Ok(identity) = trust::inspect(&path, &minimal, true) else { continue; };
-                // Scripts and unsandboxed packages are migration hints only. Never expose their entry or contributions.
-                if extension::requires_update(&minimal) || minimal.runtime == "script" || (minimal.runtime == "sidecar" && minimal.sandbox.is_none()) {
-                    inventory.legacy_official_ids.push(minimal.id);
-                    continue;
-                }
-                inventory.installed.push(InstalledPluginRecord {
-                    id: minimal.id,
-                    publisher: identity.publisher, verified_official: identity.official, approval: identity.approval,
-                    install_dir: path.to_string_lossy().into_owned(),
-                    manifest_json,
-                });
+        if let Ok((minimal, manifest_json)) = validate_plugin_dir(&path)
+            && minimal.id == name_str.as_ref()
+        {
+            if trust::is_unsigned_official(&path, &minimal.id) {
+                inventory.legacy_official_ids.push(minimal.id);
+                continue;
             }
+            let Ok(identity) = trust::inspect(&path, &minimal, true) else {
+                continue;
+            };
+            // Scripts and unsandboxed packages are migration hints only. Never expose their entry or contributions.
+            if extension::requires_update(&minimal)
+                || minimal.runtime == "script"
+                || (minimal.runtime == "sidecar" && minimal.sandbox.is_none())
+            {
+                inventory.legacy_official_ids.push(minimal.id);
+                continue;
+            }
+            inventory.installed.push(InstalledPluginRecord {
+                id: minimal.id,
+                publisher: identity.publisher,
+                verified_official: identity.official,
+                approval: identity.approval,
+                install_dir: path.to_string_lossy().into_owned(),
+                manifest_json,
+            });
         }
     }
     inventory.installed.sort_by(|a, b| a.id.cmp(&b.id));
@@ -332,7 +363,7 @@ fn checked_entry_in(
         return Err("Legacy script plugins cannot run".into());
     }
     trust::inspect(&plugin_dir, &manifest, true)?;
-    if manifest.sandbox.is_none(){
+    if manifest.sandbox.is_none() {
         return Err("Legacy plugins cannot run outside AppContainer".into());
     }
     let full = plugin_dir.join(rel);
@@ -345,10 +376,19 @@ fn checked_entry_in(
 }
 
 #[cfg(windows)]
-fn selected_action(id: &str, exe: &Path, request: &str, timeout: Duration) -> Result<Vec<u8>, String> {
+fn selected_action(
+    id: &str,
+    exe: &Path,
+    request: &str,
+    timeout: Duration,
+) -> Result<Vec<u8>, String> {
     let mut value: serde_json::Value = serde_json::from_str(request).map_err(|e| e.to_string())?;
-    let entries = value["entries"].as_array().ok_or("Missing file selection")?;
-    if entries.len() > 1024 { return Err("Too many selected files".into()); }
+    let entries = value["entries"]
+        .as_array()
+        .ok_or("Missing file selection")?;
+    if entries.len() > 1024 {
+        return Err("Too many selected files".into());
+    }
     let mut files = Vec::new();
     let mut indices = Vec::new();
     let mut dir_indices = Vec::new();
@@ -358,9 +398,13 @@ fn selected_action(id: &str, exe: &Path, request: &str, timeout: Duration) -> Re
             continue;
         }
         let path = Path::new(entry["path"].as_str().ok_or("Missing selected path")?);
-        if !path.is_absolute() || !path.is_file() { return Err("Expected a selected file".into()); }
+        if !path.is_absolute() || !path.is_file() {
+            return Err("Expected a selected file".into());
+        }
         let file = fs::File::open(path).map_err(|e| e.to_string())?;
-        if !file.metadata().is_ok_and(|m| m.is_file()) { return Err("Expected a regular file".into()); }
+        if !file.metadata().is_ok_and(|m| m.is_file()) {
+            return Err("Expected a regular file".into());
+        }
         files.push(file);
         indices.push(i);
     }
@@ -401,7 +445,8 @@ fn run_sidecar_action_impl(
 ) -> Result<String, String> {
     let (exe_path, manifest) = checked_entry(plugin_id, entry_rel)?;
     let timeout = Duration::from_millis(timeout_ms.clamp(500, 120_000) as u64);
-    let request: serde_json::Value = serde_json::from_str(request_json).map_err(|e| e.to_string())?;
+    let request: serde_json::Value =
+        serde_json::from_str(request_json).map_err(|e| e.to_string())?;
     let action = manifest.action(&request["actionId"])?;
     let output = match manifest.transport(action)? {
         #[cfg(windows)]
@@ -460,12 +505,7 @@ impl PluginHost {
 
     /// Returns the normalized platform-architecture key (e.g. `"windows-x64"`, `"windows-arm64"`).
     pub fn platform_arch_key() -> String {
-        let os = match std::env::consts::OS {
-            "windows" => "windows",
-            "macos" => "macos",
-            "linux" => "linux",
-            other => other,
-        };
+        let os = std::env::consts::OS;
         let arch = match std::env::consts::ARCH {
             "x86_64" => "x64",
             "aarch64" => "arm64",
@@ -478,7 +518,11 @@ impl PluginHost {
     /// (convenient for offline development and automated E2E tests).
     pub fn find_local_plugin_asset(asset_name: String) -> Option<String> {
         let trimmed = asset_name.trim();
-        if trimmed.is_empty() || trimmed.contains('/') || trimmed.contains('\\') || trimmed.contains("..") {
+        if trimmed.is_empty()
+            || trimmed.contains('/')
+            || trimmed.contains('\\')
+            || trimmed.contains("..")
+        {
             return None;
         }
         let candidate = std::env::current_dir()
@@ -497,7 +541,9 @@ impl PluginHost {
     pub async fn scan_plugin_inventory() -> PluginInventory {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            blocking(|| scan_inventory(&resolve_plugins_root())).await.unwrap_or_default()
+            blocking(|| scan_inventory(&resolve_plugins_root()))
+                .await
+                .unwrap_or_default()
         }
         #[cfg(target_arch = "wasm32")]
         {
@@ -527,14 +573,22 @@ impl PluginHost {
         #[cfg(not(target_arch = "wasm32"))]
         {
             blocking(move || {
-                install_archive_impl(Path::new(&archive_path), expected_sha256.as_deref(), approval.as_deref())
+                install_archive_impl(
+                    Path::new(&archive_path),
+                    expected_sha256.as_deref(),
+                    approval.as_deref(),
+                )
             })
             .await
             .map_err(|e| e.to_string())?
         }
         #[cfg(target_arch = "wasm32")]
         {
-            install_archive_impl(Path::new(&archive_path), expected_sha256.as_deref(), approval.as_deref())
+            install_archive_impl(
+                Path::new(&archive_path),
+                expected_sha256.as_deref(),
+                approval.as_deref(),
+            )
         }
     }
 
@@ -566,18 +620,31 @@ impl PluginHost {
     pub async fn read_plugin_ui(plugin_id: String, approval: String) -> Result<Vec<u8>, String> {
         let read = move || extension::read(&resolve_plugins_root(), &plugin_id, &approval);
         #[cfg(not(target_arch = "wasm32"))]
-        { blocking(read).await.map_err(|e| e.to_string())? }
+        {
+            blocking(read).await.map_err(|e| e.to_string())?
+        }
         #[cfg(target_arch = "wasm32")]
-        { read() }
+        {
+            read()
+        }
     }
 
     /// Confirm the paired release or restore the previous plugin after activation fails.
-    pub async fn finish_plugin_ui(plugin_id: String, approval: String, success: Option<bool>) -> Result<(), String> {
-        let finish = move || extension::finish(&resolve_plugins_root(), &plugin_id, &approval, success);
+    pub async fn finish_plugin_ui(
+        plugin_id: String,
+        approval: String,
+        success: Option<bool>,
+    ) -> Result<(), String> {
+        let finish =
+            move || extension::finish(&resolve_plugins_root(), &plugin_id, &approval, success);
         #[cfg(not(target_arch = "wasm32"))]
-        { blocking(finish).await.map_err(|e| e.to_string())? }
+        {
+            blocking(finish).await.map_err(|e| e.to_string())?
+        }
         #[cfg(target_arch = "wasm32")]
-        { finish() }
+        {
+            finish()
+        }
     }
 
     /// Removes an installed plugin directory by `plugin_id`.
@@ -591,9 +658,8 @@ impl PluginHost {
                 extension::discard_backup(&resolve_plugins_root(), &plugin_id)?;
                 let target = resolve_plugins_root().join(&plugin_id);
                 if target.exists() {
-                    fs::remove_dir_all(&target).map_err(|e| {
-                        format!("Could not uninstall plugin “{plugin_id}”: {e}")
-                    })?;
+                    fs::remove_dir_all(&target)
+                        .map_err(|e| format!("Could not uninstall plugin “{plugin_id}”: {e}"))?;
                 }
                 Ok(())
             })
@@ -622,11 +688,9 @@ impl PluginHost {
         let slot = service::slot_for(&plugin_id);
         #[cfg(not(target_arch = "wasm32"))]
         {
-            blocking(move || {
-                slot.call_installed(&entry_rel, request_json)
-            })
-            .await
-            .map_err(|e| e.to_string())?
+            blocking(move || slot.call_installed(&entry_rel, request_json))
+                .await
+                .map_err(|e| e.to_string())?
         }
         #[cfg(target_arch = "wasm32")]
         {
@@ -638,8 +702,12 @@ impl PluginHost {
     pub async fn runtime_snapshot() -> Result<String, String> {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            blocking(|| serde_json::to_string(&plugin_process::monitor::snapshot()).map_err(|e| e.to_string()))
-                .await.map_err(|e| e.to_string())?
+            blocking(|| {
+                serde_json::to_string(&plugin_process::monitor::snapshot())
+                    .map_err(|e| e.to_string())
+            })
+            .await
+            .map_err(|e| e.to_string())?
         }
         #[cfg(target_arch = "wasm32")]
         Err("Plugin monitoring requires a desktop host".into())
@@ -721,7 +789,10 @@ mod tests {
             ("1.0.0+build", "1.0.0", Some(0)),
             ("invalid", "1.0.0", None),
         ] {
-            assert_eq!(PluginHost::compare_versions(left.into(), right.into()), expected);
+            assert_eq!(
+                PluginHost::compare_versions(left.into(), right.into()),
+                expected
+            );
         }
     }
 
@@ -838,16 +909,22 @@ mod tests {
         }
 
         // Wrong SHA-256 must fail cleanly without installing
-        assert!(install_archive_in(&plugins_dir, &zip_path, Some("0000000000000000"), None).is_err());
+        assert!(
+            install_archive_in(&plugins_dir, &zip_path, Some("0000000000000000"), None).is_err()
+        );
 
         let sha = compute_file_sha256_hex(&zip_path).unwrap();
         let bytes = fs::read(&zip_path).unwrap();
-        let error = install_archive_reader(&plugins_dir, Cursor::new(&bytes), Some("wrong"), None).unwrap_err();
+        let error = install_archive_reader(&plugins_dir, Cursor::new(&bytes), Some("wrong"), None)
+            .unwrap_err();
         assert!(error.contains("SHA-256 mismatch"), "{error}");
         for approval in [None, Some("legacy-approval")] {
-            let error = install_archive_in(&plugins_dir, &zip_path, Some(&sha), approval).unwrap_err();
+            let error =
+                install_archive_in(&plugins_dir, &zip_path, Some(&sha), approval).unwrap_err();
             assert!(error.contains("Only official"), "{error}");
-            let error = install_archive_reader(&plugins_dir, Cursor::new(&bytes), Some(&sha), approval).unwrap_err();
+            let error =
+                install_archive_reader(&plugins_dir, Cursor::new(&bytes), Some(&sha), approval)
+                    .unwrap_err();
             assert!(error.contains("Only official"), "{error}");
         }
         assert_eq!(fs::read_dir(&plugins_dir).unwrap().count(), 0);

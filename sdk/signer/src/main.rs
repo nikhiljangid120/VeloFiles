@@ -67,7 +67,10 @@ fn source_catalog(plugins: PathBuf, repo: &str, selected: Option<std::ffi::OsStr
     let mut catalog = Vec::new();
     for dir in fs::read_dir(&plugins).unwrap() {
         let dir = dir.unwrap();
-        if selected.as_ref().is_some_and(|name| dir.file_name() != *name) {
+        if selected
+            .as_ref()
+            .is_some_and(|name| dir.file_name() != *name)
+        {
             continue;
         }
         let dir = dir.path();
