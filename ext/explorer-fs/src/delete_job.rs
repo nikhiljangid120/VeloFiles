@@ -366,10 +366,22 @@ fn choose_delete_worker_count(leaf_count: usize) -> usize {
 fn delete_leaves_parallel(leaves: &[LeafEntry], job: &DeleteJob) -> Result<(), DeleteStop> {
     let worker_count = choose_delete_worker_count(leaves.len());
     if worker_count <= 1 {
+        let mut first_err: Option<String> = None;
         for leaf in leaves {
-            remove_leaf(leaf, job, None)?;
+            match remove_leaf(leaf, job, None) {
+                Ok(()) => {}
+                Err(DeleteStop::Cancelled) => return Err(DeleteStop::Cancelled),
+                Err(DeleteStop::Error(msg)) => {
+                    if first_err.is_none() {
+                        first_err = Some(msg);
+                    }
+                }
+            }
         }
-        return Ok(());
+        return match first_err {
+            Some(msg) => Err(DeleteStop::Error(msg)),
+            None => Ok(()),
+        };
     }
 
     let next_idx = AtomicUsize::new(0);
@@ -387,14 +399,22 @@ fn delete_leaves_parallel(leaves: &[LeafEntry], job: &DeleteJob) -> Result<(), D
             }
             let end = (start + DELETE_WORKER_BATCH_SIZE).min(leaves.len());
             for leaf in &leaves[start..end] {
-                if let Err(stop) = remove_leaf(leaf, job, Some(&abort)) {
-                    abort.store(true, Ordering::Relaxed);
-                    if let Ok(mut guard) = first_err.lock()
-                        && guard.is_none()
-                    {
-                        *guard = Some(stop);
+                match remove_leaf(leaf, job, Some(&abort)) {
+                    Ok(()) => {}
+                    Err(DeleteStop::Cancelled) => {
+                        abort.store(true, Ordering::Relaxed);
+                        if let Ok(mut guard) = first_err.lock() {
+                            *guard = Some(DeleteStop::Cancelled);
+                        }
+                        return;
                     }
-                    return;
+                    Err(DeleteStop::Error(msg)) => {
+                        if let Ok(mut guard) = first_err.lock()
+                            && guard.is_none()
+                        {
+                            *guard = Some(DeleteStop::Error(msg));
+                        }
+                    }
                 }
             }
         }
@@ -407,13 +427,13 @@ fn delete_leaves_parallel(leaves: &[LeafEntry], job: &DeleteJob) -> Result<(), D
         run_worker();
     });
 
+    if job.cancel.load(Ordering::Relaxed) {
+        return Err(DeleteStop::Cancelled);
+    }
     if let Ok(mut guard) = first_err.lock()
         && let Some(stop) = guard.take()
     {
         return Err(stop);
-    }
-    if job.cancel.load(Ordering::Relaxed) {
-        return Err(DeleteStop::Cancelled);
     }
     Ok(())
 }
@@ -435,38 +455,70 @@ fn finish_with_stop(job: &DeleteJob, stop: DeleteStop) {
 fn run_delete_job(job: Arc<DeleteJob>, paths: Vec<String>) {
     crate::watch::unwatch_under(&paths);
 
+    let mut first_error: Option<String> = None;
+
     // Phase 1: Single-pass scan producing both exact progress totals and flat deletion plans.
     let mut plans = Vec::with_capacity(paths.len());
     for raw in paths {
         match scan_top_level_plan(raw, &job) {
             Ok(plan) => plans.push(plan),
-            Err(stop) => {
-                finish_with_stop(&job, stop);
+            Err(DeleteStop::Cancelled) => {
+                finish_with_stop(&job, DeleteStop::Cancelled);
                 return;
+            }
+            Err(DeleteStop::Error(msg)) => {
+                if first_error.is_none() {
+                    first_error = Some(msg);
+                }
             }
         }
     }
 
     // Phase 2: Delete all leaf files (parallelized for large trees), then remove emptied folders
-    // bottom-up without walking the filesystem a second time.
+    // bottom-up without walking the filesystem a second time. Continue past individual errors so
+    // the rest of the batch still completes; cancellation still aborts immediately.
     for plan in &plans {
-        if let Err(stop) = delete_leaves_parallel(&plan.leaves, &job) {
-            finish_with_stop(&job, stop);
-            return;
-        }
-        for dir in &plan.dirs_post_order {
-            if let Err(stop) = remove_empty_dir(dir, &job) {
-                finish_with_stop(&job, stop);
+        let mut plan_failed = false;
+        match delete_leaves_parallel(&plan.leaves, &job) {
+            Ok(()) => {}
+            Err(DeleteStop::Cancelled) => {
+                finish_with_stop(&job, DeleteStop::Cancelled);
                 return;
             }
+            Err(DeleteStop::Error(msg)) => {
+                plan_failed = true;
+                if first_error.is_none() {
+                    first_error = Some(msg);
+                }
+            }
         }
-        if let Ok(mut snap) = job.snapshot.lock() {
+        for dir in &plan.dirs_post_order {
+            match remove_empty_dir(dir, &job) {
+                Ok(()) => {}
+                Err(DeleteStop::Cancelled) => {
+                    finish_with_stop(&job, DeleteStop::Cancelled);
+                    return;
+                }
+                Err(DeleteStop::Error(msg)) => {
+                    plan_failed = true;
+                    if first_error.is_none() {
+                        first_error = Some(msg);
+                    }
+                }
+            }
+        }
+        if !plan_failed && let Ok(mut snap) = job.snapshot.lock() {
             snap.removed_top_level.push(plan.raw_path.clone());
         }
     }
 
     if let Ok(mut snap) = job.snapshot.lock() {
-        snap.state = TransferJobState::Done;
+        if let Some(msg) = first_error {
+            snap.state = TransferJobState::Error;
+            snap.error = Some(msg);
+        } else {
+            snap.state = TransferJobState::Done;
+        }
         snap.current_name.clear();
     }
 }
