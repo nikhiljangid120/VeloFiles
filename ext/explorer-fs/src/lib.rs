@@ -21,7 +21,7 @@ use nsh_core::prelude::*;
 pub use archive::ArchiveFormat;
 pub use properties::EntryProperties;
 pub use types::{
-    ArchiveJobKind, ArchiveJobProgress, CleanupStage, ConflictPolicy, DeleteJobProgress,
+    ArchiveJobKind, ArchiveJobProgress, CleanupStage, ConflictPolicy, DeleteFailure, DeleteJobProgress,
     DirListing, ExtractConflictItem, ExtractConflictRule, FileEntry, FileKind, FolderSizeEntry,
     FolderSizeJobProgress, HardlinkFailure, HardlinkJobProgress, HardlinkTaskItem, PathSegment,
     QuickAccessItem, TransferCleanup, TransferJobProgress, TransferJobState, TransferKind,

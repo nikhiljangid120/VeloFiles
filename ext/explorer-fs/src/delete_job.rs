@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering}
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
-use crate::types::{DeleteJobProgress, TransferJobState};
+use crate::types::{DeleteFailure, DeleteJobProgress, TransferJobState};
 
 const DELETE_PARALLEL_MIN_LEAVES: usize = 64;
 const DELETE_PARALLEL_MAX_WORKERS: usize = 8;
@@ -17,6 +17,7 @@ struct DeleteSnapshot {
     state: TransferJobState,
     current_name: String,
     removed_top_level: Vec<String>,
+    failures: Vec<DeleteFailure>,
     error: Option<String>,
 }
 
@@ -458,21 +459,22 @@ fn finish_with_stop(job: &DeleteJob, stop: DeleteStop) {
 fn run_delete_job(job: Arc<DeleteJob>, paths: Vec<String>) {
     crate::watch::unwatch_under(&paths);
 
-    let mut first_error: Option<String> = None;
+    let mut failures = Vec::new();
 
     // Phase 1: Single-pass scan producing both exact progress totals and flat deletion plans.
     let mut plans = Vec::with_capacity(paths.len());
     for raw in paths {
-        match scan_top_level_plan(raw, &job) {
+        match scan_top_level_plan(raw.clone(), &job) {
             Ok(plan) => plans.push(plan),
             Err(DeleteStop::Cancelled) => {
                 finish_with_stop(&job, DeleteStop::Cancelled);
                 return;
             }
             Err(DeleteStop::Error(msg)) => {
-                if first_error.is_none() {
-                    first_error = Some(msg);
-                }
+                failures.push(DeleteFailure {
+                    path: raw,
+                    error: msg,
+                });
             }
         }
     }
@@ -480,8 +482,8 @@ fn run_delete_job(job: Arc<DeleteJob>, paths: Vec<String>) {
     // Phase 2: Delete all leaf files (parallelized for large trees), then remove emptied folders
     // bottom-up without walking the filesystem a second time. Continue past individual errors so
     // the rest of the batch still completes; cancellation still aborts immediately.
-    for plan in &plans {
-        let mut plan_failed = false;
+    for plan in plans {
+        let mut plan_error = None;
         match delete_leaves_parallel(&plan.leaves, &job) {
             Ok(()) => {}
             Err(DeleteStop::Cancelled) => {
@@ -489,10 +491,7 @@ fn run_delete_job(job: Arc<DeleteJob>, paths: Vec<String>) {
                 return;
             }
             Err(DeleteStop::Error(msg)) => {
-                plan_failed = true;
-                if first_error.is_none() {
-                    first_error = Some(msg);
-                }
+                plan_error.get_or_insert(msg);
             }
         }
         for dir in &plan.dirs_post_order {
@@ -503,24 +502,27 @@ fn run_delete_job(job: Arc<DeleteJob>, paths: Vec<String>) {
                     return;
                 }
                 Err(DeleteStop::Error(msg)) => {
-                    plan_failed = true;
-                    if first_error.is_none() {
-                        first_error = Some(msg);
-                    }
+                    plan_error.get_or_insert(msg);
                 }
             }
         }
-        if !plan_failed && let Ok(mut snap) = job.snapshot.lock() {
-            snap.removed_top_level.push(plan.raw_path.clone());
+        if let Some(error) = plan_error {
+            failures.push(DeleteFailure {
+                path: plan.raw_path,
+                error,
+            });
+        } else if let Ok(mut snap) = job.snapshot.lock() {
+            snap.removed_top_level.push(plan.raw_path);
         }
     }
 
     if let Ok(mut snap) = job.snapshot.lock() {
         if job.cancel.load(Ordering::Relaxed) {
             snap.state = TransferJobState::Cancelled;
-        } else if let Some(msg) = first_error {
+        } else if let Some(first) = failures.first() {
             snap.state = TransferJobState::Error;
-            snap.error = Some(msg);
+            snap.error = Some(first.error.clone());
+            snap.failures = failures;
         } else {
             snap.state = TransferJobState::Done;
         }
@@ -546,6 +548,7 @@ fn new_delete_job(id: u32, paths: &[String]) -> Arc<DeleteJob> {
             state: TransferJobState::Running,
             current_name: initial_name,
             removed_top_level: Vec::new(),
+            failures: Vec::new(),
             error: None,
         }),
     })
@@ -582,6 +585,7 @@ pub fn poll_delete_job(job_id: u32) -> Option<DeleteJobProgress> {
         deleted_bytes: job.deleted_bytes.load(Ordering::Relaxed) as f64,
         current_name: snap.current_name.clone(),
         removed_top_level: snap.removed_top_level.clone(),
+        failures: snap.failures.clone(),
         error: snap.error.clone(),
     })
 }
@@ -641,6 +645,9 @@ mod tests {
             let snap = job.snapshot.lock().unwrap();
             assert_eq!(snap.state, TransferJobState::Error);
             assert!(snap.error.as_ref().unwrap().contains("000"));
+            assert_eq!(snap.failures.len(), 1);
+            assert_eq!(snap.failures[0].path, folder.display().to_string());
+            assert!(snap.failures[0].error.contains("000"));
             assert_eq!(snap.removed_top_level, [next.display().to_string()]);
             assert_eq!(job.processed_items.load(Ordering::Relaxed), count as u32);
             assert!(locked.exists() && !next.exists());
@@ -670,6 +677,7 @@ mod tests {
         run_delete_job(job.clone(), paths);
         let snap = job.snapshot.lock().unwrap();
         assert_eq!(snap.state, TransferJobState::Error);
+        assert_eq!(snap.failures[0].path, "invalid\0path");
         assert_eq!(snap.removed_top_level, [valid.display().to_string()]);
         assert!(!valid.exists());
         fs::remove_dir(root).unwrap();

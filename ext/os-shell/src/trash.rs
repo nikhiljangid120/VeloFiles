@@ -29,6 +29,13 @@ pub struct TrashItem {
     pub deleted_ms: f64,
 }
 
+/// First failure for one selected path, even if a nested item caused it.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct TrashFailure {
+    pub path: String,
+    pub error: String,
+}
+
 /// Live progress and outcome snapshot for an asynchronous Recycle Bin job.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct TrashJobProgress {
@@ -48,6 +55,7 @@ pub struct TrashJobProgress {
     pub current_name: String,
     /// Successfully recycled top-level paths, populated when the job finishes.
     pub removed_top_level: Vec<String>,
+    pub failures: Vec<TrashFailure>,
     /// Error message when `state` is `"error"` (including `RECYCLE_TOO_LARGE:` / `RECYCLE_UNAVAILABLE:`).
     pub error: Option<String>,
 }
@@ -1234,6 +1242,7 @@ mod win_recycle {
 
 #[derive(Default)]
 struct TrashResult {
+    failures: Vec<TrashFailure>,
     removed: Vec<String>,
     error: Option<String>,
     cancelled: bool,
@@ -1311,8 +1320,6 @@ fn recycle_each(
     mut recycle: impl FnMut(&str) -> Result<(), String>,
 ) -> TrashResult {
     let mut result = TrashResult::default();
-    let mut first_error = None;
-    let mut same_error = true;
     for path in paths {
         if job.cancel.load(Ordering::Relaxed) {
             break;
@@ -1329,28 +1336,27 @@ fn recycle_each(
                 result.removed.push(path);
                 job.processed_items.fetch_add(1, Ordering::Relaxed);
             }
-            Err(err) => {
-                if let Some((_, first)) = &first_error {
-                    same_error &= first == &err;
-                } else {
-                    first_error = Some((path, err));
-                }
-            }
+            Err(error) => result.failures.push(TrashFailure { path, error }),
         }
     }
     result.cancelled = job.cancel.load(Ordering::Relaxed);
     if !result.cancelled
-        && let Some((path, err)) = first_error
+        && let Some(TrashFailure { path, error: err }) = result.failures.first()
     {
         // Only expose the whole-selection permanent-delete prompt when every
         // selected item failed the same Recycle Bin policy check.
         let policy =
             err.starts_with("RECYCLE_TOO_LARGE:") || err.starts_with("RECYCLE_UNAVAILABLE:");
-        result.error = Some(if policy && same_error && result.removed.is_empty() {
-            err
-        } else {
-            format!("“{path}”: {err}")
-        });
+        result.error = Some(
+            if policy
+                && result.removed.is_empty()
+                && result.failures.iter().all(|f| &f.error == err)
+            {
+                err.clone()
+            } else {
+                format!("“{path}”: {err}")
+            },
+        );
     }
     result
 }
@@ -1405,6 +1411,10 @@ pub fn poll_trash_job(job_id: u32) -> Option<TrashJobProgress> {
         job_id: job.id,
         state: state.to_owned(),
         removed_top_level,
+        failures: result
+            .as_ref()
+            .map(|r| r.failures.clone())
+            .unwrap_or_default(),
         total_items: job.total_items,
         processed_items: job.processed_items.load(Ordering::Relaxed),
         total_bytes: job.total_bytes.load(Ordering::Relaxed) as f64,
@@ -1456,6 +1466,8 @@ mod batch_tests {
         });
         assert!(result.cancelled && result.error.is_none());
         assert_eq!(result.removed, ["ok"]);
+        assert_eq!(result.failures.len(), 1);
+        assert_eq!(result.failures[0].path, "locked");
         assert_eq!(job.processed_items.load(Ordering::Relaxed), 1);
     }
 
@@ -1465,6 +1477,8 @@ mod batch_tests {
         let job = TrashJob::new(1, &paths);
         let policy = "RECYCLE_TOO_LARGE:100";
         let all = recycle_each(&job, paths.clone(), |_| Err(policy.into()));
+        assert_eq!(all.failures.len(), 2);
+        assert_eq!(all.failures[1].path, "second");
         assert_eq!(all.error.as_deref(), Some(policy));
         for other in [Ok(()), Err("locked".to_owned())] {
             let mixed = recycle_each(&job, paths.clone(), |p| {
