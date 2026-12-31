@@ -8,7 +8,7 @@ import { FileSystem, type FileEntry } from "explorer-fs";
 import { OsShell } from "os-shell";
 import { isArchiveView } from "../archivePath";
 import { formatBytes } from "../format";
-import { t } from "../i18n";
+import { localizeNativeError, t } from "../i18n";
 import { invalidateFolderSizesForPaths } from "./folderSizes";
 import { beforeDelete } from "./plugins/extensions/kernel";
 import { clearTagsUnderPaths } from "./tags";
@@ -22,11 +22,11 @@ export type RecycleFallbackReason =
 
 export function parseRecycleFallbackError(err: unknown): RecycleFallbackReason | null {
   const msg = err instanceof Error ? err.message : String(err ?? "");
-  const tooLarge = /RECYCLE_TOO_LARGE:(\d+)/.exec(msg);
+  const tooLarge = /^RECYCLE_TOO_LARGE:(\d+)/.exec(msg);
   if (tooLarge) {
     return { kind: "tooLarge", limitBytes: Number(tooLarge[1]) || 0 };
   }
-  if (msg.includes("RECYCLE_UNAVAILABLE:")) {
+  if (msg.startsWith("RECYCLE_UNAVAILABLE:")) {
     return { kind: "unavailable" };
   }
   return null;
@@ -75,6 +75,14 @@ export interface DeleteJobOutcome {
   error: string | null;
 }
 
+// Count selections, not nested files or cleanup errors on their parent folders.
+function batchError(total: number, removed: number, error: string | null): string | null {
+  if (!error || total < 2) return error;
+  return t("actions.deleteBatchFailed", {
+    removed, failed: total - removed, reason: localizeNativeError(error),
+  });
+}
+
 export async function runPermanentDeleteJob(
   paths: string[],
   targetLabel: string | undefined,
@@ -99,7 +107,7 @@ export async function runPermanentDeleteJob(
   return {
     cancelled: finalSnap.state === "cancelled",
     removedTopLevel: finalSnap.removedTopLevel,
-    error: finalSnap.error ?? null,
+    error: batchError(paths.length, finalSnap.removedTopLevel.length, finalSnap.error ?? null),
   };
 }
 
@@ -141,9 +149,15 @@ export async function runTrashJob(
   }
   const cancelled = finalSnap.state === "cancelled";
   const error = finalSnap.error ?? null;
-  const removedTopLevel =
-    cancelled || error ? await confirmedTrashedPaths(paths) : paths;
-  return { cancelled, removedTopLevel, error };
+  const removedTopLevel = finalSnap.removedTopLevel ??
+    (cancelled || error ? await confirmedTrashedPaths(paths) : paths);
+  // A whole-selection fallback is only safe if nothing was recycled.
+  const fallback = !removedTopLevel.length && parseRecycleFallbackError(error);
+  return {
+    cancelled,
+    removedTopLevel,
+    error: fallback ? error : batchError(paths.length, removedTopLevel.length, error),
+  };
 }
 
 export async function confirmDelete(overrideEntries?: FileEntry[], permanent = false) {

@@ -1653,6 +1653,7 @@
     "recycleUnavailableManyDesc": "The %{count} selected items are on a drive where the Recycle Bin is disabled or unavailable. Permanently delete them instead? This cannot be undone.",
     "deletedPermOne": "1 item permanently deleted",
     "deletedPermMany": "%{count} items permanently deleted",
+    "deleteBatchFailed": "%{removed} deleted, %{failed} failed. First error was %{reason}",
     "trashedOne": "1 item moved to Recycle Bin",
     "trashedMany": "%{count} items moved to Recycle Bin",
     "deleteCancelled": "Deletion cancelled",

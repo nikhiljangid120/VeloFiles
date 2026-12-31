@@ -1428,6 +1428,74 @@ for (const menu of [false, true]) {
   });
 }
 
+test("partial batch delete counts selections and undoes only recycled paths", async () => {
+  const root = FileSystem.createDir(FileSystem.currentDir() + "\\.nsh", "partial-trash-" + Date.now());
+  try {
+    const locked = FileSystem.createFile(root, "locked.txt");
+    const moved = FileSystem.createFile(root, "moved.txt");
+    const restored: string[] = [];
+    let permanentCalls = 0;
+    const app = await open(APP_ENTRY, {
+      ...DESKTOP,
+      modules: {
+        "os-shell": {
+          "OsShell.startTrashJob": () => {
+            FileSystem.deleteEntries([moved]);
+            return 42;
+          },
+          "OsShell.pollTrashJob": () => ({
+            jobId: 42, state: "error", totalItems: 2, processedItems: 1,
+            totalBytes: 0, processedBytes: 0, currentName: "",
+            removedTopLevel: [moved], error: "“locked.txt”: RECYCLE_UNAVAILABLE: disabled",
+          }),
+          "OsShell.releaseTrashJob": () => {},
+          "OsShell.listTrash": async () => [{
+            id: "moved", originalPath: moved, originalDir: root, name: "moved.txt",
+            storedPath: moved, size: 0, deletedMs: Date.now(), isDir: false,
+          }],
+          "OsShell.restoreTrashItem": async (id: string) => {
+            restored.push(id);
+            return FileSystem.createFile(root, "moved.txt");
+          },
+        },
+        "explorer-fs": {
+          "FileSystem.startDeleteJob": () => ++permanentCalls,
+          "FileSystem.pollDeleteJob": () => ({
+            jobId: 1, state: "error", totalItems: 120, processedItems: 118,
+            totalBytes: 0, deletedBytes: 0, currentName: "",
+            removedTopLevel: [moved], error: "Could not delete “locked.txt”: locked",
+          }),
+          "FileSystem.releaseDeleteJob": () => {},
+        },
+      },
+    });
+    await app.waitFor("App.tsx");
+    await enterFolder(app, root);
+    await app.waitFor("label:locked.txt");
+    await app.keyboard.press("mod+a");
+    await app.keyboard.press("delete");
+    await app.waitUntil(() => app.texts().some((v) =>
+      v.includes("1 deleted, 1 failed") && v.includes("locked.txt") && !v.includes("RECYCLE_")));
+    expect(app.dialogs().length).toBe(0);
+    expect(permanentCalls).toBe(0);
+    await app.waitFor("label:moved.txt", { state: "gone" });
+    expect(app.accessibility("label:locked.txt")?.selected).toBe(true);
+    await app.keyboard.press("mod+z");
+    await app.waitFor("Undid delete “moved.txt”");
+    expect(restored).toEqual(["moved"]);
+    expect((await FileSystem.listDir(root, true)).entries.map((e) => e.path)).toContain(locked);
+
+    app.onDialog(() => "Delete permanently");
+    await app.keyboard.press("mod+a");
+    await app.keyboard.press("shift+delete");
+    await app.waitUntil(() => app.texts().some((v) =>
+      v.includes("1 deleted, 1 failed") && v.includes("locked.txt") && v.endsWith("locked")));
+    expect(permanentCalls).toBe(1);
+  } finally {
+    FileSystem.deleteEntries([root]);
+  }
+});
+
 test("warns before permanent delete when Recycle Bin reports item is too large", async () => {
   const curDir = FileSystem.currentDir();
   const root = FileSystem.createDir(curDir + "\\.nsh", "recycle-overflow-" + Date.now());
