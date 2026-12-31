@@ -1659,6 +1659,7 @@
     "deleteDetailsTitle": "删除失败详情",
     "retryFailed": "重试失败项",
     "retryInaccessible": "项目已不存在或无法访问。",
+    "retryUnverified": "无法确认这仍是原来的项目，请检查后重新选择并删除。",
     "retryChanged": "项目已发生变化，请检查后重新选择并删除。",
     "retrySkipped": "已跳过 %{count} 个已变化或无法访问的项目，可查看失败详情。",
     "previousFailures": "上一页",

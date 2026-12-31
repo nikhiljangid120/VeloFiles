@@ -83,6 +83,7 @@ interface DeleteContext {
 
 interface FailureDetails {
   items: Signal<FailedItem[]>;
+  identities: Promise<Map<string, string>>;
   busy: Signal<boolean>;
   total: number;
 }
@@ -91,6 +92,24 @@ interface FailureDetails {
 // a result also releases its retry data, without retaining a window or job.
 const details = new WeakMap<FinishedTask, FailureDetails>();
 export const deleteFailureDetails = (task: FinishedTask) => details.get(task);
+
+// Capture only failed paths. A directory's timestamp changes during a partial
+// deletion, but its filesystem identity survives changes to its children.
+async function retryIdentities(items: FailedItem[]) {
+  const result = new Map<string, string>();
+  const files = items.filter((item) => !item.original?.isDir);
+  const stamps = files.length ? await FileSystem.fileStamps(files.map((f) => f.path)) : [];
+  for (const [index, item] of files.entries()) {
+    if (stamps[index]) result.set(item.path, stamps[index]);
+  }
+  for (const { path, original } of items) {
+    // DiskTree can submit paths without FileEntry metadata.
+    if (original?.isDir === false || result.has(path)) continue;
+    const id = await FileSystem.directoryIdentity(path);
+    if (id) result.set(path, id);
+  }
+  return result;
+}
 
 function rememberFailures(
   task: FinishedTask,
@@ -106,7 +125,12 @@ function rememberFailures(
     if (requested.delete(path)) items.push({ path, error, original: originals.get(path) });
   }
   if (items.length) {
-    details.set(task, { items: signal(items), busy: signal(false), total: paths.length });
+    details.set(task, {
+      items: signal(items),
+      identities: retryIdentities(items).catch(() => new Map<string, string>()),
+      busy: signal(false),
+      total: paths.length,
+    });
   }
 }
 
@@ -124,7 +148,6 @@ function updateFailures(task: FinishedTask, removed: string[], failures: FailedI
 
 function changedSinceDelete(original: FileEntry, current: FileEntry) {
   if (original.isDir !== current.isDir) return true;
-  // Deleting some children also changes the parent directory's timestamp.
   return !current.isDir && (current.size !== original.size || current.modifiedMs !== original.modifiedMs);
 }
 
@@ -137,16 +160,24 @@ export async function retryDeleteFailures(task: FinishedTask, path?: string) {
   state.busy.set(true);
   try {
     // A retry may happen long after the list changed. Never use the current selection.
-    const current = await FileSystem.statEntries(selected.map((f) => f.path));
+    const originalIds = await state.identities;
+    const [current, currentIds] = await Promise.all([
+      FileSystem.statEntries(selected.map((f) => f.path)),
+      retryIdentities(selected),
+    ]);
     const byPath = new Map(current.map((entry) => [entry.path, entry]));
     const entries: FileEntry[] = [];
     const blocked: FailedItem[] = [];
     for (const { path, original } of selected) {
       const entry = byPath.get(path);
+      const before = originalIds.get(path);
+      const now = currentIds.get(path);
       if (!entry) {
         blocked.push({ path, error: t("actions.retryInaccessible") });
-      } else if (original && changedSinceDelete(original, entry)) {
+      } else if ((original && changedSinceDelete(original, entry)) || (before && now && before !== now)) {
         blocked.push({ path, error: t("actions.retryChanged") });
+      } else if (!before || !now) {
+        blocked.push({ path, error: t("actions.retryUnverified") });
       } else {
         entries.push(entry);
       }

@@ -1563,7 +1563,8 @@ test("partial batch delete shows each reason and retries only remaining failures
 test("partial batch delete pages through failures and skips changed paths on retry", async () => {
   const root = FileSystem.createDir(FileSystem.currentDir() + "\\.nsh", "retry-page-" + Date.now());
   try {
-    const paths = Array.from({ length: 21 }, (_, i) => FileSystem.createFile(root, "item-" + i));
+    const paths = Array.from({ length: 20 }, (_, i) => FileSystem.createFile(root, "item-" + i));
+    const folder = FileSystem.createDir(root, "folder");
     const calls: string[][] = [];
     const app = await open(APP_ENTRY, {
       ...DESKTOP,
@@ -1592,9 +1593,11 @@ test("partial batch delete pages through failures and skips changed paths on ret
     await app.waitFor(calls[0][20]);
     FileSystem.deleteEntries([paths[0]]);
     FileSystem.createDir(root, "item-0");
+    FileSystem.renameEntry(folder, "saved-folder");
+    FileSystem.createDir(root, "folder");
     await app.press("id:delete-details-retry-all");
     await app.waitUntil(() => calls.length === 2);
-    expect(calls[1]).toEqual(calls[0].filter((p) => p !== paths[0]));
+    expect(calls[1]).toEqual(calls[0].filter((p) => p !== paths[0] && p !== folder));
     await app.waitUntil(() => app.accessibility("id:delete-failure-details")?.disabled === false);
     await app.press("id:delete-failure-details");
     await app.waitFor("The item has changed. Check it and select it again to delete it.");

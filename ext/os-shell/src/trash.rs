@@ -662,10 +662,12 @@ mod win_recycle {
         HKEY_CURRENT_USER, KEY_READ, RRF_RT_REG_DWORD, RegCloseKey, RegGetValueW, RegOpenKeyExW,
     };
     use windows::Win32::UI::Shell::{
-        FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FOFX_EARLYFAILURE,
-        FOFX_RECYCLEONDELETE, FileOperation, IFileOperation, IFileOperationProgressSink,
-        IFileOperationProgressSink_Impl, IShellItem, SHCreateItemFromParsingName,
-        SIGDN_NORMALDISPLAY,
+        COPYENGINE_E_RECYCLE_BIN_NOT_FOUND, COPYENGINE_E_RECYCLE_FORCE_NUKE,
+        COPYENGINE_E_RECYCLE_PATH_TOO_LONG, COPYENGINE_E_RECYCLE_SIZE_TOO_BIG,
+        COPYENGINE_E_RECYCLE_UNKNOWN_ERROR, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI,
+        FOF_SILENT, FOFX_EARLYFAILURE, FOFX_RECYCLEONDELETE, FileOperation, IFileOperation,
+        IFileOperationProgressSink, IFileOperationProgressSink_Impl, IShellItem,
+        SHCreateItemFromParsingName, SIGDN_NORMALDISPLAY,
     };
     use windows::core::{HRESULT, PCWSTR, implement};
 
@@ -673,13 +675,6 @@ mod win_recycle {
     // Set by Windows in PreDeleteItem when the item will actually be moved to the Recycle Bin.
     // Cleared when Windows has decided to permanently delete (nuke) the item instead.
     const TSF_DELETE_RECYCLE_IF_POSSIBLE: u32 = 0x0080;
-
-    // Windows Copy Engine Recycle Bin HRESULTs (sherrors.h).
-    const COPYENGINE_E_RECYCLE_UNKNOWN_ERROR: i32 = 0x8027_0035u32 as i32;
-    const COPYENGINE_E_RECYCLE_BIN_NOT_FOUND: i32 = 0x8027_0036u32 as i32;
-    const COPYENGINE_E_RECYCLE_SIZE_TOO_BIG: i32 = 0x8027_0037u32 as i32;
-    const COPYENGINE_E_RECYCLE_FORCE_NUKE: i32 = 0x8027_0038u32 as i32;
-    const COPYENGINE_E_RECYCLE_PATH_TOO_LONG: i32 = 0x8027_0039u32 as i32;
 
     const DRIVE_REMOTE: u32 = 4;
     const DRIVE_CDROM: u32 = 5;
@@ -1201,14 +1196,14 @@ mod win_recycle {
             let item_error = failure.lock().ok().and_then(|hr| *hr);
             if let Some(err) = item_error.or_else(|| perf_res.err().map(|e| e.code())) {
                 let code = err.0;
-                if code == COPYENGINE_E_RECYCLE_SIZE_TOO_BIG {
+                if err == COPYENGINE_E_RECYCLE_SIZE_TOO_BIG {
                     return TrashOutcome::Error(format!(
                         "RECYCLE_TOO_LARGE:{}",
                         known_limit.unwrap_or(0)
                     ));
                 }
                 if matches!(
-                    code,
+                    err,
                     COPYENGINE_E_RECYCLE_BIN_NOT_FOUND
                         | COPYENGINE_E_RECYCLE_FORCE_NUKE
                         | COPYENGINE_E_RECYCLE_UNKNOWN_ERROR

@@ -1659,6 +1659,7 @@
     "deleteDetailsTitle": "Deletion failures",
     "retryFailed": "Retry failed items",
     "retryInaccessible": "The item is missing or cannot be accessed.",
+    "retryUnverified": "Could not verify that this is the original item. Check it and select it again to delete it.",
     "retryChanged": "The item has changed. Check it and select it again to delete it.",
     "retrySkipped": "Skipped %{count} changed or unavailable items. See details for each item.",
     "previousFailures": "Previous page",
